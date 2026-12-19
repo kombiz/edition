@@ -1,0 +1,293 @@
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const webDir = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(webDir, "..");
+const port = process.env.PLAYWRIGHT_PORT ?? "4173";
+const addr = `127.0.0.1:${port}`;
+const baseURL = `http://${addr}`;
+
+// Every run gets a fresh temp directory so no DB or archive state leaks across runs.
+const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "edition-e2e-"));
+const dbPath = path.join(runDir, "edition.db");
+const archiveDir = path.join(runDir, "tracked-stories");
+fs.mkdirSync(archiveDir, { recursive: true });
+
+function cleanup() {
+  try {
+    fs.rmSync(runDir, { recursive: true, force: true });
+  } catch {
+    // Best-effort temp cleanup.
+  }
+}
+
+function resolveBinary() {
+  const prebuilt = process.env.EDITION_E2E_BIN;
+  if (prebuilt && fs.existsSync(prebuilt)) {
+    return prebuilt;
+  }
+  const distIndex = path.join(webDir, "dist", "index.html");
+  if (!fs.existsSync(distIndex)) {
+    execFileSync("npm", ["run", "build"], { cwd: webDir, stdio: "inherit" });
+  }
+  const built = path.join(runDir, "edition");
+  execFileSync(
+    "go",
+    ["build", "-tags", "embed", "-o", built, "./cmd/edition"],
+    {
+      cwd: repoRoot,
+      env: { ...process.env, CGO_ENABLED: "0" },
+      stdio: "inherit",
+    },
+  );
+  return built;
+}
+
+async function waitForHealth(url, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr = "no response";
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${url}/api/health`, {
+        signal: AbortSignal.timeout(2_000),
+      });
+      if (res.ok) return;
+      lastErr = `HTTP ${res.status}`;
+    } catch (err) {
+      lastErr = String(err);
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`Edition health check failed at ${url}: ${lastErr}`);
+}
+
+function serverEnv(listenAddr) {
+  return {
+    ...process.env,
+    EDITION_DB_PATH: dbPath,
+    EDITION_ARCHIVE_DIR: archiveDir,
+    EDITION_ADDR: listenAddr,
+    EDITION_AUTH_DISABLED: "true",
+    EDITION_PUBLIC_URL: baseURL,
+    EDITION_POLLER_WORKERS: "1",
+    EDITION_EMBED_BACKFILL: "false",
+    LUNAROUTE_API_KEY: "",
+    EDITION_LITELLM_API_KEY: "",
+    EDITION_KARAKEEP_API_KEY: "",
+    EDITION_KARAKEEP_URL: "",
+  };
+}
+
+function seedFixtureDB() {
+  const now = new Date();
+  const iso = (minutesAgo) =>
+    new Date(now.getTime() - minutesAgo * 60_000).toISOString();
+
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec("BEGIN IMMEDIATE");
+
+    // Seed two paused feeds so the poller never dials out.
+    const insertFeed = db.prepare(`
+      INSERT INTO feeds (url, site_url, title, kind, paused)
+      VALUES (?, ?, ?, 'rss', 1)
+    `);
+    const f1 = Number(
+      insertFeed.run(
+        "https://fixture.invalid/verge.xml",
+        "https://fixture.invalid/verge",
+        "The Verge",
+      ).lastInsertRowid,
+    );
+    const f2 = Number(
+      insertFeed.run(
+        "https://fixture.invalid/ars.xml",
+        "https://fixture.invalid/ars",
+        "Ars Technica",
+      ).lastInsertRowid,
+    );
+
+    const insertArticle = db.prepare(`
+      INSERT INTO articles (
+        feed_id, guid, url, title, author,
+        content_html, content_text, extracted_html, extracted_text,
+        extraction_status, published_at, fetched_at, is_read, is_saved
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?, 0, 0)
+    `);
+    const a1 = Number(
+      insertArticle.run(
+        f1,
+        "e2e-guid-1",
+        "https://fixture.invalid/verge/open-grid-storage",
+        "Utilities expand grid battery storage ahead of summer peak",
+        "Alex Rivera",
+        "<p>Regional grid operators added record battery capacity to stabilize peak load.</p>",
+        "Regional grid operators added record battery capacity to stabilize peak load.",
+        "<p>Regional grid operators added record battery capacity to stabilize peak load across three interconnects.</p>",
+        "Regional grid operators added record battery capacity to stabilize peak load across three interconnects.",
+        iso(90),
+        iso(85),
+      ).lastInsertRowid,
+    );
+    const a2 = Number(
+      insertArticle.run(
+        f2,
+        "e2e-guid-2",
+        "https://fixture.invalid/ars/grid-battery-costs",
+        "Grid-scale battery costs fall 18 percent as deployments accelerate",
+        "Samira Patel",
+        "<p>New utility filings show four-hour lithium iron phosphate packs dropping 18 percent year over year.</p>",
+        "New utility filings show four-hour lithium iron phosphate packs dropping 18 percent year over year.",
+        "<p>New utility filings show four-hour lithium iron phosphate packs dropping 18 percent year over year.</p>",
+        "New utility filings show four-hour lithium iron phosphate packs dropping 18 percent year over year.",
+        iso(60),
+        iso(55),
+      ).lastInsertRowid,
+    );
+
+    const topicID = Number(
+      db
+        .prepare(
+          `INSERT INTO topics (slug, name, description, status) VALUES ('technology', 'Technology', 'Energy, software, and infrastructure reporting', 'active')`,
+        )
+        .run().lastInsertRowid,
+    );
+    const assignTopic = db.prepare(
+      `INSERT INTO article_topics (article_id, topic_id, confidence) VALUES (?, ?, 0.95)`,
+    );
+    assignTopic.run(a1, topicID);
+    assignTopic.run(a2, topicID);
+
+    const clusterID = Number(
+      db
+        .prepare(
+          `INSERT INTO story_clusters (
+            headline, overview_md, overview_html,
+            first_published_at, last_published_at,
+            article_count, distinct_feed_count, overview_article_count, overview_updated_at
+          ) VALUES (?, ?, ?, ?, ?, 2, 2, 2, ?)`,
+        )
+        .run(
+          "Grid battery deployments accelerate as pack costs fall",
+          "**Bottom line:** Utilities are adding record four-hour battery storage as pack costs fall 18 percent.\n\n- **Capacity surge:** Operators added storage across three interconnects.\n- **Cost drop:** LFP packs fell 18 percent year over year.",
+          "<p><strong>Bottom line:</strong> Utilities are adding record four-hour battery storage as pack costs fall 18 percent.</p><ul><li><strong>Capacity surge:</strong> Operators added storage across three interconnects.</li><li><strong>Cost drop:</strong> LFP packs fell 18 percent year over year.</li></ul>",
+          iso(90),
+          iso(60),
+          iso(50),
+        ).lastInsertRowid,
+    );
+
+    const linkCluster = db.prepare(
+      `INSERT INTO story_cluster_articles (cluster_id, article_id) VALUES (?, ?)`,
+    );
+    linkCluster.run(clusterID, a1);
+    linkCluster.run(clusterID, a2);
+
+    // Seed one followed Bluesky voice attached to the cluster & lead article.
+    const accountID = Number(
+      db
+        .prepare(
+          `INSERT INTO social_accounts (platform, remote_id, handle, display_name, is_followed, muted)
+           VALUES ('bluesky', 'did:plc:e2efixture1', 'gridwatcher.bsky.social', 'Grid Watcher', 1, 0)`,
+        )
+        .run().lastInsertRowid,
+    );
+    const postID = Number(
+      db
+        .prepare(
+          `INSERT INTO social_posts (platform, remote_id, author_id, post_url, text, like_count, repost_count, posted_at)
+           VALUES ('bluesky', 'at://did:plc:e2efixture1/app.bsky.feed.post/1', ?, 'https://bsky.app/profile/gridwatcher.bsky.social/post/1', ?, 42, 11, ?)`,
+        )
+        .run(
+          accountID,
+          "Utility interconnection queues are finally clearing faster for four-hour battery projects.",
+          iso(30),
+        ).lastInsertRowid,
+    );
+    db.prepare(
+      `INSERT INTO social_post_attachments (social_post_id, article_id, cluster_id, canonical_url, match_kind, confidence, is_substantive)
+       VALUES (?, ?, ?, 'https://fixture.invalid/verge/open-grid-storage', 'link', 1.0, 1)`,
+    ).run(postID, a1, clusterID);
+
+    // Seed one dated Front Page edition with bulleted Top Stories + Technology topic brief.
+    const editionID = Number(
+      db
+        .prepare(
+          `INSERT INTO editions (cadence, title, period_start, period_end, summary_md, summary_html, source_article_count)
+           VALUES ('edition', 'Fixture Morning Edition', ?, ?, ?, ?, 2)`,
+        )
+        .run(
+          iso(360),
+          iso(15),
+          "- **Grid Storage Surge:** Utilities accelerated four-hour battery installations as pack costs dropped 18 percent.",
+          "<ul><li><strong>Grid Storage Surge:</strong> Utilities accelerated four-hour battery installations as pack costs dropped 18 percent.</li></ul>",
+        ).lastInsertRowid,
+    );
+    db.prepare(
+      `INSERT INTO edition_topic_briefs (
+        edition_id, topic_id, topic_name, topic_slug, topic_source,
+        sort_order, summary_md, summary_html, cited_article_ids, story_count
+      ) VALUES (?, ?, 'Technology', 'technology', 'auto', 0, ?, ?, ?, 1)`,
+    ).run(
+      editionID,
+      topicID,
+      "Battery storage deployments are accelerating.\n\n- **Lower costs:** Pack prices fell 18 percent across utility filings.",
+      "<p>Battery storage deployments are accelerating.</p><ul><li><strong>Lower costs:</strong> Pack prices fell 18 percent across utility filings.</li></ul>",
+      JSON.stringify([a1, a2]),
+    );
+
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  } finally {
+    db.close();
+  }
+}
+
+async function main() {
+  const bin = resolveBinary();
+
+  // Boot once briefly so Edition applies all embedded migrations cleanly.
+  const initProc = spawn(bin, ["serve"], {
+    cwd: runDir,
+    env: serverEnv(addr),
+    stdio: "pipe",
+  });
+  try {
+    await waitForHealth(baseURL);
+  } finally {
+    initProc.kill("SIGTERM");
+    await new Promise((resolve) => initProc.once("exit", resolve));
+  }
+
+  seedFixtureDB();
+
+  const liveProc = spawn(bin, ["serve"], {
+    cwd: runDir,
+    env: serverEnv(addr),
+    stdio: "inherit",
+  });
+
+  const forward = (sig) => {
+    liveProc.kill(sig);
+  };
+  process.on("SIGINT", () => forward("SIGINT"));
+  process.on("SIGTERM", () => forward("SIGTERM"));
+
+  liveProc.on("exit", (code) => {
+    cleanup();
+    process.exit(code ?? 0);
+  });
+}
+
+main().catch((err) => {
+  console.error(err);
+  cleanup();
+  process.exit(1);
+});

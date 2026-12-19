@@ -1,0 +1,22 @@
+# Repository readiness and production release contract for kombiz/edition.
+# Production runs on utility.ts:/opt/stacks/edition from branch `homelab`
+# using compose.yaml + compose.homelab.yaml. Merges never auto-deploy.
+# Playwright E2E journeys run against a local seeded fixture backend in CI
+# because production requires authentication and holds personal feed state.
+
+[remotes]
+sync = "origin"
+forge = "github"
+
+[production]
+host = "utility.ts"
+stack_dir = "/opt/stacks/edition"
+ref_cmd = '''ssh -o BatchMode=yes -o ConnectTimeout=5 utility.ts 'git -C /opt/stacks/edition rev-parse HEAD' '''
+deploy_cmd = '''ssh -o BatchMode=yes -o ConnectTimeout=10 utility.ts 'set -euo pipefail; cd /opt/stacks/edition; mkdir -p tracked-stories; git fetch origin --prune; git checkout homelab; git pull --ff-only origin homelab; docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build' '''
+rollback_cmd = '''ssh -o BatchMode=yes -o ConnectTimeout=10 utility.ts 'set -euo pipefail; cd /opt/stacks/edition; prev=$(git rev-parse HEAD@{1}); git checkout homelab; git reset --hard "$prev"; docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build' '''
+rollback_runbook = "HOMELAB.md"
+
+[stabilize]
+health_cmd = '''curl --fail --silent --show-error --connect-timeout 5 --max-time 15 https://edition.onlyarag.com/api/health | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("status")=="ok" and d.get("db_ok") is True else 1)' '''
+smoke_cmd = '''test "$(curl --silent --show-error --connect-timeout 5 --max-time 15 --output /dev/null --write-out '%{http_code}' https://edition.onlyarag.com/)" = 200 && ssh -o BatchMode=yes -o ConnectTimeout=5 utility.ts 'docker exec edition-edition-1 wget -qO- http://ai-bridge:8090/health' | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("status")=="ok" and d.get("key_configured") is True else 1)' '''
+window_minutes = 15

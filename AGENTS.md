@@ -28,5 +28,6 @@ Edition renders **Settings -> Releases** directly from the repository root `CHAN
 
 - Backend: `go vet ./...` and `go test -race -count=1 ./...`
 - Frontend: `npm --prefix web run typecheck`, `npm --prefix web test -- --run`, and `npm --prefix web run build`
+- Browser E2E (`e2e-journeys` skill, journeys in `ACCEPTANCE.md`): `npm --prefix web run test:e2e:smoke` (per-push smoke) and `npm --prefix web run test:e2e` (full suite)
 - Embedded binary: `CGO_ENABLED=0 go build -tags embed -o edition ./cmd/edition`
 - Local Docker deploy (preserves `/data/edition.db` volume): `docker compose up -d --build` (never `docker compose down -v`)

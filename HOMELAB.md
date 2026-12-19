@@ -17,6 +17,11 @@ git checkout main && git merge --ff-only upstream/main && git push origin main
 git checkout homelab && git rebase main
 ```
 
+## Homelab verification & readiness surfaces
+- `ACCEPTANCE.md` + `web/tests/e2e/` — Playwright Chromium journeys (`npm --prefix web run test:e2e:smoke` on every push; full suite weekly in `.github/workflows/e2e-full.yml`).
+- `.repo-ready.toml` — production ref, deploy, rollback, health, and smoke checks against `utility.ts`.
+- `.homelab-secrets.yaml` — value-free Infisical credential manifest (validate with `secretctl consumer-manifest --file .homelab-secrets.yaml`).
+
 ## Deploying to `utility.ts`
 ```bash
 ssh utility.ts 'cd /opt/stacks/edition && mkdir -p tracked-stories && git fetch origin && git checkout homelab && git pull --ff-only origin homelab && docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build'
