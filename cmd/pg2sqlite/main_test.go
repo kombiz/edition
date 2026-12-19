@@ -282,6 +282,7 @@ var derivedSQLiteTables = map[string]bool{
 	"social_backlink_cache":   true, // SQLite-only social cache; Postgres has no source rows
 	"social_post_embeddings":  true, // SQLite-only social embeddings; Postgres has no source rows
 	"social_post_topics":      true, // SQLite-only social topics; Postgres has no source rows
+	"tracked_stories":         true, // SQLite-only living story archive; Postgres has no source rows
 }
 
 // sqliteOnlyColumns are columns the SQLite schema adds for local behavior and
