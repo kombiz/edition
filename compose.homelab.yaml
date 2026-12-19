@@ -1,0 +1,33 @@
+# Homelab overlay for Edition on utility.ts.
+# Run with: docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d
+services:
+  ai-bridge:
+    build: ./ai-bridge
+    env_file:
+      - path: /etc/edition/edition.env
+        required: false
+    environment:
+      BRIDGE_ADDR: :8090
+      UPSTREAM_BASE_URL: https://ai.onlyarag.com/v1
+    restart: unless-stopped
+
+  edition:
+    depends_on:
+      - ai-bridge
+    env_file:
+      - path: /etc/edition/edition.env
+        required: false
+    ports: !override
+      - target: 8080
+        published: "${EDITION_PORT:-8088}"
+        host_ip: "${EDITION_HOST_IP:-100.127.93.91}"
+    environment:
+      LUNAROUTE_BASE_URL: http://ai-bridge:8090/v1
+      EDITION_EMBED_MODEL: qwen3-embedding-4b
+      EDITION_DECIDER_MODEL: halogen-qwen3.8-flash-next
+      EDITION_LLM_MODEL: qwen-3.8-27b
+      EDITION_TIMEZONE: America/Chicago
+      EDITION_ARCHIVE_DIR: /data/tracked-stories
+      EDITION_KARAKEEP_URL: ${EDITION_KARAKEEP_URL:-https://karakeep.onlyarag.com}
+    volumes:
+      - ./tracked-stories:/data/tracked-stories

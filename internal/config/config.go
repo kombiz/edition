@@ -211,7 +211,7 @@ func Load() (Config, error) {
 		RPID:             os.Getenv("EDITION_RP_ID"),
 		RPOrigins:        stringListEnv("EDITION_RP_ORIGINS"),
 		LunaRouteBaseURL: stringEnv("LUNAROUTE_BASE_URL", defaultLunaRouteBaseURL),
-		LunaRouteAPIKey:  os.Getenv("LUNAROUTE_API_KEY"),
+		LunaRouteAPIKey:  stringEnv("LUNAROUTE_API_KEY", os.Getenv("EDITION_LITELLM_API_KEY")),
 		EmbedModel:       stringEnv("EDITION_EMBED_MODEL", defaultEmbedModel),
 		DeciderModel:     stringEnv("EDITION_DECIDER_MODEL", defaultDeciderModel),
 		LLMModel:         stringEnv("EDITION_LLM_MODEL", defaultLLMModel),
