@@ -13,6 +13,7 @@ import type {
   ReadStateResult,
   SaveUrlInput,
   SaveUrlResult,
+  ShareWindow,
   SidebarData,
   SocialVoice,
   SocialVoiceRef,
@@ -67,10 +68,12 @@ export interface ReaderStore {
   scope: StreamScope
   scopeId: number | null
   sort: StreamSort
+  shareWindow: ShareWindow
   filter: StreamFilter
   query: string
   selectScope: (scope: StreamScope, scopeId?: number | null) => void
   setSort: (sort: StreamSort) => void
+  setShareWindow: (window: ShareWindow) => void
   toggleSort: () => void
   setFilter: (filter: StreamFilter) => void
   toggleFilter: () => void
@@ -596,6 +599,7 @@ export function useReaderStore(
   const [scope, setScopeState] = useState<StreamScope>(initialScope)
   const [scopeId, setScopeIdState] = useState<number | null>(null)
   const [sort, setSortState] = useState<StreamSort>('ranked')
+  const [shareWindow, setShareWindowState] = useState<ShareWindow>('6h')
   const [filter, setFilterState] = useState<StreamFilter>(() =>
     defaultFilterForScope(initialScope),
   )
@@ -667,6 +671,7 @@ export function useReaderStore(
     scope,
     id: scopeId ?? undefined,
     sort,
+    window: scope === 'social' && sort === 'shares' ? shareWindow : undefined,
     filter,
     q: query || undefined,
   })
@@ -692,6 +697,7 @@ export function useReaderStore(
     scope,
     id: scopeId ?? undefined,
     sort,
+    window: scope === 'social' && sort === 'shares' ? shareWindow : undefined,
     filter,
     q: query || undefined,
   }
@@ -1372,15 +1378,21 @@ export function useReaderStore(
       setFilterState(defaultFilterForScope(nextScope))
       const leavingSaved = streamQueryRef.current.scope === 'saved' &&
         (nextScope === 'all' || nextScope === 'topic' || nextScope === 'social')
-      setSortState((prev) =>
-        nextScope === 'saved' ? 'chrono' : leavingSaved ? 'ranked' : prev,
-      )
+      setSortState((prev) => {
+        if (nextScope === 'saved') return 'chrono'
+        if (prev === 'shares' && nextScope !== 'social') return 'ranked'
+        return leavingSaved ? 'ranked' : prev
+      })
     },
     [],
   )
 
   const setSort = useCallback((nextSort: StreamSort) => {
     setSortState(nextSort)
+  }, [])
+
+  const setShareWindow = useCallback((nextWindow: ShareWindow) => {
+    setShareWindowState(nextWindow)
   }, [])
 
   const toggleSort = useCallback(() => {
@@ -1435,6 +1447,7 @@ export function useReaderStore(
       scope,
       id: scopeId ?? undefined,
       sort,
+      window: scope === 'social' && sort === 'shares' ? shareWindow : undefined,
       filter,
       q: query || undefined,
     }
@@ -1529,6 +1542,7 @@ export function useReaderStore(
     scope,
     scopeId,
     sort,
+    shareWindow,
     filter,
     query,
     offlineStore,
@@ -1595,6 +1609,7 @@ export function useReaderStore(
         scope,
         id: scopeId ?? undefined,
         sort,
+        window: scope === 'social' && sort === 'shares' ? shareWindow : undefined,
         filter,
         q: query || undefined,
         cursor,
@@ -1629,7 +1644,7 @@ export function useReaderStore(
         setLoadingMore(false)
       }
     }
-  }, [scope, scopeId, sort, filter, query, hasMore, offlineStore])
+  }, [scope, scopeId, sort, shareWindow, filter, query, hasMore, offlineStore])
 
   const prefetchArticles = useCallback(async (fromIndex: number, count = 3) => {
     if (isBrowserOffline()) {
@@ -2626,10 +2641,12 @@ export function useReaderStore(
     scope,
     scopeId,
     sort,
+    shareWindow,
     filter,
     query,
     selectScope,
     setSort,
+    setShareWindow,
     toggleSort,
     setFilter,
     toggleFilter,

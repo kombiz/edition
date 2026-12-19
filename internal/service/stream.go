@@ -394,9 +394,23 @@ func (s *StreamService) loadSidebarCategories(ctx context.Context) ([]model.Cate
 
 // streamEntry carries the sort keys that model.StreamItem does not expose.
 type streamEntry struct {
-	item        model.StreamItem
-	publishedAt time.Time
-	savedAt     *time.Time
+	item          model.StreamItem
+	publishedAt   time.Time
+	savedAt       *time.Time
+	latestShareAt time.Time
+}
+
+func parseShareWindow(raw string) (time.Duration, error) {
+	switch raw {
+	case "", "6h":
+		return 6 * time.Hour, nil
+	case "24h":
+		return 24 * time.Hour, nil
+	case "7d":
+		return 7 * 24 * time.Hour, nil
+	default:
+		return 0, ErrInvalidInput
+	}
 }
 
 const streamDefaultLimit = 50
@@ -414,7 +428,10 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 			q.Sort = "ranked"
 		}
 	}
-	if q.Sort != "ranked" && q.Sort != "chrono" {
+	if q.Sort != "ranked" && q.Sort != "chrono" && q.Sort != "shares" {
+		return nil, ErrInvalidInput
+	}
+	if q.Sort == "shares" && q.Scope != "social" {
 		return nil, ErrInvalidInput
 	}
 	if q.Filter == "" {
@@ -454,6 +471,13 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 	// the cursor offset and limit instead of loading every match.
 	if q.Sort == "chrono" && (q.Scope == "feed" || q.Scope == "saved") {
 		return s.getChronoArticlePage(ctx, q, limit, offset, socialLinkPlat)
+	}
+	if q.Sort == "shares" {
+		window, err := parseShareWindow(q.Window)
+		if err != nil {
+			return nil, err
+		}
+		return s.getMostSharedSocialPage(ctx, q, window, limit, offset)
 	}
 
 	entries := make([]streamEntry, 0)
@@ -877,6 +901,132 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLin
 func (s *StreamService) loadArticleEntries(ctx context.Context, q model.StreamQuery, limit, offset int, socialLinkPlat string) ([]streamEntry, error) {
 	builder := &statementBuilder{}
 	conditions := articleConditions(builder, q, socialLinkPlat)
+	sql := `SELECT ` + streamArticleColumns + articleJoins +
+		"\nWHERE " + strings.Join(conditions, "\n  AND ") +
+		"\nORDER BY a.published_at DESC, a.id DESC" +
+		"\nLIMIT " + builder.arg(streamCandidateLimit(offset, limit))
+	return s.scanStreamArticles(ctx, sql, builder.args)
+}
+
+func (s *StreamService) getMostSharedSocialPage(ctx context.Context, q model.StreamQuery, window time.Duration, limit, offset int) (*model.StreamPage, error) {
+	cutoff := db.FormatTime(time.Now().UTC().Add(-window))
+
+	clusterEntries, err := s.loadClusterEntries(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	articleEntries, err := s.loadSocialSharedArticles(ctx, q, cutoff, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	candidates := make([]streamEntry, 0, len(clusterEntries)+len(articleEntries))
+	candidates = append(candidates, clusterEntries...)
+	candidates = append(candidates, articleEntries...)
+
+	if len(candidates) == 0 {
+		return &model.StreamPage{Items: []model.StreamItem{}}, nil
+	}
+
+	var cIDs, aIDs []int64
+	for _, e := range candidates {
+		if e.item.Kind == "cluster" {
+			cIDs = append(cIDs, e.item.ID)
+		} else {
+			aIDs = append(aIDs, e.item.ID)
+		}
+	}
+
+	type shareStat struct {
+		count  int
+		latest time.Time
+	}
+	stats := make(map[string]shareStat, len(candidates))
+	cJSON, aJSON := db.JSONInt64s(cIDs), db.JSONInt64s(aIDs)
+	rows, err := s.db.Query(ctx, `SELECT 'cluster', COALESCE(spa.cluster_id, sca.cluster_id), COUNT(DISTINCT sp.author_id), MAX(sp.posted_at)
+		FROM social_post_attachments spa
+		JOIN social_posts sp ON sp.id = spa.social_post_id
+		JOIN social_accounts sa ON sa.id = sp.author_id
+		LEFT JOIN story_cluster_articles sca ON sca.article_id = spa.article_id
+		WHERE sa.is_followed = 1 AND sa.muted = 0 AND sp.posted_at >= ?
+		  AND (spa.cluster_id IN (SELECT value FROM json_each(?)) OR sca.cluster_id IN (SELECT value FROM json_each(?)))
+		GROUP BY 2
+		UNION ALL
+		SELECT 'article', spa.article_id, COUNT(DISTINCT sp.author_id), MAX(sp.posted_at)
+		FROM social_post_attachments spa
+		JOIN social_posts sp ON sp.id = spa.social_post_id
+		JOIN social_accounts sa ON sa.id = sp.author_id
+		WHERE sa.is_followed = 1 AND sa.muted = 0 AND sp.posted_at >= ?
+		  AND spa.article_id IN (SELECT value FROM json_each(?))
+		GROUP BY 2`, cutoff, cJSON, cJSON, cutoff, aJSON)
+	if err != nil {
+		return nil, fmt.Errorf("load windowed sharer counts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		var id int64
+		var n int
+		var latest time.Time
+		if err := rows.Scan(&k, &id, &n, db.ScanTime(&latest)); err != nil {
+			return nil, fmt.Errorf("scan windowed sharer count: %w", err)
+		}
+		stats[fmt.Sprintf("%s:%d", k, id)] = shareStat{count: n, latest: latest}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	entries := make([]streamEntry, 0, len(stats))
+	for _, e := range candidates {
+		st, ok := stats[fmt.Sprintf("%s:%d", e.item.Kind, e.item.ID)]
+		if !ok || st.count <= 0 {
+			continue
+		}
+		e.item.ShareCount = st.count
+		e.latestShareAt = st.latest
+		entries = append(entries, e)
+	}
+
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].item.IsDimmed != entries[j].item.IsDimmed {
+			return !entries[i].item.IsDimmed
+		}
+		if entries[i].item.ShareCount != entries[j].item.ShareCount {
+			return entries[i].item.ShareCount > entries[j].item.ShareCount
+		}
+		if !entries[i].latestShareAt.Equal(entries[j].latestShareAt) {
+			return entries[i].latestShareAt.After(entries[j].latestShareAt)
+		}
+		return chronoLess(entries[i], entries[j])
+	})
+
+	start := offset
+	if start > len(entries) {
+		start = len(entries)
+	}
+	end := start + limit
+	if end > len(entries) {
+		end = len(entries)
+	}
+	page := &model.StreamPage{Items: make([]model.StreamItem, 0, end-start)}
+	for _, entry := range entries[start:end] {
+		page.Items = append(page.Items, entry.item)
+	}
+	if end < len(entries) {
+		page.HasMore = true
+		page.NextCursor = encodeStreamCursor(end)
+	}
+	if err := s.hydratePageMediaAndVoices(ctx, page.Items); err != nil {
+		return nil, err
+	}
+	return page, nil
+}
+
+func (s *StreamService) loadSocialSharedArticles(ctx context.Context, q model.StreamQuery, cutoff string, limit, offset int) ([]streamEntry, error) {
+	builder := &statementBuilder{}
+	conditions := articleConditions(builder, q, "")
+	conditions = append(conditions,
+		`EXISTS (SELECT 1 FROM social_post_attachments spa JOIN social_posts sp ON sp.id = spa.social_post_id JOIN social_accounts sa ON sa.id = sp.author_id WHERE spa.article_id = a.id AND sa.is_followed = 1 AND sa.muted = 0 AND sp.posted_at >= `+builder.arg(cutoff)+`)`)
 	sql := `SELECT ` + streamArticleColumns + articleJoins +
 		"\nWHERE " + strings.Join(conditions, "\n  AND ") +
 		"\nORDER BY a.published_at DESC, a.id DESC" +

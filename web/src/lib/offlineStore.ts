@@ -103,13 +103,17 @@ export interface OfflineStore {
 }
 
 export function streamCacheKey(query: StreamQuery): string {
-  return [
+  const parts = [
     query.scope,
     query.id ?? '',
     query.sort ?? 'ranked',
     query.filter ?? 'unread',
     (query.q ?? '').trim().toLowerCase(),
-  ].join('|')
+  ]
+  if (query.sort === 'shares') {
+    parts.push(query.window ?? '6h')
+  }
+  return parts.join('|')
 }
 
 export function mutationKey(input: OfflineMutationInput): string {

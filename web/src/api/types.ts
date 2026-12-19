@@ -68,6 +68,7 @@ export interface StreamItem {
   feedback_value: -1 | 0 | 1
   distinct_feed_count: number
   article_count: number
+  share_count?: number
   topics: TopicBadge[]
   articles: Article[]
   voices?: StoryVoicesSummary
@@ -75,7 +76,9 @@ export interface StreamItem {
 
 export type StreamScope = 'frontpage' | 'all' | 'topic' | 'feed' | 'saved' | 'social'
 
-export type StreamSort = 'ranked' | 'chrono'
+export type StreamSort = 'ranked' | 'chrono' | 'shares'
+
+export type ShareWindow = '6h' | '24h' | '7d'
 
 export type StreamFilter = 'unread' | 'all'
 

@@ -164,18 +164,21 @@ type StreamItem struct {
 	FeedbackValue     int16               `json:"feedback_value"`
 	DistinctFeedCount int                 `json:"distinct_feed_count"`
 	ArticleCount      int                 `json:"article_count"`
+	ShareCount        int                 `json:"share_count,omitempty"`
 	Topics            []TopicBadge        `json:"topics,omitempty"`
 	Articles          []Article           `json:"articles,omitempty"`
 	Voices            *StoryVoicesSummary `json:"voices,omitempty"`
 }
 
 // StreamQuery parameterizes a reading-stream request. Scope is "all", "topic",
-// "feed", or "saved"; Sort is "ranked" or "chrono"; Filter is "unread" or
-// "all".
+// "feed", "saved", or "social"; Sort is "ranked", "chrono", or "shares"
+// (social only); Window is "6h", "24h", or "7d" when Sort is "shares"; Filter
+// is "unread" or "all".
 type StreamQuery struct {
 	Scope   string `json:"scope"`
 	ScopeID int64  `json:"scope_id,omitempty"`
 	Sort    string `json:"sort"`
+	Window  string `json:"window,omitempty"`
 	Filter  string `json:"filter"`
 	Query   string `json:"query,omitempty"`
 	Cursor  string `json:"cursor,omitempty"`

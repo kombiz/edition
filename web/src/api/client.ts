@@ -28,6 +28,7 @@ import type {
   SaveUrlInput,
   SaveUrlResult,
   SaveResult,
+  ShareWindow,
   SidebarData,
   SidebarFeed,
   SocialAccount,
@@ -153,6 +154,7 @@ export interface StreamQuery {
   scope: StreamScope
   id?: number | null
   sort?: StreamSort
+  window?: ShareWindow
   filter?: StreamFilter
   q?: string
   cursor?: string
@@ -343,6 +345,9 @@ export const apiClient = {
     }
     if (query.sort !== undefined) {
       params.set('sort', query.sort)
+    }
+    if (query.sort === 'shares' && query.window) {
+      params.set('window', query.window)
     }
     if (query.filter !== undefined) {
       params.set('filter', query.filter)

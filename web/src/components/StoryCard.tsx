@@ -532,6 +532,14 @@ export function StoryCard({
             >
               {formatAge(item.published_at)}
             </time>
+            {item.share_count && item.share_count > 0 ? (
+              <span
+                data-testid="share-count-badge"
+                className="inline-flex shrink-0 items-center rounded-full bg-cobalt/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-cobalt"
+              >
+                {item.share_count} {item.share_count === 1 ? 'share' : 'shares'}
+              </span>
+            ) : null}
             {topics.map((topic, topicIndex) => (
               <span
                 key={topic.id}

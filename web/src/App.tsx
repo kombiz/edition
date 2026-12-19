@@ -331,7 +331,7 @@ function Reader({
   const shareHandledRef = useRef(false)
   const shareInFlightRef = useRef(false)
 
-  const { auth, scope, scopeId, sort, filter, query, refresh } = store
+  const { auth, scope, scopeId, sort, shareWindow, filter, query, refresh } = store
   const accountEnabled = Boolean(store.auth?.auth_enabled)
   const { items, prefetchArticles, articles } = store
   const gutterSide: DuoGutterSide =
@@ -360,7 +360,7 @@ function Reader({
     if (!auth) return
     if (auth.auth_enabled && !auth.authenticated) return
     void refresh()
-  }, [auth, scope, scopeId, sort, filter, query, refresh])
+  }, [auth, scope, scopeId, sort, shareWindow, filter, query, refresh])
 
   useEffect(() => {
     setMobileStreamMenuOpen(false)
@@ -987,7 +987,7 @@ function Reader({
     enabled: autoReadEnabled,
     items,
     peekUnfolded,
-    resetKey: `${scope}:${scopeId ?? ''}:${sort}:${filter}:${query}`,
+    resetKey: `${scope}:${scopeId ?? ''}:${sort}:${shareWindow}:${filter}:${query}`,
     navLock: navLockRef,
     manuallyUnreadKeys,
     onMarkRead: markAdvancedPast,
@@ -1246,7 +1246,36 @@ function Reader({
                   >
                     Chrono<span className="hidden xl:inline">logical</span>
                   </button>
+                  {store.scope === 'social' ? (
+                    <button
+                      type="button"
+                      aria-pressed={sort === 'shares'}
+                      onClick={() => store.setSort('shares')}
+                      className={segmentClass(sort === 'shares')}
+                    >
+                      Most shared
+                    </button>
+                  ) : null}
                 </div>
+                {store.scope === 'social' && sort === 'shares' ? (
+                  <div
+                    role="group"
+                    aria-label="Share window"
+                    className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
+                  >
+                    {(['6h', '24h', '7d'] as const).map((win) => (
+                      <button
+                        key={win}
+                        type="button"
+                        aria-pressed={shareWindow === win}
+                        onClick={() => store.setShareWindow(win)}
+                        className={segmentClass(shareWindow === win)}
+                      >
+                        {win}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <div
                   role="group"
                   aria-label="Read filter"
@@ -1579,6 +1608,22 @@ function Reader({
                           setMobileStreamMenuOpen(false)
                         }}
                       />
+                      {store.scope === 'social' ? (
+                        <>
+                          {(['6h', '24h', '7d'] as const).map((win) => (
+                            <StreamOptionButton
+                              key={win}
+                              label={`Most shared (${win})`}
+                              selected={sort === 'shares' && shareWindow === win}
+                              onClick={() => {
+                                store.setSort('shares')
+                                store.setShareWindow(win)
+                                setMobileStreamMenuOpen(false)
+                              }}
+                            />
+                          ))}
+                        </>
+                      ) : null}
                       <div className="my-1 h-px bg-border/70" />
                       {store.scope === 'all' ||
                       store.scope === 'topic' ||

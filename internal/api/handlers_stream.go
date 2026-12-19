@@ -31,6 +31,7 @@ func (h *handlers) streamPage(w http.ResponseWriter, r *http.Request) {
 	query := model.StreamQuery{
 		Scope:  scope,
 		Sort:   values.Get("sort"),
+		Window: values.Get("window"),
 		Filter: values.Get("filter"),
 		Query:  values.Get("q"),
 		Cursor: values.Get("cursor"),
