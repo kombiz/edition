@@ -310,4 +310,31 @@ describe('FrontPage', () => {
       within(climateCard).queryByRole('button', { name: 'Mark topic read' }),
     ).not.toBeInTheDocument()
   })
+
+  it('renders a Top Stories heading above the Front Page blurb when summary HTML is present', () => {
+    render(<FrontPage {...baseProps()} />)
+
+    const blurb = screen.getByTestId('front-page-blurb')
+    const heading = within(blurb).getByRole('heading', {
+      level: 2,
+      name: 'Top Stories',
+    })
+    expect(heading).toBeInTheDocument()
+    expect(blurb).toHaveAttribute('aria-labelledby', heading.id)
+  })
+
+  it('omits the Front Page blurb section and Top Stories heading when summary HTML is empty', () => {
+    render(
+      <FrontPage
+        {...baseProps({
+          edition: makeEdition({ summary_md: '', summary_html: '' }),
+        })}
+      />,
+    )
+
+    expect(screen.queryByTestId('front-page-blurb')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Top Stories' }),
+    ).not.toBeInTheDocument()
+  })
 })
