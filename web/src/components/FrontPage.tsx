@@ -476,10 +476,17 @@ export function FrontPage({
             {blurbHtml ? (
               <section
                 data-testid="front-page-blurb"
+                aria-labelledby="front-page-blurb-heading"
                 className="border-b border-border py-6"
               >
+                <h2
+                  id="front-page-blurb-heading"
+                  className="mb-3 font-serif text-[21px] font-medium leading-[1.25] tracking-[-0.015em] text-ink"
+                >
+                  Top Stories
+                </h2>
                 <div
-                  className="edition-prose max-w-none text-[17px] leading-[1.64] text-prose sm:text-[18px]"
+                  className="edition-prose max-w-none text-[16px] leading-[1.68] text-prose sm:text-[17px]"
                   dangerouslySetInnerHTML={{ __html: blurbHtml }}
                 />
               </section>
