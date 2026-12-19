@@ -59,5 +59,23 @@ jobs:
       - name: Build embedded binary
         run: CGO_ENABLED=0 go build -tags embed -o /tmp/edition ./cmd/edition
 
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser E2E smoke tests
+        working-directory: web
+        env:
+          EDITION_E2E_BIN: /tmp/edition
+        run: npm run test:e2e:smoke
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-smoke
+          path: web/playwright-report/
+          retention-days: 14
+
       - name: Check Compose port defaults
         run: bash scripts/test-compose-ports.sh

@@ -29,3 +29,5 @@ e2e/test-results/
 playwright-report/
 
 tracked-stories/
+web/playwright-report/
+web/test-results/
