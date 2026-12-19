@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -37,6 +38,7 @@ type ArchiveService struct {
 	db     *db.DB
 	cfg    ArchiveConfig
 	client *http.Client
+	syncMu sync.Mutex
 }
 
 // NewArchiveService builds an ArchiveService.
@@ -444,6 +446,11 @@ func (s *ArchiveService) SyncAll(ctx context.Context) (int, error) {
 			return syncedCount, ctx.Err()
 		}
 		if _, err := s.SyncOne(ctx, item.Kind, item.ID, false); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				slog.Info("untracking deleted story", "kind", item.Kind, "id", item.ID)
+				_ = s.Untrack(ctx, item.Kind, item.ID)
+				continue
+			}
 			slog.Warn("sync tracked story failed", "kind", item.Kind, "id", item.ID, "error", err)
 			continue
 		}
@@ -455,6 +462,9 @@ func (s *ArchiveService) SyncAll(ctx context.Context) (int, error) {
 // SyncOne rebuilds and pushes one tracked story to disk and Karakeep when its
 // content changed (or when force is true).
 func (s *ArchiveService) SyncOne(ctx context.Context, kind string, id int64, force bool) (*model.TrackedStory, error) {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+
 	var existingFilename, existingHash, bookmarkID string
 	var existingSynced sql.NullString
 	err := s.db.QueryRow(ctx, `SELECT filename, content_hash, karakeep_bookmark_id, last_synced_at
@@ -486,16 +496,18 @@ func (s *ArchiveService) SyncOne(ctx context.Context, kind string, id int64, for
 	needsKarakeep := s.KarakeepConfigured() && (force || existingHash != doc.ContentHash || bookmarkID == "")
 
 	var syncErrs []string
+	var diskErr, karakeepErr error
 	if needsDisk && s.cfg.ArchiveDir != "" {
-		if err := writeFileAtomic(filepath.Join(s.cfg.ArchiveDir, filename), []byte(doc.Markdown)); err != nil {
-			syncErrs = append(syncErrs, "disk: "+err.Error())
+		if diskErr = writeFileAtomic(filepath.Join(s.cfg.ArchiveDir, filename), []byte(doc.Markdown)); diskErr != nil {
+			syncErrs = append(syncErrs, "disk: "+diskErr.Error())
 		}
 	}
 
 	if needsKarakeep {
-		newID, err := s.upsertKarakeep(ctx, bookmarkID, doc)
-		if err != nil {
-			syncErrs = append(syncErrs, "karakeep: "+err.Error())
+		var newID string
+		newID, karakeepErr = s.upsertKarakeep(ctx, bookmarkID, doc)
+		if karakeepErr != nil {
+			syncErrs = append(syncErrs, "karakeep: "+karakeepErr.Error())
 		} else if newID != "" {
 			bookmarkID = newID
 		}
@@ -505,8 +517,10 @@ func (s *ArchiveService) SyncOne(ctx context.Context, kind string, id int64, for
 	now := time.Now().UTC()
 	nowStr := db.FormatTime(now)
 	newHash := doc.ContentHash
-	if lastErr != "" {
-		// Keep previous hash if any target failed so the next tick retries.
+	if diskErr != nil || (karakeepErr != nil && bookmarkID != "") {
+		// Keep previous hash when disk failed or a Karakeep in-place update
+		// failed so the next tick retries; when bookmarkID is still empty,
+		// needsKarakeep retries Karakeep without rewriting disk every tick.
 		newHash = existingHash
 	}
 

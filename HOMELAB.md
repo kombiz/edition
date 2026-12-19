@@ -19,5 +19,5 @@ git checkout homelab && git rebase main
 
 ## Deploying to `utility.ts`
 ```bash
-ssh utility.ts 'cd /opt/stacks/edition && git fetch origin && git checkout homelab && git pull --ff-only origin homelab && docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build'
+ssh utility.ts 'cd /opt/stacks/edition && mkdir -p tracked-stories && git fetch origin && git checkout homelab && git pull --ff-only origin homelab && docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build'
 ```

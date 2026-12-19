@@ -398,7 +398,7 @@ export function StoryCard({
   const [tuneOpen, setTuneOpen] = useState(false)
   const [tracked, setTracked] = useState(Boolean(item.is_tracked))
   const [trackingBusy, setTrackingBusy] = useState(false)
-  const [copiedMd, setCopiedMd] = useState(false)
+  const [copiedMd, setCopiedMd] = useState<'idle' | 'copied' | 'downloaded'>('idle')
   const coveragePanelId = useId()
   const capturePanelId = useId()
 
@@ -427,11 +427,26 @@ export function StoryCard({
   const handleCopyMarkdown = async (): Promise<void> => {
     try {
       const doc = await apiClient.getStoryMarkdown(item.kind, item.id)
-      await navigator.clipboard.writeText(doc.markdown)
-      setCopiedMd(true)
-      window.setTimeout(() => setCopiedMd(false), 2000)
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error('clipboard unavailable')
+        }
+        await navigator.clipboard.writeText(doc.markdown)
+        setCopiedMd('copied')
+      } catch {
+        // Fallback when clipboard access is unavailable (e.g., plain HTTP or Safari gesture timeout).
+        const blob = new Blob([doc.markdown], { type: 'text/markdown;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = doc.filename || `edition-${item.kind}-${item.id}.md`
+        link.click()
+        URL.revokeObjectURL(url)
+        setCopiedMd('downloaded')
+      }
+      window.setTimeout(() => setCopiedMd('idle'), 2000)
     } catch {
-      // Ignore clipboard permission failures.
+      // Ignore fetch errors.
     }
   }
 
@@ -967,13 +982,19 @@ export function StoryCard({
                 type="button"
                 onClick={() => void handleCopyMarkdown()}
                 className={`${pillBaseClass} ${
-                  copiedMd
+                  copiedMd !== 'idle'
                     ? 'border-cobalt/30 bg-cobalt-soft text-cobalt'
                     : pillQuietClass
                 }`}
               >
                 <IconCopy className="h-3.5 w-3.5 shrink-0" />
-                <span>{copiedMd ? 'Copied Markdown' : 'Copy Markdown'}</span>
+                <span>
+                  {copiedMd === 'copied'
+                    ? 'Copied Markdown'
+                    : copiedMd === 'downloaded'
+                      ? 'Downloaded MD'
+                      : 'Copy Markdown'}
+                </span>
               </button>
             </div>
           </div>
