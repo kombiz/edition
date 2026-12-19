@@ -27,3 +27,5 @@ web/node_modules/
 # Playwright artifacts
 e2e/test-results/
 playwright-report/
+
+tracked-stories/
