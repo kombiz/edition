@@ -13,7 +13,12 @@ const addr = `127.0.0.1:${port}`;
 const baseURL = `http://${addr}`;
 
 // Every run gets a fresh temp directory so no DB or archive state leaks across runs.
-const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "edition-e2e-"));
+// Locally use ~/.cache/agent-tmp to avoid RAM-backed /tmp; in CI use os.tmpdir().
+const tmpParent = process.env.CI
+  ? os.tmpdir()
+  : path.join(os.homedir(), ".cache", "agent-tmp");
+fs.mkdirSync(tmpParent, { recursive: true });
+const runDir = fs.mkdtempSync(path.join(tmpParent, "edition-e2e-"));
 const dbPath = path.join(runDir, "edition.db");
 const archiveDir = path.join(runDir, "tracked-stories");
 fs.mkdirSync(archiveDir, { recursive: true });
@@ -77,6 +82,18 @@ function serverEnv(listenAddr) {
     EDITION_POLLER_WORKERS: "1",
     EDITION_EMBED_BACKFILL: "false",
     LUNAROUTE_API_KEY: "",
+    LUNAROUTE_BASE_URL: "",
+    EDITION_EMBED_PROVIDER: "",
+    EDITION_EMBED_BASE_URL: "",
+    EDITION_EMBED_API_KEY: "",
+    EDITION_DECIDER_PROVIDER: "",
+    EDITION_DECIDER_BASE_URL: "",
+    EDITION_DECIDER_API_KEY: "",
+    EDITION_LLM_PROVIDER: "",
+    EDITION_LLM_BASE_URL: "",
+    EDITION_LLM_API_KEY: "",
+    OLLAMA_API_KEY: "",
+    EDITION_OIDC_ISSUER: "",
     EDITION_LITELLM_API_KEY: "",
     EDITION_KARAKEEP_API_KEY: "",
     EDITION_KARAKEEP_URL: "",
@@ -257,7 +274,7 @@ async function main() {
   const initProc = spawn(bin, ["serve"], {
     cwd: runDir,
     env: serverEnv(addr),
-    stdio: "pipe",
+    stdio: "ignore",
   });
   try {
     await waitForHealth(baseURL);
