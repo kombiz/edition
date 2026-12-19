@@ -155,6 +155,7 @@ type StreamItem struct {
 	Author            string              `json:"author,omitempty"`
 	IsRead            bool                `json:"is_read"`
 	IsSaved           bool                `json:"is_saved"`
+	IsTracked         bool                `json:"is_tracked,omitempty"`
 	SavedAt           *time.Time          `json:"saved_at,omitempty"`
 	Note              string              `json:"note,omitempty"`
 	ExtractionStatus  string              `json:"extraction_status,omitempty"`
@@ -190,6 +191,36 @@ type StreamPage struct {
 	Items      []StreamItem `json:"items"`
 	NextCursor string       `json:"next_cursor,omitempty"`
 	HasMore    bool         `json:"has_more"`
+}
+
+// StoryMarkdown is a complete living Markdown export of a story cluster or
+// standalone article together with its merged social voices.
+type StoryMarkdown struct {
+	Kind        string   `json:"kind"`
+	ID          int64    `json:"id"`
+	Title       string   `json:"title"`
+	Filename    string   `json:"filename"`
+	Summary     string   `json:"summary,omitempty"`
+	Markdown    string   `json:"markdown"`
+	ContentHash string   `json:"content_hash"`
+	Topics      []string `json:"topics,omitempty"`
+	SourceCount int      `json:"source_count"`
+	VoiceCount  int      `json:"voice_count"`
+}
+
+// TrackedStory records one story cluster or article that stays synced to local
+// Markdown dossiers and optionally Karakeep.
+type TrackedStory struct {
+	Kind               string     `json:"kind"`
+	ID                 int64      `json:"id"`
+	Title              string     `json:"title"`
+	Filename           string     `json:"filename"`
+	KarakeepBookmarkID string     `json:"karakeep_bookmark_id,omitempty"`
+	KarakeepConfigured bool       `json:"karakeep_configured"`
+	LastSyncedAt       *time.Time `json:"last_synced_at,omitempty"`
+	LastError          string     `json:"last_error,omitempty"`
+	SourceCount        int        `json:"source_count,omitempty"`
+	VoiceCount         int        `json:"voice_count,omitempty"`
 }
 
 // EditionTopicBrief is one immutable per-topic briefing inside a dated

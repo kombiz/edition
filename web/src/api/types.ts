@@ -33,6 +33,7 @@ export interface Article {
   fetched_at: string
   is_read: boolean
   is_saved: boolean
+  is_tracked?: boolean
   saved_at?: string | null
   note?: string
   extraction_error?: string
@@ -59,6 +60,7 @@ export interface StreamItem {
   author?: string
   is_read: boolean
   is_saved: boolean
+  is_tracked?: boolean
   saved_at?: string | null
   note?: string
   extraction_status?: string
@@ -86,6 +88,32 @@ export interface StreamPage {
   items: StreamItem[]
   next_cursor?: string
   has_more: boolean
+}
+
+export interface StoryMarkdown {
+  kind: 'cluster' | 'article'
+  id: number
+  title: string
+  filename: string
+  summary?: string
+  markdown: string
+  content_hash: string
+  topics?: string[]
+  source_count: number
+  voice_count: number
+}
+
+export interface TrackedStory {
+  kind: 'cluster' | 'article'
+  id: number
+  title: string
+  filename: string
+  karakeep_bookmark_id?: string
+  karakeep_configured: boolean
+  last_synced_at?: string
+  last_error?: string
+  source_count?: number
+  voice_count?: number
 }
 
 export interface SidebarTopic {

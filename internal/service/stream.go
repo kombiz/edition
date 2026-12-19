@@ -627,7 +627,39 @@ func (s *StreamService) hydratePageMediaAndVoices(ctx context.Context, items []m
 	if err == nil && s.social != nil {
 		err = s.social.LoadVoicesForStreamItems(ctx, items)
 	}
+	if err == nil {
+		err = s.hydrateTrackedFlags(ctx, items)
+	}
 	return err
+}
+
+func (s *StreamService) hydrateTrackedFlags(ctx context.Context, items []model.StreamItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT kind, target_id FROM tracked_stories`)
+	if err != nil {
+		return fmt.Errorf("load tracked flags: %w", err)
+	}
+	defer rows.Close()
+	tracked := make(map[string]struct{})
+	for rows.Next() {
+		var kind string
+		var id int64
+		if err := rows.Scan(&kind, &id); err != nil {
+			return err
+		}
+		tracked[fmt.Sprintf("%s:%d", kind, id)] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range items {
+		if _, ok := tracked[fmt.Sprintf("%s:%d", items[i].Kind, items[i].ID)]; ok {
+			items[i].IsTracked = true
+		}
+	}
+	return nil
 }
 
 // rankedLess orders non-dimmed items above dimmed items, then by rank score,

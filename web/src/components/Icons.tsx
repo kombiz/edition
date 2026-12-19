@@ -394,3 +394,44 @@ export function IconArrowLeft({
     </svg>
   )
 }
+
+export function IconLayers({
+  className = 'h-3.5 w-3.5',
+}: IconProps): JSX.Element {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M8 2.25L2.25 5.5 8 8.75l5.75-3.25L8 2.25z" />
+      <path d="M2.25 8.5L8 11.75l5.75-3.25" />
+      <path d="M2.25 11.25L8 14.5l5.75-3.25" />
+    </svg>
+  )
+}
+
+export function IconCopy({
+  className = 'h-3.5 w-3.5',
+}: IconProps): JSX.Element {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <rect x="5.25" y="5.25" width="8" height="8.5" rx="1.5" />
+      <path d="M10.75 5.25v-1.5a1.5 1.5 0 0 0-1.5-1.5h-5a1.5 1.5 0 0 0-1.5 1.5v5.5a1.5 1.5 0 0 0 1.5 1.5h1" />
+    </svg>
+  )
+}

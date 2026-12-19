@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
+import { apiClient } from '../api/client'
 import type {
   Article,
   CoverageKind,
@@ -22,7 +23,9 @@ import { ExpandedArticle } from './ExpandedArticle'
 import {
   IconBookmark,
   IconCheck,
+  IconCopy,
   IconHistory,
+  IconLayers,
   IconMinus,
   IconSliders,
   IconThumbDown,
@@ -391,8 +394,46 @@ export function StoryCard({
 }: StoryCardProps): JSX.Element {
   const [overviewExpanded, setOverviewExpanded] = useState(false)
   const [coverageOpen, setCoverageOpen] = useState(false)
+  const [captureOpen, setCaptureOpen] = useState(false)
   const [tuneOpen, setTuneOpen] = useState(false)
+  const [tracked, setTracked] = useState(Boolean(item.is_tracked))
+  const [trackingBusy, setTrackingBusy] = useState(false)
+  const [copiedMd, setCopiedMd] = useState(false)
   const coveragePanelId = useId()
+  const capturePanelId = useId()
+
+  useEffect(() => {
+    setTracked(Boolean(item.is_tracked))
+  }, [item.is_tracked, item.kind, item.id])
+
+  const handleToggleTrack = async (): Promise<void> => {
+    if (trackingBusy) return
+    setTrackingBusy(true)
+    try {
+      if (tracked) {
+        await apiClient.untrackStory(item.kind, item.id)
+        setTracked(false)
+      } else {
+        await apiClient.trackStory(item.kind, item.id)
+        setTracked(true)
+      }
+    } catch {
+      // Keep previous state on transient network errors.
+    } finally {
+      setTrackingBusy(false)
+    }
+  }
+
+  const handleCopyMarkdown = async (): Promise<void> => {
+    try {
+      const doc = await apiClient.getStoryMarkdown(item.kind, item.id)
+      await navigator.clipboard.writeText(doc.markdown)
+      setCopiedMd(true)
+      window.setTimeout(() => setCopiedMd(false), 2000)
+    } catch {
+      // Ignore clipboard permission failures.
+    }
+  }
 
   useEffect(() => {
     if (!compactCards) setOverviewExpanded(false)
@@ -724,7 +765,7 @@ export function StoryCard({
           aria-label={
             item.kind === 'cluster' ? 'Cluster actions' : 'Article actions'
           }
-          className={`edition-action-strip ${compactCards ? 'mt-2' : 'mt-2.5 sm:mt-3.5'} flex flex-nowrap items-center`}
+          className={`edition-action-strip ${compactCards ? 'mt-2' : 'mt-2.5 sm:mt-3.5'} flex flex-nowrap items-center sm:flex-wrap`}
         >
           <button
             type="button"
@@ -803,8 +844,31 @@ export function StoryCard({
             }`}
           >
             <IconHistory className="h-3.5 w-3.5 shrink-0" />
-            <span className="sm:hidden">Earlier</span>
-            <span className="hidden sm:inline">Previous coverage</span>
+            <span className="lg:hidden">Earlier</span>
+            <span className="hidden lg:inline">Previous coverage</span>
+          </button>
+
+          <button
+            type="button"
+            aria-expanded={captureOpen}
+            aria-controls={capturePanelId}
+            aria-label={
+              tracked
+                ? 'Captured story dossier options'
+                : 'Capture story, articles, and social reactions'
+            }
+            title={
+              tracked
+                ? 'Tracking live dossier to Obsidian & Karakeep. Open capture options.'
+                : 'Capture full story, linked articles, and social reactions together.'
+            }
+            onClick={() => setCaptureOpen((open) => !open)}
+            className={`${actionButtonClass} ${
+              tracked || captureOpen ? 'edition-action-btn-active-blue' : ''
+            }`}
+          >
+            <IconLayers className="h-3.5 w-3.5 shrink-0" />
+            <span>{tracked ? 'Captured' : 'Capture'}</span>
           </button>
 
           {showRankFeedback ? (
@@ -867,6 +931,53 @@ export function StoryCard({
             </div>
           ) : null}
         </footer>
+
+        {captureOpen ? (
+          <div
+            id={capturePanelId}
+            data-testid="story-capture-panel"
+            className="mt-2 rounded-lg border border-border-subtle bg-surface/60 px-3 py-2.5"
+          >
+            <p className="text-[12.5px] leading-[1.45] text-muted">
+              Capture this story&apos;s summary, all linked articles, and social
+              reactions in one place.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={tracked}
+                disabled={trackingBusy}
+                onClick={() => void handleToggleTrack()}
+                className={`${pillBaseClass} ${
+                  tracked
+                    ? 'border-cobalt/30 bg-cobalt-soft text-cobalt hover:bg-cobalt-soft/80'
+                    : pillQuietClass
+                }`}
+              >
+                <IconLayers className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {trackingBusy
+                    ? 'Updating...'
+                    : tracked
+                      ? 'Tracking live (Obsidian + Karakeep) · Stop'
+                      : 'Track live dossier (Obsidian + Karakeep)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyMarkdown()}
+                className={`${pillBaseClass} ${
+                  copiedMd
+                    ? 'border-cobalt/30 bg-cobalt-soft text-cobalt'
+                    : pillQuietClass
+                }`}
+              >
+                <IconCopy className="h-3.5 w-3.5 shrink-0" />
+                <span>{copiedMd ? 'Copied Markdown' : 'Copy Markdown'}</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {showRankFeedback && tuneOpen ? (
           <div className="mt-2 flex items-center gap-2 sm:hidden">

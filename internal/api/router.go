@@ -38,6 +38,7 @@ type RouterDeps struct {
 	Search               *service.SearchService
 	Tokens               *service.TokenService
 	Social               *service.SocialService
+	Archive              *service.ArchiveService
 	OIDC                 *OIDCLogin
 	SPAFS                fs.FS
 }
@@ -64,6 +65,7 @@ type handlers struct {
 	searchService        *service.SearchService
 	tokens               *service.TokenService
 	social               *service.SocialService
+	archive              *service.ArchiveService
 }
 
 // NewRouter mounts Edition's JSON API and the SPA fallback on a ServeMux.
@@ -96,6 +98,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		searchService:        deps.Search,
 		tokens:               deps.Tokens,
 		social:               deps.Social,
+		archive:              deps.Archive,
 	}
 	mux := http.NewServeMux()
 
@@ -155,6 +158,11 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("POST /api/saved/{id}/refetch", auth.RequireAuth(http.HandlerFunc(h.refetchSaved)))
 	mux.Handle("DELETE /api/saved/{id}", auth.RequireAuth(http.HandlerFunc(h.deleteSaved)))
 	mux.Handle("GET /api/stories/{kind}/{id}/voices", auth.RequireAuth(http.HandlerFunc(h.storyVoices)))
+	mux.Handle("GET /api/stories/{kind}/{id}/markdown", auth.RequireAuth(http.HandlerFunc(h.storyMarkdown)))
+	mux.Handle("POST /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.trackStory)))
+	mux.Handle("DELETE /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.untrackStory)))
+	mux.Handle("GET /api/tracked", auth.RequireAuth(http.HandlerFunc(h.listTrackedStories)))
+	mux.Handle("POST /api/tracked/sync", auth.RequireAuth(http.HandlerFunc(h.syncTrackedStories)))
 	mux.Handle("POST /api/social/ingest", auth.RequireAuth(http.HandlerFunc(h.ingestSocialPosts)))
 	mux.Handle("GET /api/social/sources", auth.RequireSession(http.HandlerFunc(h.listSocialSources)))
 	mux.Handle("POST /api/social/sources/bluesky", auth.RequireSession(http.HandlerFunc(h.connectBluesky)))

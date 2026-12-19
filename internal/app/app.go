@@ -101,6 +101,7 @@ type App struct {
 	Coverage         *service.CoverageService
 	PromptService    *service.PromptService
 	Social           *service.SocialService
+	Archive          *service.ArchiveService
 	Retention        *service.RetentionService
 	Search           *service.SearchService
 	Auth             *api.AuthManager
@@ -340,6 +341,13 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		return nil, fmt.Errorf("app: load web assets: %w", err)
 	}
 
+	archiveService := service.NewArchiveService(d, service.ArchiveConfig{
+		ArchiveDir:     cfg.ArchiveDir,
+		KarakeepURL:    cfg.KarakeepURL,
+		KarakeepAPIKey: cfg.KarakeepAPIKey,
+		PublicURL:      cfg.PublicURL,
+	})
+
 	handler := api.NewRouter(api.RouterDeps{
 		Auth:                 auth,
 		AuthService:          authService,
@@ -361,6 +369,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Search:               searchService,
 		Tokens:               tokenService,
 		Social:               socialService,
+		Archive:              archiveService,
 		OIDC:                 oidcLogin,
 		SPAFS:                spaFS,
 	})
@@ -388,6 +397,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Coverage:         coverageService,
 		PromptService:    promptService,
 		Social:           socialService,
+		Archive:          archiveService,
 		Retention:        retentionService,
 		Search:           searchService,
 		Auth:             auth,
@@ -801,6 +811,14 @@ func (a *App) RunServer(ctx context.Context) error {
 		defer wg.Done()
 		a.runSocialScheduler(ctx)
 	}()
+
+	if a.Archive != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.Archive.RunLoop(ctx, 15*time.Minute)
+		}()
+	}
 
 	if a.Cfg.RetentionEnabled() {
 		wg.Add(1)

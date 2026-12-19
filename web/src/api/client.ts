@@ -34,6 +34,7 @@ import type {
   SocialAccount,
   SocialSource,
   SocialSourcesResponse,
+  StoryMarkdown,
   StoryVoicesSummary,
   StreamFilter,
   StreamItem,
@@ -43,6 +44,7 @@ import type {
   SyncSnapshot,
   TopicPreview,
   TopicRecord,
+  TrackedStory,
   UpdateSavedInput,
   UpdateSocialSourceInput,
 } from './types'
@@ -593,4 +595,10 @@ export const apiClient = {
     (await jsonRequest<{ account: SocialAccount }>(`/api/social/accounts/${id}/mute`, 'POST', { muted })).account,
   getStoryVoices: async (kind: 'cluster' | 'article', id: number, refresh = false): Promise<StoryVoicesSummary> =>
     normalizeStoryVoices(await request<StoryVoicesSummary>(`/api/stories/${kind}/${id}/voices?refresh=${refresh ? '1' : '0'}`)),
+  getStoryMarkdown: (kind: 'cluster' | 'article', id: number): Promise<StoryMarkdown> =>
+    request<StoryMarkdown>(`/api/stories/${kind}/${id}/markdown`),
+  trackStory: (kind: 'cluster' | 'article', id: number): Promise<TrackedStory> =>
+    request<TrackedStory>(`/api/stories/${kind}/${id}/track`, { method: 'POST' }),
+  untrackStory: (kind: 'cluster' | 'article', id: number): Promise<{ tracked: boolean }> =>
+    request<{ tracked: boolean }>(`/api/stories/${kind}/${id}/track`, { method: 'DELETE' }),
 }

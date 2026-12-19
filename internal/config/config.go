@@ -44,6 +44,9 @@ type Config struct {
 	UnreadRetentionDays  int
 	SocialRetentionDays  int
 	RetentionVacuum      bool
+	ArchiveDir           string
+	KarakeepURL          string
+	KarakeepAPIKey       string
 }
 
 // RetentionEnabled reports whether any automatic retention limit is set.
@@ -60,6 +63,8 @@ const (
 	defaultLLMModel         = "deepseek-4.1-flash-background"
 	defaultTimezone         = "UTC"
 	defaultOllamaBaseURL    = "http://localhost:11434/v1"
+	defaultArchiveDir       = "/data/tracked-stories"
+	defaultKarakeepURL      = "https://karakeep.onlyarag.com"
 )
 
 // AI provider names accepted by EDITION_{EMBED,DECIDER,LLM}_PROVIDER.
@@ -211,6 +216,9 @@ func Load() (Config, error) {
 		DeciderModel:     stringEnv("EDITION_DECIDER_MODEL", defaultDeciderModel),
 		LLMModel:         stringEnv("EDITION_LLM_MODEL", defaultLLMModel),
 		Timezone:         stringEnv("EDITION_TIMEZONE", defaultTimezone),
+		ArchiveDir:       stringEnv("EDITION_ARCHIVE_DIR", defaultArchiveDir),
+		KarakeepURL:      strings.TrimRight(stringEnv("EDITION_KARAKEEP_URL", defaultKarakeepURL), "/"),
+		KarakeepAPIKey:   strings.TrimSpace(os.Getenv("EDITION_KARAKEEP_API_KEY")),
 	}
 
 	var err error
