@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [homelab]
+  pull_request:
+    branches: [homelab, main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-and-web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm --prefix web ci --no-audit --no-fund
+
+      - name: Frontend typecheck
+        run: npm --prefix web run typecheck
+
+      - name: Frontend tests
+        run: npm --prefix web test -- --run
+
+      - name: Frontend production build
+        run: npm --prefix web run build
+
+      - name: Go vet and tests
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: AI bridge vet and tests
+        working-directory: ai-bridge
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Build embedded binary
+        run: CGO_ENABLED=0 go build -tags embed -o /tmp/edition ./cmd/edition
+
+      - name: Check Compose port defaults
+        run: bash scripts/test-compose-ports.sh

@@ -379,11 +379,7 @@ button:active .edition-glass-orb {
   }
 
   @media (min-width: 640px) {
-    .edition-action-strip {
-      flex-wrap: wrap;
-      gap: 4px;
-      min-height: 38px;
-    }
+    .edition-action-strip { gap: 4px; min-height: 38px; }
 
     .edition-action-btn {
       flex: 0 0 auto;

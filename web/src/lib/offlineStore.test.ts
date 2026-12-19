@@ -449,4 +449,40 @@ describe('offlineStore', () => {
     })
     expect((await store.loadArticle(15))?.social_link_platforms).toBeUndefined()
   })
+
+  it('includes the share window in streamCacheKey only when sorting by shares', () => {
+    const key6h = streamCacheKey({
+      scope: 'social',
+      sort: 'shares',
+      window: '6h',
+      filter: 'unread',
+    })
+    const key24h = streamCacheKey({
+      scope: 'social',
+      sort: 'shares',
+      window: '24h',
+      filter: 'unread',
+    })
+    const key7d = streamCacheKey({
+      scope: 'social',
+      sort: 'shares',
+      window: '7d',
+      filter: 'unread',
+    })
+    const keyDefault = streamCacheKey({
+      scope: 'social',
+      sort: 'shares',
+      filter: 'unread',
+    })
+    const keyRanked = streamCacheKey({
+      scope: 'social',
+      sort: 'ranked',
+      window: '24h',
+      filter: 'unread',
+    })
+
+    expect(key6h).toBe(keyDefault)
+    expect(new Set([key6h, key24h, key7d]).size).toBe(3)
+    expect(keyRanked).not.toContain('24h')
+  })
 })

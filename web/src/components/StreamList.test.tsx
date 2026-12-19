@@ -6,6 +6,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiClient } from '../api/client'
 import type { Article, PreviousCoverage, StoryVoicesSummary, StreamItem } from '../api/types'
 import type { FocusTarget } from '../hooks/useKeyboardNav'
 import { formatAge } from '../lib/format'
@@ -2094,5 +2095,82 @@ describe('formatAge', () => {
     expect(formatAge(msAgo(14 * 24 * 60 * 60_000))).toBe('2w')
     expect(formatAge(msAgo(90 * 24 * 60 * 60_000))).toBe('3mo')
     expect(formatAge(msAgo(365 * 24 * 60 * 60_000))).toBe('1y')
+  })
+})
+
+describe('StoryCard capture tray and share count badge', () => {
+  it('opens the inline Capture tray, toggles live dossier tracking, and copies Markdown', async () => {
+    vi.useRealTimers()
+    const trackSpy = vi.spyOn(apiClient, 'trackStory').mockResolvedValue({
+      kind: 'cluster',
+      id: 500,
+      title: 'Big story',
+      filename: '2026-12-19-big-story-cluster-500.md',
+      karakeep_configured: true,
+    })
+    const untrackSpy = vi
+      .spyOn(apiClient, 'untrackStory')
+      .mockResolvedValue({ tracked: false })
+    const mdSpy = vi.spyOn(apiClient, 'getStoryMarkdown').mockResolvedValue({
+      kind: 'cluster',
+      id: 500,
+      title: 'Big story',
+      filename: '2026-12-19-big-story-cluster-500.md',
+      markdown: '# Big story\n\n## Summary\n\nConcise facts.',
+      content_hash: 'abc123',
+      source_count: 2,
+      voice_count: 1,
+    })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+
+    const cluster = makeCluster({ share_count: 3, is_tracked: false })
+    render(<StreamList {...baseProps([cluster])} />)
+
+    expect(screen.getByTestId('share-count-badge')).toHaveTextContent('3 shares')
+
+    const captureToggle = screen.getByRole('button', {
+      name: 'Capture story, articles, and social reactions',
+    })
+    expect(captureToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('story-capture-panel')).not.toBeInTheDocument()
+
+    fireEvent.click(captureToggle)
+    expect(captureToggle).toHaveAttribute('aria-expanded', 'true')
+    const panel = screen.getByTestId('story-capture-panel')
+
+    fireEvent.click(
+      within(panel).getByRole('button', {
+        name: 'Track live dossier (Obsidian + Karakeep)',
+      }),
+    )
+    await waitFor(() => expect(trackSpy).toHaveBeenCalledWith('cluster', 500))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', {
+          name: 'Captured story dossier options',
+        }),
+      ).toHaveTextContent('Captured'),
+    )
+
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'Copy Markdown' }),
+    )
+    await waitFor(() => expect(mdSpy).toHaveBeenCalledWith('cluster', 500))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        '# Big story\n\n## Summary\n\nConcise facts.',
+      ),
+    )
+
+    fireEvent.click(
+      within(panel).getByRole('button', {
+        name: 'Tracking live (Obsidian + Karakeep) · Stop',
+      }),
+    )
+    await waitFor(() => expect(untrackSpy).toHaveBeenCalledWith('cluster', 500))
   })
 })
