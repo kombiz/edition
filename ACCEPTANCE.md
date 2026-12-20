@@ -50,3 +50,12 @@ Chromium at `1280x800` and `390x844`.
   the active filter.
 - **What they see:** The tagged article stays in the stream, the untagged
   cluster disappears, and clearing the filter restores the cluster.
+
+## J5 — Follow a story through Connections
+
+- **Who:** A reader deciding what to read next about a story.
+- **Start:** Open All Unread with the Connections feature enabled.
+- **Steps:** Open Connections on the grid battery story and then close it.
+- **What they see:** The drawer starts closed. Once open, it shows the source
+  articles, a link from one source to another, the attached social post, and
+  earlier coverage. Closing the drawer hides the context again.

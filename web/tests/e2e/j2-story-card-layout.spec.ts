@@ -62,9 +62,9 @@ test("J2 — Scan a story card without action-bar clipping @smoke", async ({
     ).toBeVisible();
   }
 
-  // Expand Articles & social drawer and verify both reporting and social voices appear.
+  // Expand the story context drawer and verify both reporting and social voices appear.
   const contextToggle = page
-    .getByRole("button", { name: /Articles & social/i })
+    .getByRole("button", { name: /^(Connections|Articles & social)/i })
     .first();
   await expect(contextToggle).toBeVisible();
   if ((await contextToggle.getAttribute("aria-expanded")) !== "true") {

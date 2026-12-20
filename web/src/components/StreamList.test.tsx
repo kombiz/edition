@@ -2218,3 +2218,34 @@ describe('AI story metadata', () => {
     expect(onTagSelect).toHaveBeenCalledWith('grid-storage')
   })
 })
+
+describe('Story Connections', () => {
+  it('keeps the Previous coverage button when Connections is disabled', () => {
+    render(<StreamList {...baseProps([makeItem()])} />)
+    expect(screen.getByRole('button', { name: 'Previous coverage' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Connections/ })).not.toBeInTheDocument()
+  })
+
+  it('loads coverage on demand and shows the original for a standalone article', () => {
+    const item = makeItem()
+    const onLoadPreviousCoverage = vi.fn()
+    render(
+      <FeaturesContext.Provider value={{ ...disabledFeatures, story_graph: true }}>
+        <StreamList {...baseProps([item], { onLoadPreviousCoverage })} />
+      </FeaturesContext.Provider>,
+    )
+
+    const toggle = screen.getByRole('button', { name: 'Connections' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(onLoadPreviousCoverage).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Previous coverage' })).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(onLoadPreviousCoverage).toHaveBeenCalledExactlyOnceWith('article', item.id)
+    expect(screen.getByRole('link', { name: 'Read the original article' })).toHaveAttribute('href', item.url)
+    expect(screen.getByRole('region', { name: 'Previous coverage' })).toBeVisible()
+
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('region', { name: 'Previous coverage' })).not.toBeInTheDocument()
+  })
+})

@@ -34,6 +34,7 @@ import {
 } from './Icons'
 import { PreviousCoveragePanel } from './PreviousCoveragePanel'
 import { StoryContextPanel } from './StoryContextPanel'
+import { StoryConnections } from './StoryConnections'
 import { SubArticleRow } from './SubArticleRow'
 import type { SwipeRowHandlers } from './StreamList'
 
@@ -508,7 +509,7 @@ export function StoryCard({
   const sourcesFolded = defaultSourcesCollapsed
     ? !expandedClusters?.has(item.id)
     : foldedClusters.has(item.id)
-  const sourceCount = item.articles.length
+  const sourceCount = item.kind === 'cluster' ? item.articles.length : 0
   const standaloneOpen = openArticles.has(item.id)
   const standaloneArticle = articlesById[item.id] ?? item.articles[0]
   const showRankFeedback = item.feed_kind !== 'manual'
@@ -877,20 +878,22 @@ export function StoryCard({
             </button>
           ) : null}
 
-          <button
-            type="button"
-            aria-label="Previous coverage"
-            aria-expanded={coverageOpen}
-            aria-controls={coveragePanelId}
-            onClick={toggleCoverage}
-            className={`${actionButtonClass} ${
-              coverageOpen ? 'edition-action-btn-active-blue' : ''
-            }`}
-          >
-            <IconHistory className="h-3.5 w-3.5 shrink-0" />
-            <span className="lg:hidden">Earlier</span>
-            <span className="hidden lg:inline">Previous coverage</span>
-          </button>
+          {!features.story_graph ? (
+            <button
+              type="button"
+              aria-label="Previous coverage"
+              aria-expanded={coverageOpen}
+              aria-controls={coveragePanelId}
+              onClick={toggleCoverage}
+              className={`${actionButtonClass} ${
+                coverageOpen ? 'edition-action-btn-active-blue' : ''
+              }`}
+            >
+              <IconHistory className="h-3.5 w-3.5 shrink-0" />
+              <span className="lg:hidden">Earlier</span>
+              <span className="hidden lg:inline">Previous coverage</span>
+            </button>
+          ) : null}
 
           {features.story_archive ? (
             <button
@@ -1078,14 +1081,17 @@ export function StoryCard({
           </div>
         ) : null}
 
-        {item.kind === 'cluster' && sourceCount > 0 ? (
+        {sourceCount > 0 || item.voices || features.story_graph ? (
           <StoryContextPanel
-            storyKind="cluster"
+            storyKind={item.kind}
             storyId={item.id}
-            open={!sourcesFolded}
-            onToggleOpen={() => onToggleSubArticles(item.id)}
+            open={sourceCount > 0 ? !sourcesFolded : features.story_graph ? coverageOpen : undefined}
+            defaultCollapsed={defaultSourcesCollapsed}
+            onToggleOpen={sourceCount > 0
+              ? () => onToggleSubArticles(item.id)
+              : features.story_graph ? () => setCoverageOpen((open) => !open) : undefined}
             articleCount={sourceCount}
-            articlesContent={
+            articlesContent={sourceCount > 0 ? (
               <ol className="ml-3.5 border-l border-border pl-4 pr-3.5 py-2">
                 {item.articles.map((article, subIndex) => (
                   <SubArticleRow
@@ -1110,25 +1116,24 @@ export function StoryCard({
                   />
                 ))}
               </ol>
-            }
+            ) : undefined}
+            connectionsContent={features.story_graph ? (
+              <StoryConnections
+                item={item}
+                coverage={coverage}
+                loading={coverageLoading}
+                error={coverageError}
+                onLoadCoverage={onLoadPreviousCoverage}
+              />
+            ) : undefined}
             voices={item.voices}
-            onLoadAllVoices={onLoadAllVoices}
-            onMuteAccount={onMuteSocialAccount}
-            onUnmuteAccount={onUnmuteSocialAccount}
-          />
-        ) : item.voices ? (
-          <StoryContextPanel
-            storyKind={item.kind}
-            storyId={item.id}
-            voices={item.voices}
-            defaultCollapsed={defaultSourcesCollapsed}
             onLoadAllVoices={onLoadAllVoices}
             onMuteAccount={onMuteSocialAccount}
             onUnmuteAccount={onUnmuteSocialAccount}
           />
         ) : null}
 
-        {coverageOpen ? (
+        {!features.story_graph && coverageOpen ? (
           <div id={coveragePanelId}>
             <PreviousCoveragePanel
               coverage={coverage}

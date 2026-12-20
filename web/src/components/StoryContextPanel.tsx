@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import type { SocialVoice, SocialVoiceRef, StoryVoicesSummary } from '../api/types'
 import { formatAge } from '../lib/format'
 import { safeExternalUrl } from '../lib/url'
@@ -8,6 +8,7 @@ export interface StoryContextPanelProps {
   storyId: number
   articleCount?: number
   articlesContent?: ReactNode
+  connectionsContent?: ReactNode
   voices?: StoryVoicesSummary
   open?: boolean
   defaultCollapsed?: boolean
@@ -105,9 +106,10 @@ function CorroborationLine({ refs, moreCount, hasInline }: { refs: SocialVoiceRe
 }
 
 export function StoryContextPanel({
-  storyKind, storyId, articleCount = 0, articlesContent, voices, open, defaultCollapsed = false,
+  storyKind, storyId, articleCount = 0, articlesContent, connectionsContent, voices, open, defaultCollapsed = false,
   onToggleOpen, onLoadAllVoices, onMuteAccount, onUnmuteAccount,
 }: StoryContextPanelProps): JSX.Element | null {
+  const trayId = useId()
   const [internalOpen, setInternalOpen] = useState(!defaultCollapsed)
   const [expandedAll, setExpandedAll] = useState(false)
   const [loadedVoices, setLoadedVoices] = useState<StoryVoicesSummary | null>(null)
@@ -150,11 +152,11 @@ export function StoryContextPanel({
   const normalizedArticles = Math.max(0, articleCount)
   const hasArticles = normalizedArticles > 0 && Boolean(articlesContent)
   const hasSocial = totalCount > 0 || inlineVoices.length > 0 || alsoVoices.length > 0 || mutedUndo.length > 0 || Boolean(muteError)
-  if (!hasArticles && !hasSocial) return null
+  if (!hasArticles && !hasSocial && !connectionsContent) return null
 
   const isOpen = open ?? internalOpen
-  const title = hasArticles && hasSocial ? 'Articles & social' : hasArticles ? 'Articles' : 'Social'
-  const showKickers = hasArticles && hasSocial
+  const title = connectionsContent ? 'Connections' : hasArticles && hasSocial ? 'Articles & social' : hasArticles ? 'Articles' : 'Social'
+  const showKickers = Boolean(connectionsContent) || (hasArticles && hasSocial)
   const visibleInline = expandedAll ? inlineVoices : inlineVoices.slice(0, 3)
   const showFooter = alsoVoices.length > 0 || inlineVoices.length > 3 || totalCount > visibleInline.length || (expandedAll && totalCount > 0)
   const remainingTotal = Math.max(alsoVoices.length, totalCount - visibleInline.length)
@@ -197,6 +199,7 @@ export function StoryContextPanel({
   return (
     <section aria-label={title} className="mt-3 min-w-0 overflow-hidden rounded-lg border border-border-subtle bg-surface/50">
       <button type="button" data-testid="story-context-toggle" aria-expanded={isOpen}
+        aria-controls={connectionsContent && isOpen ? trayId : undefined}
         onClick={() => { if (open === undefined) setInternalOpen((cur) => !cur); onToggleOpen?.() }}
         className="flex min-h-[44px] w-full flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2 text-left transition-colors hover:bg-surface-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt sm:min-h-[40px]">
         <span className="min-w-0 font-serif text-[16px] font-medium leading-tight text-ink">{title}</span>
@@ -210,7 +213,7 @@ export function StoryContextPanel({
         </span>
       </button>
       {isOpen ? (
-        <div data-testid="story-context-tray" className="border-t border-border-subtle">
+        <div id={connectionsContent ? trayId : undefined} data-testid="story-context-tray" className="border-t border-border-subtle">
           {hasArticles && articlesContent ? (
             <div>
               {showKickers ? <h3 className={KICKER_CLASS}>Articles</h3> : null}
@@ -238,6 +241,7 @@ export function StoryContextPanel({
               {muteError ? <p role="alert" className={`${showKickers || hasSocialBody || mutedUndo.length > 0 || showFooter || loadingAll || loadError ? 'border-t border-border-subtle ' : ''}px-3.5 py-2 text-[12.5px] text-crimson`}>{muteError}</p> : null}
             </div>
           ) : null}
+          {connectionsContent}
         </div>
       ) : null}
     </section>

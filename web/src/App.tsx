@@ -354,7 +354,7 @@ function Reader({
   const mobileTabPlacement =
     gutterSide === 'right' ? 'gutter-right' : gutterSide === 'left' ? 'gutter-left' : 'bottom'
   const compactCards = isCompactCardView(settings.cardView, isMobileViewport)
-  const defaultSourcesCollapsed = areSourcesCollapsedByDefault(settings.collapseSources, isMobileViewport)
+  const defaultSourcesCollapsed = features.story_graph || areSourcesCollapsedByDefault(settings.collapseSources, isMobileViewport)
   const autoReadEnabled =
     settings.autoMarkReadOnScroll &&
     (scope === 'all' || scope === 'topic' || scope === 'feed' || scope === 'social') &&
@@ -1922,9 +1922,7 @@ function Reader({
                 onToggleSubArticle={toggleSubArticle}
                 onToggleStandalone={toggleStandalone}
                 onPeek={peekItem}
-                onLoadPreviousCoverage={(kind, id, refreshCoverage) =>
-                  void store.loadPreviousCoverage(kind, id, refreshCoverage)
-                }
+                onLoadPreviousCoverage={store.loadPreviousCoverage}
                 onArticleRead={handleArticleRead}
                 onClusterRead={handleClusterRead}
                 onSave={(articleId, isSaved) =>
