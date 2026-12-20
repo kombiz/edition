@@ -19,6 +19,7 @@ import type {
 } from '../api/types'
 import type { ReleaseNoteEntry } from '../lib/changelog'
 import { APP_VERSION_TAG } from '../lib/version'
+import { useFeatures } from '../state/features'
 import type {
   CardViewPreference,
   CollapseSourcesPreference,
@@ -333,6 +334,7 @@ export function SettingsModal({
   onLogoutAll,
   releaseNotes,
 }: SettingsModalProps): JSX.Element | null {
+  const { story_graph } = useFeatures()
   const hasFeedsTab = Boolean(
     onDiscover && onCreateFeed && onUpdateFeed && onDeleteFeed && onImportOPML,
   )
@@ -1009,10 +1011,12 @@ export function SettingsModal({
                         description="Compact view shows a 5-line preview with a small thumbnail on the right. Auto uses compact on phones and full on tablet and desktop."
                         value={settings.cardView} options={CARD_VIEW_OPTIONS}
                         onChange={(cardView) => onChange({ cardView })} />
-                      <PillGroup label="Collapse articles & social"
-                        description="Keep cluster articles and social commentary closed until you expand them."
-                        value={settings.collapseSources} options={COLLAPSE_SOURCES_OPTIONS}
-                        onChange={(collapseSources) => onChange({ collapseSources })} />
+                      {!story_graph ? (
+                        <PillGroup label="Collapse articles & social"
+                          description="Keep cluster articles and social commentary closed until you expand them."
+                          value={settings.collapseSources} options={COLLAPSE_SOURCES_OPTIONS}
+                          onChange={(collapseSources) => onChange({ collapseSources })} />
+                      ) : null}
                     </div>
                   </section>
 

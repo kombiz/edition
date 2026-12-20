@@ -9,6 +9,7 @@ import (
 
 // Features reports the optional capabilities available to an authenticated reader.
 type Features struct {
+	StoryGraph           bool     `json:"story_graph"`
 	AIHeadlines          bool     `json:"ai_headlines"`
 	AITags               bool     `json:"ai_tags"`
 	SocialMostShared     bool     `json:"social_most_shared"`
@@ -23,6 +24,7 @@ func (c Config) Features() Features {
 		SocialMostShared: c.FeatureSocialMostShared,
 		AIHeadlines:      c.FeatureAIHeadlines,
 		AITags:           c.FeatureAITags,
+		StoryGraph:       c.FeatureStoryGraph,
 		Exporters:        []string{},
 	}
 	if c.ArchiveDir != "" {
@@ -45,6 +47,9 @@ func (c Config) Features() Features {
 
 func (c *Config) loadFeatures() error {
 	var err error
+	if c.FeatureStoryGraph, err = boolEnv("EDITION_FEATURE_STORY_GRAPH", false); err != nil {
+		return err
+	}
 	if c.FeatureAIHeadlines, err = boolEnv("EDITION_FEATURE_AI_HEADLINES", false); err != nil {
 		return err
 	}

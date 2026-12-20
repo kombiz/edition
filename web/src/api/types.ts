@@ -108,6 +108,7 @@ export interface StoryMarkdown {
 }
 
 export interface Features {
+  story_graph: boolean
   ai_headlines: boolean
   ai_tags: boolean
   social_most_shared: boolean

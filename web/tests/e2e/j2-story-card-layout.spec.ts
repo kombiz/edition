@@ -62,17 +62,32 @@ test("J2 — Scan a story card without action-bar clipping @smoke", async ({
     ).toBeVisible();
   }
 
-  // Expand Articles & social drawer and verify both reporting and social voices appear.
+  // Open Connections and verify the same card has all four kinds of context.
   const contextToggle = page
-    .getByRole("button", { name: /Articles & social/i })
+    .getByRole("button", { name: /^Connections.*2 articles/i })
     .first();
-  await expect(contextToggle).toBeVisible();
-  if ((await contextToggle.getAttribute("aria-expanded")) !== "true") {
-    await contextToggle.click();
-  }
+  await expect(contextToggle).toHaveAttribute("aria-expanded", "false");
   const tray = page.getByTestId("story-context-tray").first();
+  await expect(tray).toHaveCount(0);
+
+  const coverageResponse = page.waitForResponse((response) =>
+    /\/api\/clusters\/\d+\/previous-coverage$/.test(new URL(response.url()).pathname),
+  );
+  await contextToggle.click();
+  expect((await coverageResponse).ok()).toBe(true);
+  await expect(contextToggle).toHaveAttribute("aria-expanded", "true");
   await expect(tray).toContainText(
     "Utilities expand grid battery storage ahead of summer peak",
   );
   await expect(tray).toContainText("Grid Watcher");
+  await expect(tray.getByRole("region", { name: "Links between sources" }).getByRole("link", {
+    name: "Grid-scale battery costs fall 18 percent as deployments accelerate",
+  })).toBeVisible();
+  await expect(tray.getByRole("region", { name: "Previous coverage" }).getByRole("link", {
+    name: "Grid operators start regional battery pilots",
+  })).toBeVisible();
+
+  await contextToggle.click();
+  await expect(contextToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(tray).toHaveCount(0);
 });

@@ -22,12 +22,13 @@ Chromium at `1280x800` and `390x844`.
 - **Who:** A reader triaging unread stories on desktop or mobile.
 - **Start:** The reader opens `/` and switches to **All Unread** with a seeded
   multi-source story cluster that has attached social commentary.
-- **Steps:** Inspect the cluster card's action bar, then expand **Articles &
-  social**.
+- **Steps:** Inspect the cluster card's action bar, then open and close
+  **Connections**.
 - **What they see:** The page has no horizontal overflow, every visible button
-  in the card action bar stays inside the viewport without clipping, and
-  expanding **Articles & social** reveals both the linked source articles and
-  the attached social post.
+  in the card action bar stays inside the viewport without clipping.
+  **Connections** starts closed. It shows source articles, a link between
+  sources, the attached social post, and earlier coverage when opened.
+  Closing it hides that context.
 
 ## J3 — Capture a story dossier and copy Markdown
 

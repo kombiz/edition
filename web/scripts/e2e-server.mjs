@@ -79,6 +79,8 @@ function serverEnv(listenAddr) {
     EDITION_FEATURE_SOCIAL_MOST_SHARED: "true",
     EDITION_FEATURE_AI_HEADLINES: "true",
     EDITION_FEATURE_AI_TAGS: "true",
+    EDITION_FEATURE_STORY_GRAPH: "true",
+    EDITION_EMBED_MODEL: "fixture-embed",
     EDITION_ARCHIVE_FULL_TEXT: "true",
     EDITION_EXPORT_WEBHOOK_URL: "",
     EDITION_EXPORT_WEBHOOK_SECRET: "",
@@ -234,6 +236,37 @@ function seedFixtureDB() {
     );
     linkCluster.run(clusterID, a1);
     linkCluster.run(clusterID, a2);
+
+    db.prepare("UPDATE articles SET linked_urls = ? WHERE id = ?").run(
+      JSON.stringify(["https://fixture.invalid/ars/grid-battery-costs"]),
+      a1,
+    );
+
+    // Previous Coverage has a real cached result without calling a model.
+    const earlierURL = "https://fixture.invalid/verge/battery-grid-pilots";
+    const earlierTitle = "Grid operators start regional battery pilots";
+    const earlierID = Number(
+      insertArticle.run(
+        f1, "e2e-grid-pilots", earlierURL, earlierTitle, "Alex Rivera",
+        "<p>Operators will test grid storage.</p>", "Operators will test grid storage.",
+        "", "", iso(3 * 24 * 60), iso(3 * 24 * 60 - 5),
+      ).lastInsertRowid,
+    );
+    db.prepare("UPDATE articles SET is_read = 1 WHERE id = ?").run(earlierID);
+    db.prepare(`
+      INSERT INTO previous_coverage_cache (target_type, target_id, embedding_model, items_json)
+      VALUES ('cluster', ?, 'fixture-embed', ?)
+    `).run(clusterID, JSON.stringify([{
+      kind: "article",
+      id: earlierID,
+      article_id: earlierID,
+      headline: earlierTitle,
+      url: earlierURL,
+      feed_title: "The Verge",
+      published_at: iso(3 * 24 * 60),
+      is_read: true,
+      source_count: 1,
+    }]));
 
     // Seed one followed Bluesky voice attached to the cluster & lead article.
     const accountID = Number(

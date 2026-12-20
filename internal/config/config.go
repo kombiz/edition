@@ -52,6 +52,7 @@ type Config struct {
 	FeatureStoryArchive     bool
 	FeatureAIHeadlines      bool
 	FeatureAITags           bool
+	FeatureStoryGraph       bool
 	ArchiveFullText         bool
 	KarakeepMode            string
 	ExportWebhookURL        string

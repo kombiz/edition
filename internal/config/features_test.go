@@ -17,7 +17,7 @@ func TestFeatureDefaults(t *testing.T) {
 	}
 	features := cfg.Features()
 	if cfg.LunaRouteAPIKey != "" || cfg.ArchiveDir != "" || cfg.KarakeepURL != "" ||
-		features.SocialMostShared || features.StoryArchive || features.StoryArchiveFullText ||
+		features.StoryGraph || features.SocialMostShared || features.StoryArchive || features.StoryArchiveFullText ||
 		features.Exporters == nil || len(features.Exporters) != 0 || features.KarakeepMode != "" {
 		t.Fatal("optional features must be disabled on a stock install")
 	}
@@ -37,6 +37,7 @@ func TestFeatureExporters(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			clearEnv(t)
 			t.Setenv("EDITION_FEATURE_SOCIAL_MOST_SHARED", "true")
+			t.Setenv("EDITION_FEATURE_STORY_GRAPH", "true")
 			t.Setenv("EDITION_ARCHIVE_FULL_TEXT", "true")
 			for key, val := range tc.settings {
 				t.Setenv(key, val)
@@ -46,7 +47,7 @@ func TestFeatureExporters(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := cfg.Features()
-			if !got.StoryArchive || !got.StoryArchiveFullText || !got.SocialMostShared ||
+			if !got.StoryGraph || !got.StoryArchive || !got.StoryArchiveFullText || !got.SocialMostShared ||
 				strings.Join(got.Exporters, ",") != tc.want {
 				t.Fatalf("Features() = %+v", got)
 			}
