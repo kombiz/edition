@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/obra/edition/internal/config"
@@ -103,6 +104,68 @@ func TestHydrationOnlyQueuesEnrichmentWhenEnabledAndReady(t *testing.T) {
 			}
 			if wantWork && jobsCount != 2 || !wantWork && jobsCount != 0 {
 				t.Fatalf("enrichment jobs = %d, ready and enabled = %v", jobsCount, wantWork)
+			}
+		})
+	}
+}
+
+func TestFullTextStandaloneArticleGetsEnriched(t *testing.T) {
+	feedServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/feed" {
+			t.Error("full-text article should not need hydration")
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/rss+xml")
+		fmt.Fprintf(w, `<rss version="2.0"><channel><title>Fixture</title>
+			<item><title>Source headline</title><guid>fixture-full-text</guid>
+			<link>https://example.com/story</link><description>%s</description></item>
+			</channel></rss>`, strings.Repeat("The report describes a new battery installation. ", 12))
+	}))
+	defer feedServer.Close()
+
+	for _, mode := range []string{"clustering enabled", "text generation only"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := context.Background()
+			d := db.NewTestDB(t)
+			llm := &appEnrichmentLLM{}
+			clients := WithLunaRouteClients(nil, nil, llm)
+			if mode == "clustering enabled" {
+				clients = WithLunaRouteClients(&appSavedEmbedder{vec: []float32{0.1, 0.2}}, &appSavedDecider{}, llm)
+			}
+			app, err := New(ctx, config.Config{
+				AuthDisabled: true, AllowPrivateFeeds: true, FeatureAIHeadlines: true,
+				LLMModel: "test-llm", EmbedModel: "test-embed", DeciderModel: "test-decider", Timezone: "UTC",
+			}, WithDB(d), clients)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var feedID int64
+			if err := d.WriteQueryRow(ctx, `INSERT INTO feeds (url, title) VALUES (?, 'Fixture') RETURNING id`, feedServer.URL+"/feed").Scan(&feedID); err != nil {
+				t.Fatal(err)
+			}
+			if err := app.Poller.PollFeedNow(ctx, feedID); err != nil {
+				t.Fatal(err)
+			}
+			var kind string
+			if err := d.QueryRow(ctx, `SELECT kind FROM jobs ORDER BY id LIMIT 1`).Scan(&kind); err != nil || kind != jobs.KindEmbed {
+				t.Fatalf("first job = %q, %v, want embed", kind, err)
+			}
+			for range 10 {
+				worked, err := app.Queue.RunOnce(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !worked {
+					break
+				}
+			}
+			var headline string
+			if err := d.QueryRow(ctx, `SELECT ai_headline FROM story_ai_enrichment WHERE kind = 'article'`).Scan(&headline); err != nil || headline != "Fixture AI headline" {
+				t.Fatalf("standalone enrichment = %q, %v", headline, err)
+			}
+			if llm.calls != 1 {
+				t.Fatalf("generator calls = %d, want 1", llm.calls)
 			}
 		})
 	}

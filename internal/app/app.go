@@ -550,10 +550,18 @@ func (a *App) registerHandlers() {
 		return nil
 	})
 
-	a.registerAIHandler(jobs.KindEmbed, func(ctx context.Context, payload []byte) error {
+	a.Queue.Register(jobs.KindEmbed, func(ctx context.Context, payload []byte) error {
+		if !a.aiReady && a.Enrichment == nil {
+			return nil
+		}
 		var p articlePayload
 		if err := decodeJobPayload(payload, &p); err != nil {
 			return err
+		}
+		if !a.aiReady {
+			// Full-text feeds skip hydration. The embedding job is their
+			// entry point even when only text generation is configured.
+			return a.Enrichment.Enqueue(ctx, "article", p.ArticleID, true)
 		}
 		if err := a.Embedder.EmbedArticle(ctx, p.ArticleID); err != nil {
 			return fmt.Errorf("embed article %d: %w", p.ArticleID, err)
@@ -570,10 +578,12 @@ func (a *App) registerHandlers() {
 		if err != nil {
 			return fmt.Errorf("cluster article %d: %w", p.ArticleID, err)
 		}
-		if clusterID > 0 {
-			if err := a.Enrichment.Enqueue(ctx, "cluster", clusterID, false); err != nil && !errors.Is(err, service.ErrNotFound) {
-				return err
-			}
+		kind, targetID := "cluster", clusterID
+		if clusterID == 0 {
+			kind, targetID = "article", p.ArticleID
+		}
+		if err := a.Enrichment.Enqueue(ctx, kind, targetID, clusterID == 0); err != nil && !errors.Is(err, service.ErrNotFound) {
+			return err
 		}
 		if err := a.Queue.Enqueue(ctx, jobs.KindRankRefresh, rankRefreshDedupeKey(time.Now()), struct{}{}); err != nil {
 			return fmt.Errorf("enqueue rank refresh after article %d: %w", p.ArticleID, err)
