@@ -26,6 +26,7 @@ import (
 // ArchiveConfig controls where tracked living stories are exported.
 type ArchiveConfig struct {
 	ArchiveDir     string
+	FullText       bool
 	KarakeepURL    string
 	KarakeepAPIKey string
 	PublicURL      string
@@ -124,7 +125,7 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 			if err := rows.Scan(&src.id, &src.title, &src.url, &src.author, &src.feedTitle, db.ScanTime(&src.publishedAt), &rawText); err != nil {
 				return nil, err
 			}
-			src.excerpt = truncateExcerpt(rawText, 360)
+			src.excerpt = s.sourceText(rawText)
 			sources = append(sources, src)
 			if firstPublished.IsZero() || src.publishedAt.Before(firstPublished) {
 				firstPublished = src.publishedAt
@@ -167,7 +168,7 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 		headline = src.title
 		firstPublished = src.publishedAt
 		overviewMD = truncateExcerpt(rawText, 1200)
-		src.excerpt = truncateExcerpt(rawText, 360)
+		src.excerpt = s.sourceText(rawText)
 		sources = []archiveSourceRow{src}
 
 		tRows, err := s.db.Query(ctx, `SELECT DISTINCT t.name
@@ -196,7 +197,7 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 	}
 	filename := fmt.Sprintf("%s-%s-%s-%d.md", firstPublished.UTC().Format("2006-01-02"), slugifyArchiveTitle(headline), kind, id)
 
-	body := renderStoryBody(headline, overviewMD, sources, voices)
+	body := renderStoryBody(headline, overviewMD, sources, voices, s.cfg.FullText)
 	sum := sha256.Sum256([]byte(body))
 	contentHash := hex.EncodeToString(sum[:])
 
@@ -314,7 +315,7 @@ func writeArchiveVoice(b *strings.Builder, v archiveVoiceRow) {
 	}
 }
 
-func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, voices []archiveVoiceRow) string {
+func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, voices []archiveVoiceRow, fullText bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", strings.TrimSpace(headline))
 	if trimmed := strings.TrimSpace(overviewMD); trimmed != "" {
@@ -362,7 +363,7 @@ func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, vo
 			fmt.Fprintf(&b, " — %s", strings.Join(meta, " · "))
 		}
 		b.WriteString("\n")
-		if i < detailedSourceLimit && src.excerpt != "" {
+		if (fullText || i < detailedSourceLimit) && src.excerpt != "" {
 			fmt.Fprintf(&b, "  > %s\n", strings.ReplaceAll(src.excerpt, "\n", " "))
 		}
 	}
@@ -704,6 +705,13 @@ func slugifyArchiveTitle(s string) string {
 		return "story"
 	}
 	return out
+}
+
+func (s *ArchiveService) sourceText(raw string) string {
+	if s.cfg.FullText {
+		return truncateExcerpt(raw, 100_000)
+	}
+	return truncateExcerpt(raw, 360)
 }
 
 func truncateExcerpt(s string, maxRunes int) string {

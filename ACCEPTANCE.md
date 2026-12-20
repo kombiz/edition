@@ -35,7 +35,7 @@ Chromium at `1280x800` and `390x844`.
 - **Start:** The reader opens **All Unread** against a seeded local fixture
   instance.
 - **Steps:** Select **Capture** on the seeded story cluster, select **Track live
-  dossier (Obsidian + Karakeep)**, reload the page, reopen **Capture**, and
+  dossier (Markdown)**, reload the page, reopen **Capture**, and
   select **Copy Markdown**.
 - **What they see:** The card button switches to **Captured** and remains
   tracked after reload, and selecting **Copy Markdown** confirms the Markdown

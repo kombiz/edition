@@ -19,6 +19,7 @@ import {
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import type { SwipeAction } from '../lib/uxSettings'
 import { safeExternalUrl } from '../lib/url'
+import { useFeatures } from '../state/features'
 import { ExpandedArticle } from './ExpandedArticle'
 import {
   IconBookmark,
@@ -394,6 +395,10 @@ export function StoryCard({
 }: StoryCardProps): JSX.Element {
   const [overviewExpanded, setOverviewExpanded] = useState(false)
   const [coverageOpen, setCoverageOpen] = useState(false)
+  const features = useFeatures()
+  const exporterNames = { markdown: 'Markdown', karakeep: 'Karakeep', webhook: 'Webhook' }
+  const exporters = features.exporters.map((name) => exporterNames[name]).join(' + ')
+  const exportLabel = exporters ? ` (${exporters})` : ''
   const [captureOpen, setCaptureOpen] = useState(false)
   const [tuneOpen, setTuneOpen] = useState(false)
   const [tracked, setTracked] = useState(Boolean(item.is_tracked))
@@ -863,28 +868,30 @@ export function StoryCard({
             <span className="hidden lg:inline">Previous coverage</span>
           </button>
 
-          <button
-            type="button"
-            aria-expanded={captureOpen}
-            aria-controls={capturePanelId}
-            aria-label={
-              tracked
-                ? 'Captured story dossier options'
-                : 'Capture story, articles, and social reactions'
-            }
-            title={
-              tracked
-                ? 'Tracking live dossier to Obsidian & Karakeep. Open capture options.'
-                : 'Capture full story, linked articles, and social reactions together.'
-            }
-            onClick={() => setCaptureOpen((open) => !open)}
-            className={`${actionButtonClass} ${
-              tracked || captureOpen ? 'edition-action-btn-active-blue' : ''
-            }`}
-          >
-            <IconLayers className="h-3.5 w-3.5 shrink-0" />
-            <span>{tracked ? 'Captured' : 'Capture'}</span>
-          </button>
+          {features.story_archive ? (
+            <button
+              type="button"
+              aria-expanded={captureOpen}
+              aria-controls={capturePanelId}
+              aria-label={
+                tracked
+                  ? 'Captured story dossier options'
+                  : 'Capture story, articles, and social reactions'
+              }
+              title={
+                tracked
+                  ? `Tracking live dossier${exportLabel}. Open capture options.`
+                  : 'Capture full story, linked articles, and social reactions together.'
+              }
+              onClick={() => setCaptureOpen((open) => !open)}
+              className={`${actionButtonClass} ${
+                tracked || captureOpen ? 'edition-action-btn-active-blue' : ''
+              }`}
+            >
+              <IconLayers className="h-3.5 w-3.5 shrink-0" />
+              <span>{tracked ? 'Captured' : 'Capture'}</span>
+            </button>
+          ) : null}
 
           {showRankFeedback ? (
             <button
@@ -947,7 +954,7 @@ export function StoryCard({
           ) : null}
         </footer>
 
-        {captureOpen ? (
+        {features.story_archive && captureOpen ? (
           <div
             id={capturePanelId}
             data-testid="story-capture-panel"
@@ -974,8 +981,8 @@ export function StoryCard({
                   {trackingBusy
                     ? 'Updating...'
                     : tracked
-                      ? 'Tracking live (Obsidian + Karakeep) · Stop'
-                      : 'Track live dossier (Obsidian + Karakeep)'}
+                      ? `Tracking live${exportLabel} · Stop`
+                      : `Track live dossier${exportLabel}`}
                 </span>
               </button>
               <button

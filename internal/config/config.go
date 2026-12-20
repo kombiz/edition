@@ -47,6 +47,13 @@ type Config struct {
 	ArchiveDir           string
 	KarakeepURL          string
 	KarakeepAPIKey       string
+
+	FeatureSocialMostShared bool
+	FeatureStoryArchive     bool
+	ArchiveFullText         bool
+	KarakeepMode            string
+	ExportWebhookURL        string
+	ExportWebhookSecret     string
 }
 
 // RetentionEnabled reports whether any automatic retention limit is set.
@@ -63,8 +70,8 @@ const (
 	defaultLLMModel         = "deepseek-4.1-flash-background"
 	defaultTimezone         = "UTC"
 	defaultOllamaBaseURL    = "http://localhost:11434/v1"
-	defaultArchiveDir       = "/data/tracked-stories"
-	defaultKarakeepURL      = "https://karakeep.onlyarag.com"
+	defaultArchiveDir       = ""
+	defaultKarakeepURL      = ""
 )
 
 // AI provider names accepted by EDITION_{EMBED,DECIDER,LLM}_PROVIDER.
@@ -211,17 +218,20 @@ func Load() (Config, error) {
 		RPID:             os.Getenv("EDITION_RP_ID"),
 		RPOrigins:        stringListEnv("EDITION_RP_ORIGINS"),
 		LunaRouteBaseURL: stringEnv("LUNAROUTE_BASE_URL", defaultLunaRouteBaseURL),
-		LunaRouteAPIKey:  stringEnv("LUNAROUTE_API_KEY", os.Getenv("EDITION_LITELLM_API_KEY")),
+		LunaRouteAPIKey:  os.Getenv("LUNAROUTE_API_KEY"),
 		EmbedModel:       stringEnv("EDITION_EMBED_MODEL", defaultEmbedModel),
 		DeciderModel:     stringEnv("EDITION_DECIDER_MODEL", defaultDeciderModel),
 		LLMModel:         stringEnv("EDITION_LLM_MODEL", defaultLLMModel),
 		Timezone:         stringEnv("EDITION_TIMEZONE", defaultTimezone),
-		ArchiveDir:       stringEnv("EDITION_ARCHIVE_DIR", defaultArchiveDir),
-		KarakeepURL:      strings.TrimRight(stringEnv("EDITION_KARAKEEP_URL", defaultKarakeepURL), "/"),
+		ArchiveDir:       strings.TrimSpace(stringEnv("EDITION_ARCHIVE_DIR", defaultArchiveDir)),
+		KarakeepURL:      strings.TrimRight(strings.TrimSpace(stringEnv("EDITION_KARAKEEP_URL", defaultKarakeepURL)), "/"),
 		KarakeepAPIKey:   strings.TrimSpace(os.Getenv("EDITION_KARAKEEP_API_KEY")),
 	}
 
 	var err error
+	if err = cfg.loadFeatures(); err != nil {
+		return Config{}, err
+	}
 	if cfg.EmbedEndpoint, err = loadAIEndpoint(cfg, "EMBED"); err != nil {
 		return Config{}, err
 	}

@@ -41,6 +41,7 @@ import {
 } from './lib/uxSettings'
 import { useThemeSync } from './lib/theme'
 import { safeExternalUrl } from './lib/url'
+import { FeaturesContext, useFeatures, useServerFeatures } from './state/features'
 import { useReaderStore } from './state/readerStore'
 import type { ReaderStore } from './state/readerStore'
 
@@ -195,6 +196,9 @@ function isDeviceRoute(pathname: string): boolean {
 export default function App(): JSX.Element {
   takePendingShare()
   const store = useReaderStore()
+  const features = useServerFeatures(
+    Boolean(store.auth && (!store.auth.auth_enabled || store.auth.authenticated) && !store.isOffline),
+  )
   const { settings, updateSettings, resetSettings } = useUxSettings()
   useThemeSync(settings.theme)
   const [location, setLocation] = useState(() => ({
@@ -257,12 +261,14 @@ export default function App(): JSX.Element {
   }
 
   return (
-    <Reader
-      store={store}
-      settings={settings}
-      updateSettings={updateSettings}
-      resetSettings={resetSettings}
-    />
+    <FeaturesContext.Provider value={features}>
+      <Reader
+        store={store}
+        settings={settings}
+        updateSettings={updateSettings}
+        resetSettings={resetSettings}
+      />
+    </FeaturesContext.Provider>
   )
 }
 
@@ -332,6 +338,8 @@ function Reader({
   const shareInFlightRef = useRef(false)
 
   const { auth, scope, scopeId, sort, shareWindow, filter, query, refresh } = store
+  const features = useFeatures()
+  const showMostShared = scope === 'social' && features.social_most_shared
   const accountEnabled = Boolean(store.auth?.auth_enabled)
   const { items, prefetchArticles, articles } = store
   const gutterSide: DuoGutterSide =
@@ -1246,7 +1254,7 @@ function Reader({
                   >
                     Chrono<span className="hidden xl:inline">logical</span>
                   </button>
-                  {store.scope === 'social' ? (
+                  {showMostShared ? (
                     <button
                       type="button"
                       aria-pressed={sort === 'shares'}
@@ -1257,7 +1265,7 @@ function Reader({
                     </button>
                   ) : null}
                 </div>
-                {store.scope === 'social' && sort === 'shares' ? (
+                {showMostShared && sort === 'shares' ? (
                   <div
                     role="group"
                     aria-label="Share window"
@@ -1608,7 +1616,7 @@ function Reader({
                           setMobileStreamMenuOpen(false)
                         }}
                       />
-                      {store.scope === 'social' ? (
+                      {showMostShared ? (
                         <>
                           {(['6h', '24h', '7d'] as const).map((win) => (
                             <StreamOptionButton

@@ -45,6 +45,7 @@ import type {
   TopicPreview,
   TopicRecord,
   TrackedStory,
+  Features,
   UpdateSavedInput,
   UpdateSocialSourceInput,
 } from './types'
@@ -189,6 +190,10 @@ export interface TopicPatch {
 }
 
 export const apiClient = {
+  getFeatures(signal: AbortSignal): Promise<Features> {
+    return request<Features>('/api/features', { signal })
+  },
+
   getAuthStatus(): Promise<AuthStatus> {
     return request<AuthStatus>('/api/auth/status')
   },

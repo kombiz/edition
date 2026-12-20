@@ -22,7 +22,7 @@ test("J3 — Capture a story dossier and copy Markdown", async ({ page }) => {
 
   await panel
     .getByRole("button", {
-      name: "Track live dossier (Obsidian + Karakeep)",
+      name: "Track live dossier (Markdown)",
     })
     .click();
 

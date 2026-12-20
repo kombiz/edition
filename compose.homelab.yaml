@@ -23,6 +23,10 @@ services:
         host_ip: "${EDITION_HOST_IP:-100.127.93.91}"
     environment:
       LUNAROUTE_BASE_URL: http://ai-bridge:8090/v1
+      LUNAROUTE_API_KEY: bridge-managed
+      EDITION_FEATURE_SOCIAL_MOST_SHARED: "true"
+      EDITION_ARCHIVE_FULL_TEXT: "true"
+      EDITION_KARAKEEP_MODE: list
       EDITION_EMBED_MODEL: qwen3-embedding-4b
       EDITION_DECIDER_MODEL: halogen-qwen3.8-flash-next
       EDITION_LLM_MODEL: qwen-3.8-27b
