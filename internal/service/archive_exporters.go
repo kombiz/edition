@@ -192,7 +192,7 @@ func (e KarakeepExporter) Sync(ctx context.Context, bundle StoryBundle, state Ex
 	tags = slices.Compact(tags)
 	tagKey := strings.Join(tags, ",")
 	if state.Tags != tagKey {
-		if err := e.tagBookmark(ctx, state.BookmarkID, tags); err != nil {
+		if _, err := e.tagBookmark(ctx, state.BookmarkID, tags); err != nil {
 			return state, fmt.Errorf("tag dossier: %w", err)
 		}
 		state.Tags = tagKey
@@ -294,7 +294,10 @@ func (e KarakeepExporter) syncLink(ctx context.Context, listPath string, link St
 		saved[normalizedURL] = record
 	}
 	if record.Tags != tagKey {
-		if err := e.tagBookmark(ctx, record.ID, tags); err != nil {
+		if status, err := e.tagBookmark(ctx, record.ID, tags); err != nil {
+			if status == http.StatusNotFound {
+				delete(saved, normalizedURL)
+			}
 			return fmt.Errorf("tag link bookmark: %w", err)
 		}
 		record.Tags = tagKey
@@ -325,13 +328,12 @@ func bookmarkPath(id string) string {
 	return "/api/v1/bookmarks/" + url.PathEscape(id)
 }
 
-func (e KarakeepExporter) tagBookmark(ctx context.Context, id string, names []string) error {
+func (e KarakeepExporter) tagBookmark(ctx context.Context, id string, names []string) (int, error) {
 	tags := make([]map[string]string, 0, len(names))
 	for _, name := range names {
 		tags = append(tags, map[string]string{"tagName": name})
 	}
-	_, err := e.request(ctx, http.MethodPost, bookmarkPath(id)+"/tags", map[string]any{"tags": tags}, nil)
-	return err
+	return e.request(ctx, http.MethodPost, bookmarkPath(id)+"/tags", map[string]any{"tags": tags}, nil)
 }
 
 func (e KarakeepExporter) attachBookmark(ctx context.Context, listPath, id string) (int, error) {

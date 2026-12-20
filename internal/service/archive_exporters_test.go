@@ -186,8 +186,8 @@ func TestArchiveKarakeepListResumesAndDeduplicates(t *testing.T) {
 	createdLinks := map[string]int{}
 	tagged := map[string]bool{}
 	attached := map[string]bool{}
-	var lists, notes, patches, requests int
-	var linkAttachFailed bool
+	var lists, notes, patches, requests, linksCreated int
+	var linkAttachFailed, sourceBookmarkDeleted bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -218,7 +218,8 @@ func TestArchiveKarakeepListResumesAndDeduplicates(t *testing.T) {
 				fmt.Fprint(w, `{"id":"dossier"}`)
 			case "link":
 				createdLinks[bookmark["url"]]++
-				fmt.Fprintf(w, `{"id":"link-%d"}`, len(createdLinks))
+				linksCreated++
+				fmt.Fprintf(w, `{"id":"link-%d"}`, linksCreated)
 			default:
 				t.Errorf("unexpected bookmark type %q", bookmark["type"])
 			}
@@ -240,6 +241,10 @@ func TestArchiveKarakeepListResumesAndDeduplicates(t *testing.T) {
 			}
 			if !slices.Contains(names, "edition-story") || !slices.Contains(names, "energy-policy") {
 				t.Errorf("missing story or topic tag: %v", names)
+			}
+			if sourceBookmarkDeleted && r.URL.Path == "/api/v1/bookmarks/link-1/tags" {
+				w.WriteHeader(http.StatusNotFound)
+				return
 			}
 			tagged[strings.TrimSuffix(r.URL.Path, "/tags")] = true
 			w.WriteHeader(http.StatusNoContent)
@@ -295,13 +300,34 @@ func TestArchiveKarakeepListResumesAndDeduplicates(t *testing.T) {
 		t.Fatalf("updated sync = %+v, %v", updated, err)
 	}
 	mu.Lock()
-	defer mu.Unlock()
 	if lists != 1 || notes != 0 || patches != 3 || len(attached) != 4 || len(tagged) != 4 {
-		t.Fatalf("lists=%d notes=%d patches=%d attached=%v tagged=%v", lists, notes, patches, attached, tagged)
+		t.Errorf("lists=%d notes=%d patches=%d attached=%v tagged=%v", lists, notes, patches, attached, tagged)
 	}
 	for _, url := range []string{"https://example.com/articles/report", "https://bsky.app/profile/test/post/comment", "https://bsky.app/profile/test/post/new-comment"} {
 		if createdLinks[url] != 1 {
 			t.Errorf("created %q %d times, want once", url, createdLinks[url])
 		}
+	}
+
+	sourceBookmarkDeleted = true
+	delete(attached, "/api/v1/lists/story-list/bookmarks/link-1")
+	delete(tagged, "/api/v1/bookmarks/link-1")
+	mu.Unlock()
+
+	newTopic := seedTopic(t, d, "renewable-energy", "Renewable Energy")
+	addArticleTopic(t, d, article, newTopic, 1)
+	missing, err := archive.SyncOne(ctx, "cluster", cluster, false)
+	if err != nil || missing.LastError != "karakeep: tag link bookmark: HTTP 404" {
+		t.Fatalf("sync with deleted link = %+v, %v", missing, err)
+	}
+	recovered, err := archive.SyncOne(ctx, "cluster", cluster, false)
+	if err != nil || recovered.LastError != "" {
+		t.Fatalf("sync after deleted link = %+v, %v", recovered, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if lists != 1 || notes != 0 || createdLinks["https://example.com/articles/report"] != 2 ||
+		!attached["/api/v1/lists/story-list/bookmarks/link-4"] || !tagged["/api/v1/bookmarks/link-4"] {
+		t.Fatalf("replacement bookmark failed to join the existing list: created=%v attached=%v tagged=%v", createdLinks, attached, tagged)
 	}
 }
