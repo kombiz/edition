@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -54,7 +55,9 @@ func TestAPIPromptsListDefaultsAndUpdate(t *testing.T) {
 	if got := resp.Header.Get("Cache-Control"); got != "no-store" {
 		t.Errorf("GET prompts Cache-Control = %q, want no-store", got)
 	}
-	specs := model.DefaultPromptSpecs()
+	specs := slices.DeleteFunc(model.DefaultPromptSpecs(), func(spec model.PromptSpec) bool {
+		return spec.Key == model.PromptAIHeadline || spec.Key == model.PromptAITags
+	})
 	if len(listed.Prompts) != len(specs) {
 		t.Fatalf("GET prompts returned %d entries, want %d", len(listed.Prompts), len(specs))
 	}

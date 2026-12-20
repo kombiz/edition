@@ -12,9 +12,9 @@
 
 ## Optional features and export destinations
 
-On a stock install, **Most shared** and **Capture** are off. The homelab overlay
-opts in to **Most shared**, Markdown under `/data/tracked-stories`, full source
-text, and Karakeep list mode. The bridge gets its LiteLLM key from
+On a stock install, the features below are off. The homelab overlay opts in to
+**Most shared**, AI headlines and tags, Markdown under `/data/tracked-stories`,
+full source text, and Karakeep list mode. The bridge gets its LiteLLM key from
 `/etc/edition/edition.env`. Edition sends the `bridge-managed` placeholder to
 the local bridge.
 
@@ -22,6 +22,8 @@ the local bridge.
 | --- | --- | --- |
 | `EDITION_FEATURE_SOCIAL_MOST_SHARED` | `false` | Shows Most shared in Social Links. |
 | `EDITION_FEATURE_STORY_ARCHIVE` | `false` | Enables Capture and tracking without an export destination. A configured exporter also enables Capture. |
+| `EDITION_FEATURE_AI_HEADLINES` | `false` | Shows generated headlines on story cards and dossiers when available. |
+| `EDITION_FEATURE_AI_TAGS` | `false` | Adds topic chips to cards and merges AI tags with topics in dossier exports. Click a chip to filter the stream. |
 | `EDITION_ARCHIVE_DIR` | Empty | Writes Markdown dossiers to this path. |
 | `EDITION_ARCHIVE_FULL_TEXT` | `false` | Includes up to 100,000 runes of cleaned text per source in each dossier. The default uses excerpts. |
 | `EDITION_KARAKEEP_URL` | Empty | Enables Karakeep export when paired with a key. |
@@ -37,6 +39,15 @@ Markdown and webhook exports retain the full dossier produced by Edition.
 Webhook delivery blocks private addresses by default. `EDITION_ALLOW_PRIVATE_FEEDS=true`
 also allows private webhook receivers. Webhook redirects return a delivery error.
 The authenticated `GET /api/features` returns capabilities and exporter names.
+
+Enrichment uses Edition's configured text-generation model. Workers queue new
+clusters and hydrated standalone articles. When both flags are off or text
+generation is unconfigured, workers skip enrichment. Edit an enabled prompt
+in **Settings → Prompts**. To apply the current prompts to an existing item,
+send an authenticated `POST /api/stories/{kind}/{id}/enrich` with `cluster` or
+`article` as the kind. A `202` means the job is queued. Repeating the request
+reuses stored results when the model, prompts, and source text match.
+The stream API accepts an exact tag slug in `?tag=grid-storage` when tags are on.
 
 ## Syncing with upstream
 ```bash

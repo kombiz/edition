@@ -16,12 +16,14 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/model"
 )
 
 // ArchiveConfig controls where tracked living stories are exported.
 type ArchiveConfig struct {
+	Features          config.Features
 	ArchiveDir        string
 	FullText          bool
 	KarakeepURL       string
@@ -205,6 +207,14 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 	}
 	filename := fmt.Sprintf("%s-%s-%s-%d.md", firstPublished.UTC().Format("2006-01-02"), slugifyArchiveTitle(headline), kind, id)
 
+	aiHeadline, aiTags, err := loadStoryEnrichment(ctx, s.db, s.cfg.Features, kind, id)
+	if err != nil {
+		return nil, err
+	}
+	if aiHeadline != "" {
+		headline = aiHeadline
+	}
+
 	related := s.previousCoverage(ctx, kind, id)
 	body := renderStoryBody(headline, overviewMD, sources, voices, related, s.cfg.FullText)
 	bundle := &StoryBundle{
@@ -218,6 +228,7 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 			SourceCount: len(sources),
 			VoiceCount:  len(voices),
 		},
+		AITags:          aiTags,
 		Sources:         make([]StoryLink, 0, len(sources)),
 		SocialVoices:    make([]StoryLink, 0, len(voices)),
 		RelatedCoverage: related,
@@ -231,6 +242,9 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 			title = voice.handle
 		}
 		bundle.SocialVoices = append(bundle.SocialVoices, StoryLink{Title: title, URL: voice.postURL})
+	}
+	if s.cfg.Features.AITags {
+		bundle.Tags = bundle.exportTags()
 	}
 	var doc strings.Builder
 	doc.WriteString("---\n")
@@ -249,7 +263,15 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 	if s.cfg.PublicURL != "" {
 		fmt.Fprintf(&doc, "edition_url: %q\n", s.cfg.PublicURL)
 	}
-	doc.WriteString("tags: [edition-story]\n")
+	if len(bundle.Tags) == 0 {
+		doc.WriteString("tags: [edition-story]\n")
+	} else {
+		quoted := make([]string, len(bundle.Tags))
+		for i, tag := range bundle.Tags {
+			quoted[i] = fmt.Sprintf("%q", tag)
+		}
+		fmt.Fprintf(&doc, "tags: [%s]\n", strings.Join(quoted, ", "))
+	}
 	// Hash the stable bundle, including topics and structured links, separately
 	// from the timestamp added to the rendered Markdown.
 	bundle.Markdown = doc.String() + "---\n\n" + body

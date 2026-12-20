@@ -58,6 +58,7 @@ export interface StoryCardProps {
   swipeHandlers?: SwipeRowHandlers
   swipeOffsetX?: number
   swipeThreshold?: number
+  onTagSelect?: (tag: string) => void
   onFocus: (target: FocusTarget) => void
   onToggleSubArticles: (clusterId: number) => void
   onToggleSubArticle: (articleId: number) => void
@@ -372,6 +373,7 @@ export function StoryCard({
   swipeHandlers,
   swipeOffsetX,
   swipeThreshold,
+  onTagSelect,
   onFocus,
   onToggleSubArticles,
   onToggleSubArticle,
@@ -396,6 +398,7 @@ export function StoryCard({
   const [overviewExpanded, setOverviewExpanded] = useState(false)
   const [coverageOpen, setCoverageOpen] = useState(false)
   const features = useFeatures()
+  const aiHeadline = features.ai_headlines ? item.ai_headline : undefined
   const exporterNames = { markdown: 'Markdown', karakeep: 'Karakeep', webhook: 'Webhook' }
   const exporters = features.exporters.map((name) => exporterNames[name]).join(' + ')
   const exportLabel = exporters ? ` (${exporters})` : ''
@@ -406,6 +409,7 @@ export function StoryCard({
   const [copiedMd, setCopiedMd] = useState<'idle' | 'copied' | 'downloaded'>('idle')
   const coveragePanelId = useId()
   const capturePanelId = useId()
+  const originalHeadlineId = useId()
 
   useEffect(() => {
     setTracked(Boolean(item.is_tracked))
@@ -630,11 +634,31 @@ export function StoryCard({
               if (compactCards && item.kind === 'article')
                 onToggleStandalone(item.id)
             }}
+            aria-describedby={aiHeadline ? originalHeadlineId : undefined}
+            title={aiHeadline ? `Original headline: ${item.headline}` : undefined}
             className="max-w-full text-left focus:outline-none focus-visible:underline focus-visible:decoration-cobalt focus-visible:underline-offset-4"
           >
-            {item.headline}
+            {aiHeadline || item.headline}
           </button>
         </h2>
+        {aiHeadline ? (
+          <span id={originalHeadlineId} className="sr-only">Original headline: {item.headline}</span>
+        ) : null}
+
+        {features.ai_tags && item.ai_tags?.length && onTagSelect ? (
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {item.ai_tags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => onTagSelect(tag)}
+                className="rounded-full border border-border px-2 py-0.5 text-xs text-muted hover:bg-surface-hover hover:text-ink"
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         {item.note?.trim() && !standaloneOpen ? (
           <p data-card-note="true" title={item.note} className="mt-1 line-clamp-1 text-[13px] italic text-subtle">{item.note}</p>

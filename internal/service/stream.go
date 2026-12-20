@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/feeds"
 	"github.com/obra/edition/internal/model"
@@ -24,6 +25,7 @@ type StreamService struct {
 	db       *db.DB
 	editions *EditionService
 	social   *SocialService
+	features config.Features
 }
 
 // NewStreamService returns a StreamService backed by d.
@@ -35,6 +37,11 @@ func NewStreamService(d *db.DB) *StreamService {
 // leaves LatestEdition out of every snapshot.
 func (s *StreamService) WithEditions(editions *EditionService) *StreamService {
 	s.editions = editions
+	return s
+}
+
+func (s *StreamService) WithFeatures(features config.Features) *StreamService {
+	s.features = features
 	return s
 }
 
@@ -418,6 +425,9 @@ const streamMaxLimit = 200
 
 // GetStream returns one cursor-paginated page of a reading stream.
 func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*model.StreamPage, error) {
+	if !s.features.AITags {
+		q.Tag = ""
+	}
 	if q.Scope != "all" && q.Scope != "topic" && q.Scope != "feed" && q.Scope != "saved" && q.Scope != "social" {
 		return nil, ErrInvalidInput
 	}
@@ -629,6 +639,9 @@ func (s *StreamService) hydratePageMediaAndVoices(ctx context.Context, items []m
 	}
 	if err == nil {
 		err = s.hydrateTrackedFlags(ctx, items)
+	}
+	if err == nil && (s.features.AIHeadlines || s.features.AITags) {
+		err = s.hydrateStoryEnrichment(ctx, items)
 	}
 	return err
 }
@@ -922,6 +935,9 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLin
 		} else {
 			conditions = append(conditions, "1 = 0")
 		}
+	}
+	if q.Tag != "" {
+		conditions = append(conditions, storyTagPredicate("article", "a.id", builder.arg(q.Tag)))
 	}
 	return conditions
 }
@@ -1313,6 +1329,9 @@ func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQu
 		}
 	}
 
+	if q.Tag != "" {
+		conditions = append(conditions, storyTagPredicate("cluster", "sc.id", builder.arg(q.Tag)))
+	}
 	sql := `SELECT sc.id, sc.headline, COALESCE(sc.overview_html, ''), sc.last_published_at,
 	COALESCE(cf.value, 0)
 FROM story_clusters sc
@@ -1552,6 +1571,10 @@ func (s *StreamService) GetArticle(ctx context.Context, id int64) (*model.Articl
 	article.ImageURL = leadImageURL(article.URL, article.ContentHTML, article.ExtractedHTML)
 	if article.ImageURL == "" {
 		article.ImageURL = sourceMetaImageURL(article.SourceMeta)
+	}
+	article.AIHeadline, article.AITags, err = loadStoryEnrichment(ctx, s.db, s.features, "article", id)
+	if err != nil {
+		return nil, err
 	}
 	return &article, nil
 }

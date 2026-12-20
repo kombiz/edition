@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,7 +38,9 @@ func TestPromptServiceListDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListPrompts: %v", err)
 	}
-	specs := model.DefaultPromptSpecs()
+	specs := slices.DeleteFunc(model.DefaultPromptSpecs(), func(spec model.PromptSpec) bool {
+		return spec.Key == model.PromptAIHeadline || spec.Key == model.PromptAITags
+	})
 	if len(settings) != len(specs) {
 		t.Fatalf("ListPrompts returned %d prompts, want %d", len(settings), len(specs))
 	}

@@ -40,6 +40,7 @@ type RouterDeps struct {
 	Tokens               *service.TokenService
 	Social               *service.SocialService
 	Archive              *service.ArchiveService
+	Enrichment           *service.EnrichmentService
 	Features             config.Features
 	OIDC                 *OIDCLogin
 	SPAFS                fs.FS
@@ -68,6 +69,7 @@ type handlers struct {
 	tokens               *service.TokenService
 	social               *service.SocialService
 	archive              *service.ArchiveService
+	enrichment           *service.EnrichmentService
 	features             config.Features
 }
 
@@ -102,6 +104,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		tokens:               deps.Tokens,
 		social:               deps.Social,
 		archive:              deps.Archive,
+		enrichment:           deps.Enrichment,
 		features:             deps.Features,
 	}
 	mux := http.NewServeMux()
@@ -169,6 +172,9 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("POST /api/saved/{id}/refetch", auth.RequireAuth(http.HandlerFunc(h.refetchSaved)))
 	mux.Handle("DELETE /api/saved/{id}", auth.RequireAuth(http.HandlerFunc(h.deleteSaved)))
 	mux.Handle("GET /api/stories/{kind}/{id}/voices", auth.RequireAuth(http.HandlerFunc(h.storyVoices)))
+	if h.features.AIHeadlines || h.features.AITags {
+		mux.Handle("POST /api/stories/{kind}/{id}/enrich", auth.RequireAuth(http.HandlerFunc(h.enrichStory)))
+	}
 	if h.archive != nil {
 		mux.Handle("GET /api/stories/{kind}/{id}/markdown", auth.RequireAuth(http.HandlerFunc(h.storyMarkdown)))
 		mux.Handle("POST /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.trackStory)))

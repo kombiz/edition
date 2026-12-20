@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/model"
 )
@@ -17,12 +18,29 @@ const maxPromptRunes = 16000
 
 // PromptService stores user overrides for the built-in LLM prompts.
 type PromptService struct {
-	db *db.DB
+	db       *db.DB
+	features config.Features
 }
 
 // NewPromptService builds a PromptService backed by d.
 func NewPromptService(d *db.DB) *PromptService {
 	return &PromptService{db: d}
+}
+
+func (s *PromptService) WithFeatures(features config.Features) *PromptService {
+	s.features = features
+	return s
+}
+
+func (s *PromptService) enabled(key string) bool {
+	switch key {
+	case model.PromptAIHeadline:
+		return s.features.AIHeadlines
+	case model.PromptAITags:
+		return s.features.AITags
+	default:
+		return true
+	}
 }
 
 var _ model.PromptResolver = (*PromptService)(nil)
@@ -66,6 +84,9 @@ func (s *PromptService) ListPrompts(ctx context.Context) ([]model.PromptSetting,
 	specs := model.DefaultPromptSpecs()
 	settings := make([]model.PromptSetting, 0, len(specs))
 	for _, spec := range specs {
+		if !s.enabled(spec.Key) {
+			continue
+		}
 		setting := promptSetting(spec)
 		if stored, ok := overrides[spec.Key]; ok && strings.TrimSpace(stored.Prompt) != "" {
 			setting.Prompt = stored.Prompt
@@ -81,7 +102,7 @@ func (s *PromptService) ListPrompts(ctx context.Context) ([]model.PromptSetting,
 // ErrNotFound for an unknown key and never surfaces an empty override.
 func (s *PromptService) ResolvePrompt(ctx context.Context, key string) (string, error) {
 	spec, ok := model.DefaultPromptSpec(key)
-	if !ok {
+	if !ok || !s.enabled(key) {
 		return "", fmt.Errorf("resolve prompt %q: %w", key, ErrNotFound)
 	}
 	var prompt string
@@ -102,7 +123,7 @@ func (s *PromptService) ResolvePrompt(ctx context.Context, key string) (string, 
 // built-in default removes any stored override and reports IsCustom false.
 func (s *PromptService) UpdatePrompt(ctx context.Context, key, prompt string) (model.PromptSetting, error) {
 	spec, ok := model.DefaultPromptSpec(key)
-	if !ok {
+	if !ok || !s.enabled(key) {
 		return model.PromptSetting{}, fmt.Errorf("update prompt %q: %w", key, ErrNotFound)
 	}
 	trimmed := strings.TrimSpace(prompt)
@@ -137,7 +158,7 @@ func (s *PromptService) UpdatePrompt(ctx context.Context, key, prompt string) (m
 // ResetPrompt deletes any stored override for key and returns the default.
 func (s *PromptService) ResetPrompt(ctx context.Context, key string) (model.PromptSetting, error) {
 	spec, ok := model.DefaultPromptSpec(key)
-	if !ok {
+	if !ok || !s.enabled(key) {
 		return model.PromptSetting{}, fmt.Errorf("reset prompt %q: %w", key, ErrNotFound)
 	}
 	if _, err := s.db.Exec(ctx, `DELETE FROM prompt_overrides WHERE key = ?`, key); err != nil {

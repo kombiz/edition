@@ -71,6 +71,8 @@ export interface ReaderStore {
   shareWindow: ShareWindow
   filter: StreamFilter
   query: string
+  tag: string
+  setTag: (tag: string) => void
   selectScope: (scope: StreamScope, scopeId?: number | null) => void
   setSort: (sort: StreamSort) => void
   setShareWindow: (window: ShareWindow) => void
@@ -612,6 +614,7 @@ export function useReaderStore(
   const filterRef = useRef<StreamFilter>(defaultFilterForScope(initialScope))
   const scopeIdRef = useRef<number | null>(null)
   const [query, setQueryState] = useState('')
+  const [tag, setTagState] = useState('')
   const queryRef = useRef('')
 
   const [sidebar, setSidebar] = useState<SidebarData | null>(null)
@@ -674,6 +677,7 @@ export function useReaderStore(
     window: scope === 'social' && sort === 'shares' ? shareWindow : undefined,
     filter,
     q: query || undefined,
+    tag: tag || undefined,
   })
   const refreshRef = useRef<(() => Promise<void>) | null>(null)
   const editionRef = useRef<Edition | null>(edition)
@@ -700,6 +704,7 @@ export function useReaderStore(
     window: scope === 'social' && sort === 'shares' ? shareWindow : undefined,
     filter,
     q: query || undefined,
+    tag: tag || undefined,
   }
 
   const queueOfflineMutation = useCallback(
@@ -748,7 +753,7 @@ export function useReaderStore(
         corpusHasSocial ||
         !(await offlineStore.loadStream(cacheKey))
       if (sessionGen !== sessionGenRef.current) return false
-      if (hasCorpus && useLocalSocial) {
+      if (hasCorpus && useLocalSocial && !streamQuery.tag) {
         const local = queryLocalStream(corpus, { ...streamQuery, limit: 250 })
         if (local.sidebar) {
           setSidebar(local.sidebar)
@@ -783,7 +788,7 @@ export function useReaderStore(
         setItems(reconciled)
         served = true
       }
-      return served
+      return streamQuery.tag ? Boolean(cachedPage) : served
     },
     [offlineStore],
   )
@@ -1237,6 +1242,7 @@ export function useReaderStore(
       setSyncMeta(null)
       setToast(null)
       setItems([])
+      setTagState('')
       setArticles({})
       setSidebar(null)
       latestEditionRef.current = null
@@ -1375,6 +1381,7 @@ export function useReaderStore(
       filterRef.current = defaultFilterForScope(nextScope)
       setScopeState(nextScope)
       setScopeIdState(nextScopeId)
+      setTagState('')
       setFilterState(defaultFilterForScope(nextScope))
       const leavingSaved = streamQueryRef.current.scope === 'saved' &&
         (nextScope === 'all' || nextScope === 'topic' || nextScope === 'social')
@@ -1415,6 +1422,15 @@ export function useReaderStore(
     setQueryState(nextQuery)
   }, [])
 
+  const setTag = useCallback((nextTag: string) => {
+    if (tag === nextTag) return
+    refreshGenRef.current += 1
+    cursorRef.current = null
+    itemsRef.current = []
+    setItems([])
+    setTagState(nextTag)
+  }, [tag])
+
   const refreshSidebar = useCallback(async () => {
     try {
       const fresh = await apiClient.getSidebar()
@@ -1450,6 +1466,7 @@ export function useReaderStore(
       window: scope === 'social' && sort === 'shares' ? shareWindow : undefined,
       filter,
       q: query || undefined,
+      tag: tag || undefined,
     }
     const cacheKey = streamCacheKey(streamQuery)
     const isFrontpage = scope === 'frontpage'
@@ -1545,6 +1562,7 @@ export function useReaderStore(
     shareWindow,
     filter,
     query,
+    tag,
     offlineStore,
     hydrateFromLocalCorpus,
     applyLatestEdition,
@@ -1612,6 +1630,7 @@ export function useReaderStore(
         window: scope === 'social' && sort === 'shares' ? shareWindow : undefined,
         filter,
         q: query || undefined,
+        tag: tag || undefined,
         cursor,
       })
       if (isStale()) {
@@ -1644,7 +1663,7 @@ export function useReaderStore(
         setLoadingMore(false)
       }
     }
-  }, [scope, scopeId, sort, shareWindow, filter, query, hasMore, offlineStore])
+  }, [scope, scopeId, sort, shareWindow, filter, query, tag, hasMore, offlineStore])
 
   const prefetchArticles = useCallback(async (fromIndex: number, count = 3) => {
     if (isBrowserOffline()) {
@@ -2644,6 +2663,8 @@ export function useReaderStore(
     shareWindow,
     filter,
     query,
+    tag,
+    setTag,
     selectScope,
     setSort,
     setShareWindow,

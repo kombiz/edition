@@ -102,6 +102,7 @@ type App struct {
 	PromptService    *service.PromptService
 	Social           *service.SocialService
 	Archive          *service.ArchiveService
+	Enrichment       *service.EnrichmentService
 	Retention        *service.RetentionService
 	Search           *service.SearchService
 	Auth             *api.AuthManager
@@ -212,7 +213,13 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	hydrator := feeds.NewHydrator(d, httpClient)
 	discoverer := feeds.NewDiscoverer(httpClient)
 	opml := feeds.NewOPMLService(d)
-	promptService := service.NewPromptService(d)
+	features := cfg.Features()
+	promptService := service.NewPromptService(d).WithFeatures(features)
+	_, _, llmEndpoint := cfg.AIEndpoints()
+	var enrichment *service.EnrichmentService
+	if (features.AIHeadlines || features.AITags) && (llmEndpoint.Ready() || o.llm != nil) {
+		enrichment = service.NewEnrichmentService(d, queue, llm, promptService, cfg.LLMModel, features)
+	}
 
 	articleEmbedder := clustering.NewArticleEmbedder(d, embedder, queue, cfg.EmbedModel)
 	clusterer := clustering.NewStoryClusterer(d, decider, queue, clustering.StoryConfig{
@@ -269,7 +276,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		EmbedModel:   cfg.EmbedModel,
 		DeciderModel: cfg.DeciderModel,
 	})
-	stream := service.NewStreamService(d).WithEditions(editionService).WithSocial(socialService)
+	stream := service.NewStreamService(d).WithEditions(editionService).WithSocial(socialService).WithFeatures(features)
 	searchService := service.NewSearchService(d, coverageEmbedder, cfg.EmbedModel, stream)
 	mutations := service.NewMutationService(d, ranker)
 	retentionService := service.NewRetentionService(d)
@@ -341,7 +348,6 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		return nil, fmt.Errorf("app: load web assets: %w", err)
 	}
 
-	features := cfg.Features()
 	var archiveService *service.ArchiveService
 	if features.StoryArchive {
 		archiveService = service.NewArchiveService(d, service.ArchiveConfig{
@@ -351,6 +357,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 			PublicURL:         cfg.PublicURL,
 			FullText:          cfg.ArchiveFullText,
 			Coverage:          coverageService,
+			Features:          features,
 			KarakeepMode:      cfg.KarakeepMode,
 			WebhookURL:        cfg.ExportWebhookURL,
 			WebhookSecret:     cfg.ExportWebhookSecret,
@@ -380,6 +387,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Tokens:               tokenService,
 		Social:               socialService,
 		Archive:              archiveService,
+		Enrichment:           enrichment,
 		Features:             features,
 		OIDC:                 oidcLogin,
 		SPAFS:                spaFS,
@@ -409,6 +417,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		PromptService:    promptService,
 		Social:           socialService,
 		Archive:          archiveService,
+		Enrichment:       enrichment,
 		Retention:        retentionService,
 		Search:           searchService,
 		Auth:             auth,
@@ -518,6 +527,7 @@ type socialPostPayload struct {
 
 // registerHandlers installs every background pipeline handler on the queue.
 func (a *App) registerHandlers() {
+	a.Queue.Register(service.JobKindEnrichStory, a.Enrichment.RunJob)
 	a.Queue.Register(jobs.KindHydrate, func(ctx context.Context, payload []byte) error {
 		var p articlePayload
 		if err := decodeJobPayload(payload, &p); err != nil {
@@ -525,6 +535,9 @@ func (a *App) registerHandlers() {
 		}
 		if err := a.Hydrator.HydrateArticle(ctx, p.ArticleID); err != nil {
 			return fmt.Errorf("hydrate article %d: %w", p.ArticleID, err)
+		}
+		if err := a.Enrichment.Enqueue(ctx, "article", p.ArticleID, true); err != nil {
+			return err
 		}
 		if !a.aiReady {
 			return nil
@@ -537,10 +550,18 @@ func (a *App) registerHandlers() {
 		return nil
 	})
 
-	a.registerAIHandler(jobs.KindEmbed, func(ctx context.Context, payload []byte) error {
+	a.Queue.Register(jobs.KindEmbed, func(ctx context.Context, payload []byte) error {
+		if !a.aiReady && a.Enrichment == nil {
+			return nil
+		}
 		var p articlePayload
 		if err := decodeJobPayload(payload, &p); err != nil {
 			return err
+		}
+		if !a.aiReady {
+			// Full-text feeds skip hydration. The embedding job is their
+			// entry point even when only text generation is configured.
+			return a.Enrichment.Enqueue(ctx, "article", p.ArticleID, true)
 		}
 		if err := a.Embedder.EmbedArticle(ctx, p.ArticleID); err != nil {
 			return fmt.Errorf("embed article %d: %w", p.ArticleID, err)
@@ -553,8 +574,16 @@ func (a *App) registerHandlers() {
 		if err := decodeJobPayload(payload, &p); err != nil {
 			return err
 		}
-		if _, err := a.Clusterer.ClusterArticle(ctx, p.ArticleID); err != nil {
+		clusterID, err := a.Clusterer.ClusterArticle(ctx, p.ArticleID)
+		if err != nil {
 			return fmt.Errorf("cluster article %d: %w", p.ArticleID, err)
+		}
+		kind, targetID := "cluster", clusterID
+		if clusterID == 0 {
+			kind, targetID = "article", p.ArticleID
+		}
+		if err := a.Enrichment.Enqueue(ctx, kind, targetID, clusterID == 0); err != nil && !errors.Is(err, service.ErrNotFound) {
+			return err
 		}
 		if err := a.Queue.Enqueue(ctx, jobs.KindRankRefresh, rankRefreshDedupeKey(time.Now()), struct{}{}); err != nil {
 			return fmt.Errorf("enqueue rank refresh after article %d: %w", p.ArticleID, err)

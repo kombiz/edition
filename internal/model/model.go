@@ -42,6 +42,8 @@ type Feed struct {
 
 // Article is a single post from a feed, plus user state and derived fields.
 type Article struct {
+	AIHeadline          string          `json:"ai_headline,omitempty"`
+	AITags              []string        `json:"ai_tags,omitempty"`
 	ID                  int64           `json:"id"`
 	FeedID              int64           `json:"feed_id"`
 	FeedTitle           string          `json:"feed_title,omitempty"`
@@ -140,6 +142,8 @@ type Feedback struct {
 // StreamItem is one row in a reading stream: a story cluster or a standalone
 // article. Kind is "cluster" or "article".
 type StreamItem struct {
+	AIHeadline        string              `json:"ai_headline,omitempty"`
+	AITags            []string            `json:"ai_tags,omitempty"`
 	Kind              string              `json:"kind"`
 	ID                int64               `json:"id"`
 	Headline          string              `json:"headline"`
@@ -176,6 +180,7 @@ type StreamItem struct {
 // (social only); Window is "6h", "24h", or "7d" when Sort is "shares"; Filter
 // is "unread" or "all".
 type StreamQuery struct {
+	Tag     string `json:"tag,omitempty"`
 	Scope   string `json:"scope"`
 	ScopeID int64  `json:"scope_id,omitempty"`
 	Sort    string `json:"sort"`

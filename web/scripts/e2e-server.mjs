@@ -77,6 +77,8 @@ function serverEnv(listenAddr) {
     EDITION_DB_PATH: dbPath,
     EDITION_ARCHIVE_DIR: archiveDir,
     EDITION_FEATURE_SOCIAL_MOST_SHARED: "true",
+    EDITION_FEATURE_AI_HEADLINES: "true",
+    EDITION_FEATURE_AI_TAGS: "true",
     EDITION_ARCHIVE_FULL_TEXT: "true",
     EDITION_EXPORT_WEBHOOK_URL: "",
     EDITION_EXPORT_WEBHOOK_SECRET: "",
@@ -169,6 +171,30 @@ function seedFixtureDB() {
         iso(60),
         iso(55),
       ).lastInsertRowid,
+    );
+
+    const standaloneID = Number(
+      insertArticle.run(
+        f2,
+        "e2e-guid-storage",
+        "https://fixture.invalid/ars/grid-storage-pilot",
+        "County approves a pilot project for battery storage",
+        "Samira Patel",
+        "<p>A county will test batteries at two substations.</p>",
+        "A county will test batteries at two substations.",
+        "",
+        "",
+        iso(180),
+        iso(175),
+      ).lastInsertRowid,
+    );
+    db.prepare(`
+      INSERT INTO story_ai_enrichment (kind, target_id, ai_headline, ai_tags_json)
+      VALUES ('article', ?, ?, ?)
+    `).run(
+      standaloneID,
+      "County to test batteries at two substations",
+      JSON.stringify(["grid-storage", "substations"]),
     );
 
     const topicID = Number(

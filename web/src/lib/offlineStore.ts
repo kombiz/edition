@@ -113,6 +113,9 @@ export function streamCacheKey(query: StreamQuery): string {
   if (query.sort === 'shares') {
     parts.push(query.window ?? '6h')
   }
+  if (query.tag) {
+    parts.push(`tag=${query.tag}`)
+  }
   return parts.join('|')
 }
 
