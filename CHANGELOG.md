@@ -2,6 +2,11 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-20: AI headlines and topic tags
+
+### Added
+- **AI headlines and tags:** Turn on either feature to scan stories, filter by tag, and include generated details in exported dossiers. Adjust the instructions in Settings → Prompts.
+
 ## 2026-12-19: Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
 
 ### Added

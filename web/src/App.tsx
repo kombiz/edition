@@ -339,6 +339,7 @@ function Reader({
 
   const { auth, scope, scopeId, sort, shareWindow, filter, query, refresh } = store
   const features = useFeatures()
+  const activeTag = features.ai_tags ? store.tag : ''
   const showMostShared = scope === 'social' && features.social_most_shared
   const accountEnabled = Boolean(store.auth?.auth_enabled)
   const { items, prefetchArticles, articles } = store
@@ -420,7 +421,7 @@ function Reader({
     setExpandedClusters(new Set())
     setPeekUnfolded(new Set())
     setManuallyUnreadKeys(new Set())
-  }, [scope, scopeId, sort, filter, query])
+  }, [scope, scopeId, sort, filter, query, activeTag])
 
   useEffect(() => {
     setFoldedClusters(new Set())
@@ -888,6 +889,10 @@ function Reader({
     if (store.scope === 'frontpage' || store.scope === 'saved') {
       return
     }
+    if (activeTag) {
+      void store.markLoadedRead()
+      return
+    }
     if (wholeScopeUnreadCount > 50) {
       const subject =
         store.scope === 'feed'
@@ -995,7 +1000,7 @@ function Reader({
     enabled: autoReadEnabled,
     items,
     peekUnfolded,
-    resetKey: `${scope}:${scopeId ?? ''}:${sort}:${shareWindow}:${filter}:${query}`,
+    resetKey: `${scope}:${scopeId ?? ''}:${sort}:${shareWindow}:${filter}:${query}:${activeTag}`,
     navLock: navLockRef,
     manuallyUnreadKeys,
     onMarkRead: markAdvancedPast,
@@ -1455,20 +1460,22 @@ function Reader({
                       Mark loaded as read
                       {loadedUnreadCount > 0 ? ` (${loadedUnreadCount})` : ''}
                     </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setDesktopMarkAllOpen(false)
-                        markWholeStreamRead()
-                      }}
-                      className="flex min-h-8 w-full items-center rounded-lg px-2.5 text-left text-[13px] text-prose transition-colors duration-150 hover:bg-surface-hover"
-                    >
-                      {wholeScopeLabel}
-                      {wholeScopeUnreadCount > 0
-                        ? ` (${wholeScopeUnreadCount})`
-                        : ''}
-                    </button>
+                    {!activeTag ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setDesktopMarkAllOpen(false)
+                          markWholeStreamRead()
+                        }}
+                        className="flex min-h-8 w-full items-center rounded-lg px-2.5 text-left text-[13px] text-prose transition-colors duration-150 hover:bg-surface-hover"
+                      >
+                        {wholeScopeLabel}
+                        {wholeScopeUnreadCount > 0
+                          ? ` (${wholeScopeUnreadCount})`
+                          : ''}
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -1649,17 +1656,19 @@ function Reader({
                               void store.markLoadedRead()
                             }}
                           />
-                          <StreamOptionButton
-                            label={`${wholeScopeLabel}${
-                              wholeScopeUnreadCount > 0
-                                ? ` (${wholeScopeUnreadCount})`
-                                : ''
-                            }`}
-                            onClick={() => {
-                              setMobileStreamMenuOpen(false)
-                              markWholeStreamRead()
-                            }}
-                          />
+                          {!activeTag ? (
+                            <StreamOptionButton
+                              label={`${wholeScopeLabel}${
+                                wholeScopeUnreadCount > 0
+                                  ? ` (${wholeScopeUnreadCount})`
+                                  : ''
+                              }`}
+                              onClick={() => {
+                                setMobileStreamMenuOpen(false)
+                                markWholeStreamRead()
+                              }}
+                            />
+                          ) : null}
                         </>
                       ) : null}
                       {isActiveSocialFeed ? (
@@ -1735,7 +1744,7 @@ function Reader({
                   }}
                   className="min-h-[44px] shrink-0 rounded-lg border border-border bg-canvas px-2.5 text-[13px] font-medium text-prose transition-colors duration-150 hover:bg-surface-hover"
                 >
-                  {query.length > 0 ? 'Mark results as read' : 'Mark all as read'}
+                  {query.length > 0 || activeTag ? 'Mark results as read' : 'Mark all as read'}
                 </button>
               ) : null}
             </div>
@@ -1872,8 +1881,21 @@ function Reader({
                   onSaveUrl={(input) => store.saveUrl(input)}
                 />
               ) : null}
+              {activeTag ? (
+                <div className="mx-auto max-w-4xl px-4 pt-3">
+                  <button
+                    type="button"
+                    aria-label={`Clear tag filter: ${activeTag}`}
+                    onClick={() => store.setTag('')}
+                    className="rounded-full border border-cobalt/25 bg-cobalt-soft px-2.5 py-1 text-xs text-cobalt"
+                  >
+                    {activeTag} <span aria-hidden="true">×</span>
+                  </button>
+                </div>
+              ) : null}
               <StreamList
                 items={items}
+                onTagSelect={features.ai_tags ? store.setTag : undefined}
                 sort={store.sort}
                 focus={focus}
                 openSubArticles={openSubArticles}

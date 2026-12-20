@@ -50,6 +50,8 @@ type Config struct {
 
 	FeatureSocialMostShared bool
 	FeatureStoryArchive     bool
+	FeatureAIHeadlines      bool
+	FeatureAITags           bool
 	ArchiveFullText         bool
 	KarakeepMode            string
 	ExportWebhookURL        string

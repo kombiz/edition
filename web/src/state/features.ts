@@ -3,6 +3,8 @@ import { apiClient } from '../api/client'
 import type { Features } from '../api/types'
 
 export const disabledFeatures: Features = {
+  ai_headlines: false,
+  ai_tags: false,
   social_most_shared: false,
   story_archive: false,
   story_archive_full_text: false,

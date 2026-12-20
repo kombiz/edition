@@ -30,9 +30,21 @@ type StoryLink struct {
 // StoryBundle is the shared dossier sent to every story exporter.
 type StoryBundle struct {
 	model.StoryMarkdown
+	AITags          []string    `json:"ai_tags,omitempty"`
+	Tags            []string    `json:"tags,omitempty"`
 	Sources         []StoryLink `json:"sources"`
 	SocialVoices    []StoryLink `json:"social_voices"`
 	RelatedCoverage []StoryLink `json:"related_coverage"`
+}
+
+func (b StoryBundle) exportTags() []string {
+	tags := []string{"edition-story"}
+	for _, topic := range b.Topics {
+		tags = append(tags, slugifyArchiveTitle(topic))
+	}
+	tags = append(tags, b.AITags...)
+	slices.Sort(tags)
+	return slices.Compact(tags)
 }
 
 // ExporterState records successful deliveries and remote objects already created.
@@ -184,12 +196,7 @@ func (e KarakeepExporter) Sync(ctx context.Context, bundle StoryBundle, state Ex
 		state.Tags = ""
 	}
 
-	tags := []string{"edition-story"}
-	for _, topic := range bundle.Topics {
-		tags = append(tags, slugifyArchiveTitle(topic))
-	}
-	slices.Sort(tags)
-	tags = slices.Compact(tags)
+	tags := bundle.exportTags()
 	tagKey := strings.Join(tags, ",")
 	if state.Tags != tagKey {
 		if _, err := e.tagBookmark(ctx, state.BookmarkID, tags); err != nil {

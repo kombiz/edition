@@ -154,6 +154,7 @@ function unwrapFeed(
 }
 
 export interface StreamQuery {
+  tag?: string
   scope: StreamScope
   id?: number | null
   sort?: StreamSort
@@ -361,6 +362,9 @@ export const apiClient = {
     }
     if (query.q !== undefined) {
       params.set('q', query.q)
+    }
+    if (query.tag) {
+      params.set('tag', query.tag)
     }
     if (query.cursor !== undefined) {
       params.set('cursor', query.cursor)

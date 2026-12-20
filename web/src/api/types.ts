@@ -11,6 +11,8 @@ export interface TopicBadge {
 }
 
 export interface Article {
+  ai_headline?: string
+  ai_tags?: string[]
   id: number
   feed_id: number
   feed_title: string
@@ -45,6 +47,8 @@ export interface Article {
 }
 
 export interface StreamItem {
+  ai_headline?: string
+  ai_tags?: string[]
   kind: 'cluster' | 'article'
   id: number
   headline: string
@@ -104,6 +108,8 @@ export interface StoryMarkdown {
 }
 
 export interface Features {
+  ai_headlines: boolean
+  ai_tags: boolean
   social_most_shared: boolean
   story_archive: boolean
   story_archive_full_text: boolean

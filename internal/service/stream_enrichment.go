@@ -1,0 +1,58 @@
+package service
+
+import (
+	"context"
+
+	"github.com/obra/edition/internal/db"
+	"github.com/obra/edition/internal/model"
+)
+
+// Match one exact JSON array element before applying an offset or limit.
+func storyTagPredicate(kind, id, tag string) string {
+	return `EXISTS (SELECT 1 FROM story_ai_enrichment e, json_each(e.ai_tags_json) t
+		WHERE e.kind = '` + kind + `' AND e.target_id = ` + id + ` AND t.value = ` + tag + `)`
+}
+
+func (s *StreamService) hydrateStoryEnrichment(ctx context.Context, items []model.StreamItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	var clusters, articles []int64
+	for _, item := range items {
+		if item.Kind == "cluster" {
+			clusters = append(clusters, item.ID)
+		} else {
+			articles = append(articles, item.ID)
+		}
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT kind, target_id, ai_headline, ai_tags_json FROM story_ai_enrichment
+		WHERE (kind = 'cluster' AND target_id IN (SELECT value FROM json_each(?)))
+		   OR (kind = 'article' AND target_id IN (SELECT value FROM json_each(?)))`,
+		db.JSONInt64s(clusters), db.JSONInt64s(articles))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type key struct {
+		kind string
+		id   int64
+	}
+	index := make(map[key]*model.StreamItem, len(items))
+	for i := range items {
+		index[key{items[i].Kind, items[i].ID}] = &items[i]
+	}
+	for rows.Next() {
+		var k key
+		var headline, tags string
+		if err := rows.Scan(&k.kind, &k.id, &headline, &tags); err != nil {
+			return err
+		}
+		item := index[k]
+		item.AIHeadline, item.AITags, err = visibleStoryEnrichment(s.features, headline, tags)
+		if err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}

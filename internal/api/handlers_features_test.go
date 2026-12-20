@@ -24,7 +24,7 @@ func TestOptionalRoutesAndSort(t *testing.T) {
 		t.Fatalf("disabled archive status = %d", got.Code)
 	}
 	if got := get("/api/features"); got.Code != http.StatusOK ||
-		got.Body.String() != "{\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\"}\n" {
+		got.Body.String() != "{\"ai_headlines\":false,\"ai_tags\":false,\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\"}\n" {
 		t.Fatalf("disabled features = %d %s", got.Code, got.Body)
 	}
 	if fallback, normal := get("/api/stream?scope=social&sort=shares&window=invalid"), get("/api/stream?scope=social"); fallback.Code != http.StatusOK || fallback.Body.String() != normal.Body.String() {

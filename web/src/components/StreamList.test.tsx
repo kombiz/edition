@@ -2189,3 +2189,32 @@ describe('StoryCard capture tray and share count badge', () => {
     await waitFor(() => expect(untrackSpy).toHaveBeenCalledWith('cluster', 500))
   })
 })
+
+describe('AI story metadata', () => {
+  const item = makeCluster({
+    headline: 'Original cluster headline',
+    ai_headline: 'A shorter headline',
+    ai_tags: ['grid-storage', 'substations'],
+  })
+
+  it('keeps the original card when both features are off', () => {
+    render(<StreamList {...baseProps([item], { onTagSelect: vi.fn() })} />)
+    expect(screen.getByRole('heading', { name: item.headline })).toBeInTheDocument()
+    expect(screen.queryByText(item.ai_headline!)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'grid-storage' })).not.toBeInTheDocument()
+  })
+
+  it('shows the headline and sends the selected tag slug when enabled', () => {
+    const onTagSelect = vi.fn()
+    render(
+      <FeaturesContext.Provider value={{ ...disabledFeatures, ai_headlines: true, ai_tags: true }}>
+        <StreamList {...baseProps([item], { onTagSelect })} />
+      </FeaturesContext.Provider>,
+    )
+    expect(screen.getByRole('button', { name: item.ai_headline })).toHaveAttribute(
+      'title', 'Original headline: Original cluster headline',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'grid-storage' }))
+    expect(onTagSelect).toHaveBeenCalledWith('grid-storage')
+  })
+})

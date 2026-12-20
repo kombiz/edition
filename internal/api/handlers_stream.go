@@ -36,6 +36,9 @@ func (h *handlers) streamPage(w http.ResponseWriter, r *http.Request) {
 		Query:  values.Get("q"),
 		Cursor: values.Get("cursor"),
 	}
+	if h.features.AITags {
+		query.Tag = values.Get("tag")
+	}
 	if (query.Sort == "shares" || query.Sort == "most_shared") && !h.features.SocialMostShared {
 		query.Sort, query.Window = "", ""
 	} else if query.Sort == "most_shared" {

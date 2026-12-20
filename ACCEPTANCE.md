@@ -40,3 +40,13 @@ Chromium at `1280x800` and `390x844`.
 - **What they see:** The card button switches to **Captured** and remains
   tracked after reload, and selecting **Copy Markdown** confirms the Markdown
   export was copied or downloaded.
+
+## J4 — Find more stories with an AI tag @smoke
+
+- **Who:** A reader scanning the unread stream.
+- **Start:** The reader opens **All Unread** in the local fixture with AI
+  headlines and tags enabled.
+- **Steps:** Read the AI headline, select its **grid-storage** tag, then clear
+  the active filter.
+- **What they see:** The tagged article stays in the stream, the untagged
+  cluster disappears, and clearing the filter restores the cluster.
