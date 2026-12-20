@@ -1639,7 +1639,16 @@ func TestStreamSocialScopeSidebarCountsRankBoostAndVoices(t *testing.T) {
 		(?, ?, 'https://ex/net', 'link', 1)`,
 		p1, rssFollowedUnread, p2, rssFollowedUnread, p1, clusterSocialArt, pm, rssMutedUnread, pn, rssUnfollowedUnread)
 
-	// Check Sidebar SocialConnected & SocialUnread (socialOnlyUnread + rssFollowedUnread + socialClusterID = 3).
+	// Direct attachments can qualify a cluster without matching a member.
+	// A cluster reached both ways still contributes one unread story.
+	directArticle := seedArticle(t, d, rssFeed, articleSpec{
+		Title: "Cluster with a direct attachment", PublishedAt: now,
+	})
+	directClusterID := seedCluster(t, d, "Direct social cluster", now, directArticle)
+	execSeed(t, d, `INSERT INTO social_post_attachments (social_post_id, cluster_id, match_kind)
+		VALUES (?, ?, 'semantic'), (?, ?, 'semantic')`, p1, directClusterID, p2, socialClusterID)
+
+	// Check Sidebar SocialConnected & SocialUnread.
 	sb, err := svc.GetSidebar(ctx)
 	if err != nil {
 		t.Fatalf("GetSidebar: %v", err)
@@ -1647,8 +1656,8 @@ func TestStreamSocialScopeSidebarCountsRankBoostAndVoices(t *testing.T) {
 	if !sb.SocialConnected {
 		t.Error("SocialConnected = false, want true")
 	}
-	if sb.SocialUnread != 3 {
-		t.Errorf("SocialUnread = %d, want 3 (social article + followed rss article + followed cluster)", sb.SocialUnread)
+	if sb.SocialUnread != 4 {
+		t.Errorf("SocialUnread = %d, want 4 (two articles and two clusters)", sb.SocialUnread)
 	}
 
 	// Check scope="social".
@@ -1658,7 +1667,7 @@ func TestStreamSocialScopeSidebarCountsRankBoostAndVoices(t *testing.T) {
 	}
 	gotSocial := pageItemIDs(socialPage)
 	slices.Sort(gotSocial)
-	wantSocial := []int64{socialClusterID, socialOnlyUnread, rssFollowedUnread}
+	wantSocial := []int64{socialClusterID, directClusterID, socialOnlyUnread, rssFollowedUnread}
 	slices.Sort(wantSocial)
 	if !slices.Equal(gotSocial, wantSocial) {
 		t.Fatalf("scope=social IDs = %v, want %v", gotSocial, wantSocial)
