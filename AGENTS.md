@@ -24,10 +24,17 @@ Edition renders **Settings -> Releases** directly from the repository root `CHAN
 - **Style:** Write for a human reader, lead with what changed in plain English, use inline `**bold**` and `` `code` `` sparingly, and avoid emdashes (`—`).
 - **Verify:** Run `npm --prefix web test -- --run src/lib/changelog.test.ts` to confirm `CHANGELOG.md` parses cleanly and stays ordered newest-first.
 
-## Quick Verification Commands
+## Build and deploy
 
-- Backend: `go vet ./...` and `go test -race -count=1 ./...`
-- Frontend: `npm --prefix web run typecheck`, `npm --prefix web test -- --run`, and `npm --prefix web run build`
-- Browser E2E (`e2e-journeys` skill, journeys in `ACCEPTANCE.md`): `npm --prefix web run test:e2e:smoke` (per-push smoke) and `npm --prefix web run test:e2e` (full suite)
-- Embedded binary: `CGO_ENABLED=0 go build -tags embed -o edition ./cmd/edition`
-- Local Docker deploy (preserves `/data/edition.db` volume): `docker compose up -d --build` (never `docker compose down -v`)
+Follow the [release runbook](docs/releasing.md) for changes targeting `origin/homelab`.
+Run the focused regression test and the affected vet or typecheck before pushing.
+Use the existing `go-and-web` job for the full build, test, and smoke gate.
+
+For any UI change, follow the `e2e-journeys` skill and update [ACCEPTANCE.md](ACCEPTANCE.md).
+Use `test:e2e:smoke` for the per-PR journeys and `test:e2e` for the full browser suite.
+Before deploying, verify the changed flow and save a PNG of the result from the
+seeded preview. Include desktop and mobile when both are affected. Record the
+tested SHA, viewport, and image path in the release evidence.
+
+Use a GitHub PR and the exact-head merge gate. Run the deploy, ref, health, and
+smoke commands from [.repo-ready.toml](.repo-ready.toml). Preserve the SQLite volume.

@@ -51,25 +51,39 @@ reuses stored results when the model, prompts, and source text match.
 The stream API accepts an exact tag slug in `?tag=grid-storage` when tags are on.
 
 ## Syncing with upstream
-```bash
-git fetch upstream
-git checkout main && git merge --ff-only upstream/main && git push origin main
-git checkout homelab && git rebase main
+
+Keep `main` a fast-forward mirror of `upstream/main`. In a clean checkout you own:
+
+```sh
+git fetch upstream &&
+  git switch main &&
+  git merge --ff-only upstream/main &&
+  git push origin main
 ```
 
-## Homelab verification & readiness surfaces
-- `ACCEPTANCE.md` + `web/tests/e2e/` — Playwright Chromium journeys (`npm --prefix web run test:e2e:smoke` on every push; full suite weekly in `.github/workflows/e2e-full.yml`).
-- `.repo-ready.toml` — production ref, deploy, rollback, health, and smoke checks against `utility.ts`.
-- `.homelab-secrets.yaml` — value-free Infisical credential manifest (validate with `secretctl consumer-manifest --file .homelab-secrets.yaml`).
+Bring upstream changes into `homelab` through a reviewed sync PR so the deployed
+branch keeps its history.
 
 ## Deploying to `utility.ts`
-```bash
-ssh utility.ts 'cd /opt/stacks/edition && mkdir -p tracked-stories && before=$(git rev-parse HEAD) && git fetch origin --prune && git checkout homelab && git pull --ff-only origin homelab && ([ "$before" = "$(git rev-parse HEAD)" ] || printf "%s\n" "$before" > .git/edition-rollback-ref) && docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build'
-```
+
+Follow the [Edition release runbook](docs/releasing.md) for pre-deploy checks,
+screenshots, CI, and live verification. The executable commands live in
+[.repo-ready.toml](.repo-ready.toml). Playwright fixtures and journeys live in
+[ACCEPTANCE.md](ACCEPTANCE.md). See the [credential manifest](.homelab-secrets.yaml)
+for the names of the managed secrets.
 
 ## Rollback on `utility.ts`
-`deploy_cmd` records the last pre-deploy commit SHA in `/opt/stacks/edition/.git/edition-rollback-ref` whenever `HEAD` moves. To roll back cleanly (without touching the `edition_edition_data` SQLite volume):
-```bash
-ssh utility.ts 'cd /opt/stacks/edition && target=$(tr -d "[:space:]" < .git/edition-rollback-ref) && git checkout homelab && git reset --hard "$target" && docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build'
-```
-Never run `docker compose down -v`. If a schema migration also needs reverting, stop `edition` first and restore the pre-deploy SQLite backup inside `/var/lib/docker/volumes/edition_edition_data/_data/` before starting the previous image.
+
+When the production checkout advances, `deploy_cmd` records its prior commit
+in `/opt/stacks/edition/.git/edition-rollback-ref`. Run `rollback_cmd` from
+[.repo-ready.toml](.repo-ready.toml) to redeploy that commit. The command keeps
+the `edition_edition_data` volume. Verify the restored ref and run the health
+and smoke commands again.
+
+The production SQLite file is in `edition_edition_data` at
+`/var/lib/docker/volumes/edition_edition_data/_data/`. Preserve the volume
+during recovery. `docker compose down -v` deletes that volume, so use the
+release contract to recreate the containers. If rollback needs a database
+restore, stop Edition first and restore from the verified pre-deploy backup.
+The rollback command restores code and the image. The database needs its own
+recovery step when the schema cannot be used by the old code.
