@@ -1,0 +1,67 @@
+package config
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+)
+
+// Features reports the optional capabilities available to an authenticated reader.
+type Features struct {
+	SocialMostShared     bool     `json:"social_most_shared"`
+	StoryArchive         bool     `json:"story_archive"`
+	StoryArchiveFullText bool     `json:"story_archive_full_text"`
+	Exporters            []string `json:"exporters"`
+	KarakeepMode         string   `json:"karakeep_mode"`
+}
+
+func (c Config) Features() Features {
+	features := Features{
+		SocialMostShared: c.FeatureSocialMostShared,
+		Exporters:        []string{},
+	}
+	if c.ArchiveDir != "" {
+		features.Exporters = append(features.Exporters, "markdown")
+	}
+	if c.KarakeepURL != "" && c.KarakeepAPIKey != "" {
+		features.Exporters = append(features.Exporters, "karakeep")
+		features.KarakeepMode = "note"
+		if c.KarakeepMode == "list" {
+			features.KarakeepMode = "list"
+		}
+	}
+	if c.ExportWebhookURL != "" {
+		features.Exporters = append(features.Exporters, "webhook")
+	}
+	features.StoryArchive = c.FeatureStoryArchive || len(features.Exporters) > 0
+	features.StoryArchiveFullText = features.StoryArchive && c.ArchiveFullText
+	return features
+}
+
+func (c *Config) loadFeatures() error {
+	var err error
+	if c.FeatureSocialMostShared, err = boolEnv("EDITION_FEATURE_SOCIAL_MOST_SHARED", false); err != nil {
+		return err
+	}
+	if c.FeatureStoryArchive, err = boolEnv("EDITION_FEATURE_STORY_ARCHIVE", false); err != nil {
+		return err
+	}
+	if c.ArchiveFullText, err = boolEnv("EDITION_ARCHIVE_FULL_TEXT", false); err != nil {
+		return err
+	}
+	c.KarakeepMode = stringEnv("EDITION_KARAKEEP_MODE", "note")
+	if c.KarakeepMode != "note" && c.KarakeepMode != "list" {
+		return fmt.Errorf("EDITION_KARAKEEP_MODE must be note or list")
+	}
+	c.ExportWebhookURL = strings.TrimSpace(os.Getenv("EDITION_EXPORT_WEBHOOK_URL"))
+	if c.ExportWebhookURL != "" {
+		endpoint, err := url.Parse(c.ExportWebhookURL)
+		if err != nil || endpoint.Hostname() == "" || endpoint.User != nil ||
+			(endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+			return fmt.Errorf("EDITION_EXPORT_WEBHOOK_URL must be an absolute HTTP or HTTPS URL without userinfo")
+		}
+	}
+	c.ExportWebhookSecret = os.Getenv("EDITION_EXPORT_WEBHOOK_SECRET")
+	return nil
+}

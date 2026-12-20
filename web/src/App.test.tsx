@@ -1,3 +1,4 @@
+import { disabledFeatures } from './state/features'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createElement, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -388,6 +389,7 @@ function readerRoutes(overrides: Routes = {}): Routes {
     }
   return {
     'GET /api/auth/status': () => jsonResponse(clone(authDisabled)),
+    'GET /api/features': () => jsonResponse(disabledFeatures),
     'GET /api/sidebar': () => jsonResponse(clone(sidebarFixture)),
     'GET /api/editions/latest': () =>
       jsonResponse({
@@ -3267,7 +3269,7 @@ describe('App', () => {
     ).toBeInTheDocument()
   })
 
-  it('TestSocialLinksScopeNavigationTitleAndStreamQuery', async () => {
+  it.each([false, true])('shows Most shared in Social Links only when enabled (%s)', async (enabled) => {
     const socialItem: StreamItem = {
       ...clone(standaloneItem),
       id: 77,
@@ -3277,6 +3279,7 @@ describe('App', () => {
     }
     const fetchMock = await renderFrontPageApp(
       readerRoutes({
+        'GET /api/features': () => jsonResponse({ ...disabledFeatures, social_most_shared: enabled }),
         'GET /api/sidebar': () =>
           jsonResponse({
             ...clone(sidebarFixture),
@@ -3305,6 +3308,11 @@ describe('App', () => {
       return url.pathname === '/api/stream' && url.searchParams.get('scope') === 'social'
     })
     expect(socialStreamCall).toBeDefined()
+    if (enabled) {
+      expect(await screen.findByRole('button', { name: 'Most shared' })).toBeInTheDocument()
+    } else {
+      expect(screen.queryByRole('button', { name: /Most shared/ })).not.toBeInTheDocument()
+    }
 
     expect(screen.getByTestId('mobile-back-to-edition')).toBeInTheDocument()
     expect(

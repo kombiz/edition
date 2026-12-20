@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/service"
 )
 
@@ -39,6 +40,7 @@ type RouterDeps struct {
 	Tokens               *service.TokenService
 	Social               *service.SocialService
 	Archive              *service.ArchiveService
+	Features             config.Features
 	OIDC                 *OIDCLogin
 	SPAFS                fs.FS
 }
@@ -66,6 +68,7 @@ type handlers struct {
 	tokens               *service.TokenService
 	social               *service.SocialService
 	archive              *service.ArchiveService
+	features             config.Features
 }
 
 // NewRouter mounts Edition's JSON API and the SPA fallback on a ServeMux.
@@ -99,6 +102,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		tokens:               deps.Tokens,
 		social:               deps.Social,
 		archive:              deps.Archive,
+		features:             deps.Features,
 	}
 	mux := http.NewServeMux()
 
@@ -121,6 +125,13 @@ func NewRouter(deps RouterDeps) http.Handler {
 	// Protected routes. RequireAuth wraps each handler rather than the whole
 	// mux so public paths keep working and protocol adapters can mount on
 	// their own subtrees later.
+	mux.Handle("GET /api/features", auth.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		features := h.features
+		if features.Exporters == nil {
+			features.Exporters = []string{}
+		}
+		WriteJSON(w, http.StatusOK, features)
+	})))
 	mux.Handle("GET /api/sidebar", auth.RequireAuth(http.HandlerFunc(h.sidebar)))
 	mux.Handle("GET /api/sync", auth.RequireAuth(http.HandlerFunc(h.syncSnapshot)))
 	mux.Handle("GET /api/stream", auth.RequireAuth(http.HandlerFunc(h.streamPage)))
@@ -158,11 +169,13 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("POST /api/saved/{id}/refetch", auth.RequireAuth(http.HandlerFunc(h.refetchSaved)))
 	mux.Handle("DELETE /api/saved/{id}", auth.RequireAuth(http.HandlerFunc(h.deleteSaved)))
 	mux.Handle("GET /api/stories/{kind}/{id}/voices", auth.RequireAuth(http.HandlerFunc(h.storyVoices)))
-	mux.Handle("GET /api/stories/{kind}/{id}/markdown", auth.RequireAuth(http.HandlerFunc(h.storyMarkdown)))
-	mux.Handle("POST /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.trackStory)))
-	mux.Handle("DELETE /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.untrackStory)))
-	mux.Handle("GET /api/tracked", auth.RequireAuth(http.HandlerFunc(h.listTrackedStories)))
-	mux.Handle("POST /api/tracked/sync", auth.RequireAuth(http.HandlerFunc(h.syncTrackedStories)))
+	if h.archive != nil {
+		mux.Handle("GET /api/stories/{kind}/{id}/markdown", auth.RequireAuth(http.HandlerFunc(h.storyMarkdown)))
+		mux.Handle("POST /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.trackStory)))
+		mux.Handle("DELETE /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.untrackStory)))
+		mux.Handle("GET /api/tracked", auth.RequireAuth(http.HandlerFunc(h.listTrackedStories)))
+		mux.Handle("POST /api/tracked/sync", auth.RequireAuth(http.HandlerFunc(h.syncTrackedStories)))
+	}
 	mux.Handle("POST /api/social/ingest", auth.RequireAuth(http.HandlerFunc(h.ingestSocialPosts)))
 	mux.Handle("GET /api/social/sources", auth.RequireSession(http.HandlerFunc(h.listSocialSources)))
 	mux.Handle("POST /api/social/sources/bluesky", auth.RequireSession(http.HandlerFunc(h.connectBluesky)))

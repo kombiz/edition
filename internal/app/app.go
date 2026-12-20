@@ -341,12 +341,22 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		return nil, fmt.Errorf("app: load web assets: %w", err)
 	}
 
-	archiveService := service.NewArchiveService(d, service.ArchiveConfig{
-		ArchiveDir:     cfg.ArchiveDir,
-		KarakeepURL:    cfg.KarakeepURL,
-		KarakeepAPIKey: cfg.KarakeepAPIKey,
-		PublicURL:      cfg.PublicURL,
-	})
+	features := cfg.Features()
+	var archiveService *service.ArchiveService
+	if features.StoryArchive {
+		archiveService = service.NewArchiveService(d, service.ArchiveConfig{
+			ArchiveDir:        cfg.ArchiveDir,
+			KarakeepURL:       cfg.KarakeepURL,
+			KarakeepAPIKey:    cfg.KarakeepAPIKey,
+			PublicURL:         cfg.PublicURL,
+			FullText:          cfg.ArchiveFullText,
+			Coverage:          coverageService,
+			KarakeepMode:      cfg.KarakeepMode,
+			WebhookURL:        cfg.ExportWebhookURL,
+			WebhookSecret:     cfg.ExportWebhookSecret,
+			AllowPrivateFeeds: cfg.AllowPrivateFeeds,
+		})
+	}
 
 	handler := api.NewRouter(api.RouterDeps{
 		Auth:                 auth,
@@ -370,6 +380,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Tokens:               tokenService,
 		Social:               socialService,
 		Archive:              archiveService,
+		Features:             features,
 		OIDC:                 oidcLogin,
 		SPAFS:                spaFS,
 	})

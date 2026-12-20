@@ -1,3 +1,4 @@
+import { disabledFeatures, FeaturesContext } from '../state/features'
 import {
   fireEvent,
   render,
@@ -2099,6 +2100,12 @@ describe('formatAge', () => {
 })
 
 describe('StoryCard capture tray and share count badge', () => {
+  it('hides capture when story archives are disabled', () => {
+    render(<StreamList {...baseProps([makeCluster({ is_tracked: true })])} />)
+    expect(screen.queryByRole('button', { name: /^Capture/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('story-capture-panel')).not.toBeInTheDocument()
+  })
+
   it('opens the inline Capture tray, toggles live dossier tracking, and copies Markdown', async () => {
     vi.useRealTimers()
     const trackSpy = vi.spyOn(apiClient, 'trackStory').mockResolvedValue({
@@ -2128,7 +2135,15 @@ describe('StoryCard capture tray and share count badge', () => {
     })
 
     const cluster = makeCluster({ share_count: 3, is_tracked: false })
-    render(<StreamList {...baseProps([cluster])} />)
+    render(
+      <FeaturesContext.Provider value={{
+        ...disabledFeatures,
+        story_archive: true,
+        exporters: ['markdown', 'webhook'],
+      }}>
+        <StreamList {...baseProps([cluster])} />
+      </FeaturesContext.Provider>,
+    )
 
     expect(screen.getByTestId('share-count-badge')).toHaveTextContent('3 shares')
 
@@ -2144,7 +2159,7 @@ describe('StoryCard capture tray and share count badge', () => {
 
     fireEvent.click(
       within(panel).getByRole('button', {
-        name: 'Track live dossier (Obsidian + Karakeep)',
+        name: 'Track live dossier (Markdown + Webhook)',
       }),
     )
     await waitFor(() => expect(trackSpy).toHaveBeenCalledWith('cluster', 500))
@@ -2168,7 +2183,7 @@ describe('StoryCard capture tray and share count badge', () => {
 
     fireEvent.click(
       within(panel).getByRole('button', {
-        name: 'Tracking live (Obsidian + Karakeep) · Stop',
+        name: 'Tracking live (Markdown + Webhook) · Stop',
       }),
     )
     await waitFor(() => expect(untrackSpy).toHaveBeenCalledWith('cluster', 500))

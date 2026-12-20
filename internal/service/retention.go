@@ -103,6 +103,13 @@ func (s *RetentionService) Prune(ctx context.Context, opts PruneOptions) (PruneR
 	return res, nil
 }
 
+const trackedArticleIDs = `SELECT target_id FROM tracked_stories WHERE kind = 'article'
+	UNION
+	SELECT sca.article_id FROM story_cluster_articles sca
+	JOIN tracked_stories ts ON ts.kind = 'cluster' AND ts.target_id = sca.cluster_id`
+
+const trackedClusterIDs = `SELECT target_id FROM tracked_stories WHERE kind = 'cluster'`
+
 func (s *RetentionService) articleCriteria(opts PruneOptions, now time.Time) (string, []any) {
 	var clauses []string
 	var args []any
@@ -116,6 +123,7 @@ func (s *RetentionService) articleCriteria(opts PruneOptions, now time.Time) (st
 	}
 	criteria := `is_saved = 0
 		AND feed_id NOT IN (SELECT id FROM feeds WHERE kind = 'manual')
+		AND id NOT IN (` + trackedArticleIDs + `)
 		AND (` + strings.Join(clauses, " OR ") + `)`
 	return criteria, args
 }
@@ -186,6 +194,14 @@ func (s *RetentionService) pruneArticles(ctx context.Context, opts PruneOptions,
 		}
 		res.ArticleEmbeddingsDeleted += int(embDeleted)
 
+		// A dual attachment belongs to the tracked cluster even if its
+		// article is outside that cluster and is about to be deleted.
+		if _, err := tx.Exec(ctx, `UPDATE social_post_attachments SET article_id = NULL
+			WHERE article_id IN (SELECT value FROM json_each(?)) AND cluster_id IN (`+trackedClusterIDs+`)`, idsJSON); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("preserve social attachments to tracked clusters: %w", err)
+		}
+
 		deletedRows, err := tx.WriteQuery(ctx, `
 			DELETE FROM articles
 			WHERE id IN (SELECT value FROM json_each(?))
@@ -244,7 +260,7 @@ func recomputeCluster(ctx context.Context, tx *db.Tx, clusterID int64, res *Prun
 		return fmt.Errorf("recompute cluster %d: %w", clusterID, err)
 	}
 	if count == 0 {
-		if _, err := tx.Exec(ctx, `DELETE FROM story_clusters WHERE id = ?`, clusterID); err != nil {
+		if _, err := deleteEmptyClusters(ctx, tx, []int64{clusterID}); err != nil {
 			return fmt.Errorf("delete empty cluster %d: %w", clusterID, err)
 		}
 		delete(updatedClusters, clusterID)
@@ -263,6 +279,15 @@ func recomputeCluster(ctx context.Context, tx *db.Tx, clusterID int64, res *Prun
 	return nil
 }
 
+func deleteEmptyClusters(ctx context.Context, tx *db.Tx, ids []int64) (sql.Result, error) {
+	idsJSON := db.JSONInt64s(ids)
+	if _, err := tx.Exec(ctx, `UPDATE social_post_attachments SET cluster_id = NULL
+		WHERE cluster_id IN (SELECT value FROM json_each(?)) AND article_id IN (`+trackedArticleIDs+`)`, idsJSON); err != nil {
+		return nil, fmt.Errorf("preserve social attachments to tracked articles: %w", err)
+	}
+	return tx.Exec(ctx, `DELETE FROM story_clusters WHERE id IN (SELECT value FROM json_each(?))`, idsJSON)
+}
+
 func (s *RetentionService) pruneOrphanClusters(ctx context.Context, res *PruneResult) error {
 	for {
 		tx, err := s.db.Begin(ctx)
@@ -271,7 +296,8 @@ func (s *RetentionService) pruneOrphanClusters(ctx context.Context, res *PruneRe
 		}
 		ids, err := queryInt64s(ctx, tx, `
 			SELECT sc.id FROM story_clusters sc
-			WHERE NOT EXISTS (
+			WHERE sc.id NOT IN (`+trackedClusterIDs+`)
+			AND NOT EXISTS (
 				SELECT 1 FROM story_cluster_articles sca WHERE sca.cluster_id = sc.id
 			)
 			ORDER BY sc.id
@@ -284,9 +310,7 @@ func (s *RetentionService) pruneOrphanClusters(ctx context.Context, res *PruneRe
 			_ = tx.Rollback()
 			return nil
 		}
-		result, err := tx.Exec(ctx,
-			`DELETE FROM story_clusters WHERE id IN (SELECT value FROM json_each(?))`,
-			db.JSONInt64s(ids))
+		result, err := deleteEmptyClusters(ctx, tx, ids)
 		if err != nil {
 			_ = tx.Rollback()
 			return fmt.Errorf("delete orphan clusters: %w", err)
@@ -310,6 +334,8 @@ func (s *RetentionService) pruneSocial(ctx context.Context, opts PruneOptions, n
 		if err != nil {
 			return fmt.Errorf("begin retention social batch: %w", err)
 		}
+		// Article and cluster pruning leaves attachments to tracked stories intact.
+		// Only posts without any attachment are eligible here.
 		ids, err := queryInt64s(ctx, tx, `
 			SELECT sp.id FROM social_posts sp
 			WHERE sp.posted_at < ?
@@ -538,7 +564,8 @@ func (s *RetentionService) pruneDryRun(ctx context.Context, opts PruneOptions, n
 	var deletedClusterIDs []int64
 	orphans, err := queryInt64s(ctx, s.db, `
 		SELECT sc.id FROM story_clusters sc
-		WHERE NOT EXISTS (
+		WHERE sc.id NOT IN (`+trackedClusterIDs+`)
+		AND NOT EXISTS (
 			SELECT 1 FROM story_cluster_articles sca WHERE sca.cluster_id = sc.id
 		)`)
 	if err != nil {
@@ -648,11 +675,14 @@ func (s *RetentionService) dryRunSocial(
 	res *PruneResult,
 ) error {
 	type attachment struct {
-		article sql.NullInt64
-		cluster sql.NullInt64
+		article          sql.NullInt64
+		cluster          sql.NullInt64
+		hasTrackedTarget bool
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT sp.id, spa.article_id, spa.cluster_id
+		SELECT sp.id, spa.article_id, spa.cluster_id,
+			COALESCE(spa.article_id IN (`+trackedArticleIDs+`), 0)
+			OR COALESCE(spa.cluster_id IN (`+trackedClusterIDs+`), 0)
 		FROM social_posts sp
 		LEFT JOIN social_post_attachments spa ON spa.social_post_id = sp.id
 		WHERE sp.posted_at < ?
@@ -665,8 +695,8 @@ func (s *RetentionService) dryRunSocial(
 	var postIDs []int64
 	for rows.Next() {
 		var postID int64
-		var articleID, clusterID sql.NullInt64
-		if err := rows.Scan(&postID, &articleID, &clusterID); err != nil {
+		var att attachment
+		if err := rows.Scan(&postID, &att.article, &att.cluster, &att.hasTrackedTarget); err != nil {
 			rows.Close()
 			return fmt.Errorf("dry run: scan old social post: %w", err)
 		}
@@ -674,10 +704,8 @@ func (s *RetentionService) dryRunSocial(
 			seenPost[postID] = true
 			postIDs = append(postIDs, postID)
 		}
-		if articleID.Valid || clusterID.Valid {
-			attachments[postID] = append(attachments[postID], attachment{
-				article: articleID, cluster: clusterID,
-			})
+		if att.article.Valid || att.cluster.Valid {
+			attachments[postID] = append(attachments[postID], att)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -692,7 +720,7 @@ func (s *RetentionService) dryRunSocial(
 		for _, att := range attachments[postID] {
 			articleSurvives := !att.article.Valid || !deletedArticles[att.article.Int64]
 			clusterSurvives := !att.cluster.Valid || !deletedClusters[att.cluster.Int64]
-			if articleSurvives && clusterSurvives {
+			if att.hasTrackedTarget || (articleSurvives && clusterSurvives) {
 				survives = true
 				break
 			}

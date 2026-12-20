@@ -5,7 +5,8 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-19: Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
 
 ### Added
-- **Living story Capture dossiers:** Added a **Capture** tray on story cards with **Track live dossier (Obsidian + Karakeep)** and **Copy Markdown**, exporting summary, followed social reactions, linked sources, and wider social reactions as an auto-updating Markdown dossier (`900_tracked_stories.sql`) with in-place Karakeep bookmark updates.
+- **Durable story dossiers:** Capture can include full source text and links to previous coverage. Karakeep list mode groups the living dossier with source and social bookmarks, and a webhook can send the dossier as JSON.
+- **Living story Capture dossiers:** Added a **Capture** tray on story cards with **Track live dossier** and **Copy Markdown**, exporting summary, followed social reactions, linked sources, and wider social reactions as an auto-updating Markdown dossier to your configured destinations.
 - **Social Most shared sort filter:** Added a **Most shared** sort mode with `6h`, `24h`, and `7d` windows to **Social Links**, counting distinct non-muted followed sharers and displaying a share-count badge on cards.
 - **Homelab LiteLLM bridge and overlay:** Added `ai-bridge/` and `compose.homelab.yaml` for LiteLLM translation and Infisical env delivery without modifying upstream `compose.yaml`.
 - **Agent-forward HTTP CLI and hybrid archive search:** Added `GET /api/search` (`fts`, `semantic`, and Reciprocal Rank Fusion `hybrid` modes across all archive scopes including story clusters and saved bookmarks) and a full HTTP-backed `edition` CLI (`auth`, `health`, `save`, `saved`, `edition`, `stream`, `search`, `article`, `cluster`, `feedback`, `coverage`, `feeds`, `topics`, `prompts`, `schema`, `agent-guide`) with auto-JSON/NDJSON, compact summaries, `--fields` projection, stdin batching, `--dry-run` safety previews, and deterministic exit codes.
@@ -16,11 +17,13 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Local OPML import before account setup:** Run `edition import-opml` with a file path or standard input (`-`) to preload subscriptions and folders into the local SQLite database while keeping first-run account setup available to the owner.
 
 ### Changed
+- **Optional Capture and Most shared controls:** Capture appears when story archives are enabled. Most shared appears in Social Links when enabled. Capture names the destinations you configured.
 - **Front Page Top Stories heading and scannable prose:** Added a **Top Stories** heading above the Front Page blurb, improved `.edition-prose` list spacing and bold contrast, and enabled wrapping on desktop card action strips.
 - **Docker Compose loopback default:** `compose.yaml` now binds Edition to `127.0.0.1:8080` by default. Set `EDITION_HOST_IP` to publish on another host interface and `EDITION_PORT` to choose a different host port.
 - **Saved defaults to All:** Opening **Saved** now shows all saved articles by default (including articles saved while reading), while the **Unread** toggle still filters to unread saves.
 
 ### Fixed
+- **Retention protects tracked stories:** Cleanup keeps tracked articles, tracked cluster members, and their attached social posts.
 - **Private link sharing:** The PWA share target now submits via `POST /share` and the updated bookmarklet uses a URL fragment with `noreferrer,noopener`, keeping shared URLs and titles out of HTTP request URLs, `Referer` headers, and Cache Storage. Copy the updated bookmarklet from **Settings -> Capture**.
 - **Feed discovery log privacy:** Failed feed discovery lookups now log a safe failure category without recording private subscription URLs, credentials, or upstream redirect details.
 - **Recluster topic assignment:** `edition recluster` now runs topic assignment after topic discovery in both full and `--topics-only` modes so freshly discovered topics populate `article_topics` before ranking and edition generation.

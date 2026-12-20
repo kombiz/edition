@@ -953,3 +953,67 @@ func retentionSnapshot(t *testing.T, d *db.DB) string {
 	}
 	return out + "cluster_updated=" + maxUpdated
 }
+
+func TestRetentionProtectsTrackedDossiers(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	now := time.Now().UTC()
+	old := now.AddDate(0, 0, -60)
+	feedID := retentionSeedFeed(t, d, "https://example.com/dossiers", "Dossiers", "rss")
+	direct := seedArticle(t, d, feedID, articleSpec{Title: "Directly tracked", PublishedAt: old, IsRead: true})
+	member := seedArticle(t, d, feedID, articleSpec{Title: "Tracked cluster member", PublishedAt: old})
+	expired := seedArticle(t, d, feedID, articleSpec{Title: "Untracked", PublishedAt: old, IsRead: true})
+	kept := seedCluster(t, d, "Tracked cluster", old, member)
+	doomed := seedCluster(t, d, "Untracked cluster", old, expired)
+	execSeed(t, d, `INSERT INTO tracked_stories (kind, target_id) VALUES ('article', ?), ('cluster', ?)`, direct, kept)
+
+	account := retentionSeedAccount(t, d, "reader", false, false)
+	directPost := retentionSeedPost(t, d, account, "direct", old)
+	memberPost := retentionSeedPost(t, d, account, "member", old)
+	clusterPost := retentionSeedPost(t, d, account, "cluster", old)
+	dualArticlePost := retentionSeedPost(t, d, account, "dual-article", old)
+	dualClusterPost := retentionSeedPost(t, d, account, "dual-cluster", old)
+	expiredPost := retentionSeedPost(t, d, account, "expired", old)
+	unattachedPost := retentionSeedPost(t, d, account, "unattached", old)
+	retentionAttachArticle(t, d, directPost, direct)
+	retentionAttachArticle(t, d, memberPost, member)
+	retentionAttachCluster(t, d, clusterPost, kept)
+	retentionAttachBoth(t, d, dualArticlePost, direct, doomed)
+	retentionAttachBoth(t, d, dualClusterPost, expired, kept)
+	retentionAttachArticle(t, d, expiredPost, expired)
+
+	svc := service.NewRetentionService(d)
+	opts := service.PruneOptions{ArticleDays: 30, UnreadArticleDays: 30, SocialDays: 30, Now: now, DryRun: true}
+	preview, err := svc.Prune(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.DryRun = false
+	applied, err := svc.Prune(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview.DryRun = false
+	if preview != applied || applied.ArticlesDeleted != 1 || applied.SocialPostsDeleted != 2 {
+		t.Fatalf("preview = %+v, applied = %+v", preview, applied)
+	}
+	for _, id := range []int64{direct, member} {
+		if !retentionExists(t, d, "articles", id) {
+			t.Errorf("tracked article %d was pruned", id)
+		}
+	}
+	for _, id := range []int64{directPost, memberPost, clusterPost, dualArticlePost, dualClusterPost} {
+		if !retentionExists(t, d, "social_posts", id) ||
+			retentionCount(t, d, "SELECT count(*) FROM social_post_attachments WHERE social_post_id = ?", id) != 1 {
+			t.Errorf("tracked social post %d or its attachment was pruned", id)
+		}
+	}
+	for _, id := range []int64{expiredPost, unattachedPost} {
+		if retentionExists(t, d, "social_posts", id) {
+			t.Errorf("untracked social post %d survived", id)
+		}
+	}
+	if retentionExists(t, d, "articles", expired) || retentionExists(t, d, "story_clusters", doomed) {
+		t.Error("untracked article or its empty cluster survived")
+	}
+}

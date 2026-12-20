@@ -1,0 +1,49 @@
+package api_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/obra/edition/internal/api"
+	"github.com/obra/edition/internal/config"
+	"github.com/obra/edition/internal/db"
+	"github.com/obra/edition/internal/service"
+)
+
+func TestOptionalRoutesAndSort(t *testing.T) {
+	d := db.NewTestDB(t)
+	deps := api.RouterDeps{Stream: service.NewStreamService(d)}
+	get := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		api.NewRouter(deps).ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w
+	}
+	if got := get("/api/tracked"); got.Code != http.StatusNotFound {
+		t.Fatalf("disabled archive status = %d", got.Code)
+	}
+	if got := get("/api/features"); got.Code != http.StatusOK ||
+		got.Body.String() != "{\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\"}\n" {
+		t.Fatalf("disabled features = %d %s", got.Code, got.Body)
+	}
+	if fallback, normal := get("/api/stream?scope=social&sort=shares&window=invalid"), get("/api/stream?scope=social"); fallback.Code != http.StatusOK || fallback.Body.String() != normal.Body.String() {
+		t.Fatalf("disabled share sort should return the default stream: %d %s", fallback.Code, fallback.Body)
+	}
+	deps.Features = config.Config{FeatureStoryArchive: true, FeatureSocialMostShared: true}.Features()
+	deps.Archive = service.NewArchiveService(d, service.ArchiveConfig{})
+	if got := get("/api/tracked"); got.Code != http.StatusOK {
+		t.Fatalf("enabled archive status = %d", got.Code)
+	}
+	if got := get("/api/stream?scope=social&sort=shares&window=invalid"); got.Code != http.StatusBadRequest {
+		t.Fatalf("enabled share sort should validate its window, status = %d", got.Code)
+	}
+	var err error
+	deps.Auth, err = api.NewAuthManager("test-password", "", "test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := get("/api/features"); got.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated features status = %d", got.Code)
+	}
+}

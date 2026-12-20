@@ -103,6 +103,14 @@ export interface StoryMarkdown {
   voice_count: number
 }
 
+export interface Features {
+  social_most_shared: boolean
+  story_archive: boolean
+  story_archive_full_text: boolean
+  exporters: ('markdown' | 'karakeep' | 'webhook')[]
+  karakeep_mode: '' | 'note' | 'list'
+}
+
 export interface TrackedStory {
   kind: 'cluster' | 'article'
   id: number

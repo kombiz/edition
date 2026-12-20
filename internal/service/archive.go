@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -9,9 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,20 +22,26 @@ import (
 
 // ArchiveConfig controls where tracked living stories are exported.
 type ArchiveConfig struct {
-	ArchiveDir     string
-	KarakeepURL    string
-	KarakeepAPIKey string
-	PublicURL      string
+	ArchiveDir        string
+	FullText          bool
+	KarakeepURL       string
+	KarakeepAPIKey    string
+	PublicURL         string
+	Coverage          *CoverageService
+	KarakeepMode      string
+	WebhookURL        string
+	WebhookSecret     string
+	AllowPrivateFeeds bool
 }
 
 // ArchiveService builds living Markdown dossiers for story clusters and
 // articles (including merged social voices) and keeps tracked items synced to
-// disk and Karakeep.
+// the configured destinations.
 type ArchiveService struct {
-	db     *db.DB
-	cfg    ArchiveConfig
-	client *http.Client
-	syncMu sync.Mutex
+	db        *db.DB
+	cfg       ArchiveConfig
+	exporters []StoryExporter
+	syncMu    sync.Mutex
 }
 
 // NewArchiveService builds an ArchiveService.
@@ -47,11 +50,17 @@ func NewArchiveService(d *db.DB, cfg ArchiveConfig) *ArchiveService {
 	cfg.KarakeepAPIKey = strings.TrimSpace(cfg.KarakeepAPIKey)
 	cfg.ArchiveDir = strings.TrimSpace(cfg.ArchiveDir)
 	cfg.PublicURL = strings.TrimRight(strings.TrimSpace(cfg.PublicURL), "/")
-	return &ArchiveService{
-		db:     d,
-		cfg:    cfg,
-		client: &http.Client{Timeout: 30 * time.Second},
+	svc := &ArchiveService{db: d, cfg: cfg}
+	if cfg.ArchiveDir != "" {
+		svc.exporters = append(svc.exporters, MarkdownExporter{dir: cfg.ArchiveDir})
 	}
+	if svc.KarakeepConfigured() {
+		svc.exporters = append(svc.exporters, newKarakeepExporter(cfg.KarakeepURL, cfg.KarakeepAPIKey, cfg.KarakeepMode))
+	}
+	if cfg.WebhookURL != "" {
+		svc.exporters = append(svc.exporters, newWebhookExporter(cfg.WebhookURL, cfg.WebhookSecret, cfg.AllowPrivateFeeds))
+	}
+	return svc
 }
 
 func (s *ArchiveService) KarakeepConfigured() bool {
@@ -86,7 +95,7 @@ type archiveVoiceRow struct {
 
 // BuildMarkdown renders the current living Markdown document for one story
 // cluster or standalone article, including all attached social voices.
-func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int64) (*model.StoryMarkdown, error) {
+func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int64) (*StoryBundle, error) {
 	if (kind != "cluster" && kind != "article") || id <= 0 {
 		return nil, ErrInvalidInput
 	}
@@ -124,7 +133,7 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 			if err := rows.Scan(&src.id, &src.title, &src.url, &src.author, &src.feedTitle, db.ScanTime(&src.publishedAt), &rawText); err != nil {
 				return nil, err
 			}
-			src.excerpt = truncateExcerpt(rawText, 360)
+			src.excerpt = s.sourceText(rawText)
 			sources = append(sources, src)
 			if firstPublished.IsZero() || src.publishedAt.Before(firstPublished) {
 				firstPublished = src.publishedAt
@@ -167,7 +176,7 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 		headline = src.title
 		firstPublished = src.publishedAt
 		overviewMD = truncateExcerpt(rawText, 1200)
-		src.excerpt = truncateExcerpt(rawText, 360)
+		src.excerpt = s.sourceText(rawText)
 		sources = []archiveSourceRow{src}
 
 		tRows, err := s.db.Query(ctx, `SELECT DISTINCT t.name
@@ -196,11 +205,33 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 	}
 	filename := fmt.Sprintf("%s-%s-%s-%d.md", firstPublished.UTC().Format("2006-01-02"), slugifyArchiveTitle(headline), kind, id)
 
-	body := renderStoryBody(headline, overviewMD, sources, voices)
-	sum := sha256.Sum256([]byte(body))
-	contentHash := hex.EncodeToString(sum[:])
-
-	nowISO := time.Now().UTC().Format(time.RFC3339)
+	related := s.previousCoverage(ctx, kind, id)
+	body := renderStoryBody(headline, overviewMD, sources, voices, related, s.cfg.FullText)
+	bundle := &StoryBundle{
+		StoryMarkdown: model.StoryMarkdown{
+			Kind:        kind,
+			ID:          id,
+			Title:       headline,
+			Filename:    filename,
+			Summary:     truncateExcerpt(overviewMD, 500),
+			Topics:      topicNames,
+			SourceCount: len(sources),
+			VoiceCount:  len(voices),
+		},
+		Sources:         make([]StoryLink, 0, len(sources)),
+		SocialVoices:    make([]StoryLink, 0, len(voices)),
+		RelatedCoverage: related,
+	}
+	for _, src := range sources {
+		bundle.Sources = append(bundle.Sources, StoryLink{Title: src.title, URL: src.url})
+	}
+	for _, voice := range voices {
+		title := voice.displayName
+		if title == "" {
+			title = voice.handle
+		}
+		bundle.SocialVoices = append(bundle.SocialVoices, StoryLink{Title: title, URL: voice.postURL})
+	}
 	var doc strings.Builder
 	doc.WriteString("---\n")
 	fmt.Fprintf(&doc, "edition_story: %q\n", fmt.Sprintf("%s:%d", kind, id))
@@ -215,26 +246,47 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 	fmt.Fprintf(&doc, "sources_count: %d\n", len(sources))
 	fmt.Fprintf(&doc, "social_voices_count: %d\n", len(voices))
 	fmt.Fprintf(&doc, "first_published: %q\n", firstPublished.UTC().Format(time.RFC3339))
-	fmt.Fprintf(&doc, "last_updated: %q\n", nowISO)
 	if s.cfg.PublicURL != "" {
 		fmt.Fprintf(&doc, "edition_url: %q\n", s.cfg.PublicURL)
 	}
 	doc.WriteString("tags: [edition-story]\n")
+	// Hash the stable bundle, including topics and structured links, separately
+	// from the timestamp added to the rendered Markdown.
+	bundle.Markdown = doc.String() + "---\n\n" + body
+	stable, err := json.Marshal(bundle)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(stable)
+	bundle.ContentHash = hex.EncodeToString(sum[:])
+	fmt.Fprintf(&doc, "last_updated: %q\n", time.Now().UTC().Format(time.RFC3339))
 	doc.WriteString("---\n\n")
 	doc.WriteString(body)
+	bundle.Markdown = doc.String()
+	return bundle, nil
+}
 
-	return &model.StoryMarkdown{
-		Kind:        kind,
-		ID:          id,
-		Title:       headline,
-		Filename:    filename,
-		Summary:     truncateExcerpt(overviewMD, 500),
-		Markdown:    doc.String(),
-		ContentHash: contentHash,
-		Topics:      topicNames,
-		SourceCount: len(sources),
-		VoiceCount:  len(voices),
-	}, nil
+func (s *ArchiveService) previousCoverage(ctx context.Context, kind string, id int64) []StoryLink {
+	links := []StoryLink{}
+	if s.cfg.Coverage == nil {
+		return links
+	}
+	var coverage *model.PreviousCoverage
+	var err error
+	if kind == "cluster" {
+		coverage, err = s.cfg.Coverage.GetClusterPreviousCoverage(ctx, id, false)
+	} else {
+		coverage, err = s.cfg.Coverage.GetArticlePreviousCoverage(ctx, id, false)
+	}
+	if err != nil {
+		return links
+	}
+	for _, item := range coverage.Items {
+		if item.URL != "" {
+			links = append(links, StoryLink{Title: item.Headline, URL: item.URL})
+		}
+	}
+	return links
 }
 
 func (s *ArchiveService) loadAllVoices(ctx context.Context, kind string, id int64) ([]archiveVoiceRow, error) {
@@ -249,7 +301,7 @@ func (s *ArchiveService) loadAllVoices(ctx context.Context, kind string, id int6
 			JOIN social_accounts sa ON sa.id = sp.author_id
 			LEFT JOIN story_cluster_articles sca ON sca.article_id = spa.article_id
 			WHERE sa.muted = 0 AND (spa.cluster_id = ? OR sca.cluster_id = ?)
-			ORDER BY sa.is_followed DESC, (sp.like_count + sp.repost_count * 2) DESC, sp.posted_at DESC
+			ORDER BY sa.is_followed DESC, (sp.like_count + sp.repost_count * 2) DESC, sp.posted_at DESC, sp.id DESC
 			LIMIT 200`
 		args = []any{id, id}
 	} else {
@@ -260,7 +312,7 @@ func (s *ArchiveService) loadAllVoices(ctx context.Context, kind string, id int6
 			JOIN social_posts sp ON sp.id = spa.social_post_id
 			JOIN social_accounts sa ON sa.id = sp.author_id
 			WHERE sa.muted = 0 AND spa.article_id = ?
-			ORDER BY sa.is_followed DESC, (sp.like_count + sp.repost_count * 2) DESC, sp.posted_at DESC
+			ORDER BY sa.is_followed DESC, (sp.like_count + sp.repost_count * 2) DESC, sp.posted_at DESC, sp.id DESC
 			LIMIT 200`
 		args = []any{id}
 	}
@@ -314,7 +366,7 @@ func writeArchiveVoice(b *strings.Builder, v archiveVoiceRow) {
 	}
 }
 
-func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, voices []archiveVoiceRow) string {
+func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, voices []archiveVoiceRow, related []StoryLink, fullText bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", strings.TrimSpace(headline))
 	if trimmed := strings.TrimSpace(overviewMD); trimmed != "" {
@@ -362,8 +414,10 @@ func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, vo
 			fmt.Fprintf(&b, " — %s", strings.Join(meta, " · "))
 		}
 		b.WriteString("\n")
-		if i < detailedSourceLimit && src.excerpt != "" {
-			fmt.Fprintf(&b, "  > %s\n", strings.ReplaceAll(src.excerpt, "\n", " "))
+		if (fullText || i < detailedSourceLimit) && src.excerpt != "" {
+			for _, line := range strings.Split(src.excerpt, "\n") {
+				fmt.Fprintf(&b, "  > %s\n", line)
+			}
 		}
 	}
 	b.WriteString("\n")
@@ -376,29 +430,56 @@ func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, vo
 	} else if len(followedVoices) == 0 {
 		b.WriteString("## Social reactions (0)\n\n_No social posts attached yet._\n")
 	}
+	if len(related) > 0 {
+		b.WriteString("\n## Previous coverage\n\n")
+		for _, link := range related {
+			fmt.Fprintf(&b, "- [%s](%s)\n", escapeMarkdownLinkText(link.Title), link.URL)
+		}
+	}
 	return b.String()
 }
 
 // Track marks a story cluster or article as tracked and immediately syncs its
 // living Markdown file and Karakeep note.
 func (s *ArchiveService) Track(ctx context.Context, kind string, id int64) (*model.TrackedStory, error) {
-	doc, err := s.BuildMarkdown(ctx, kind, id)
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+
+	bundle, err := s.BuildMarkdown(ctx, kind, id)
 	if err != nil {
 		return nil, err
 	}
-	now := db.Now()
-	if _, err := s.db.Exec(ctx, `INSERT INTO tracked_stories (kind, target_id, title, filename, updated_at)
-		VALUES (?, ?, ?, ?, ?)
+	// Retention may have removed the target while the dossier was built.
+	table := "articles"
+	if kind == "cluster" {
+		table = "story_clusters"
+	}
+	result, err := s.db.Exec(ctx, `INSERT INTO tracked_stories (kind, target_id, title, filename, updated_at)
+		SELECT ?, ?, ?, ?, ? FROM `+table+` WHERE id = ?
 		ON CONFLICT(kind, target_id) DO UPDATE SET title = excluded.title, updated_at = excluded.updated_at`,
-		kind, id, doc.Title, doc.Filename, now); err != nil {
+		kind, id, bundle.Title, bundle.Filename, db.Now(), id)
+	if err != nil {
 		return nil, fmt.Errorf("track story %s:%d: %w", kind, id, err)
 	}
-	return s.SyncOne(ctx, kind, id, true)
+	n, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, ErrNotFound
+	}
+	return s.syncBundle(ctx, bundle, true)
 }
 
 // Untrack stops auto-syncing a story without deleting already-saved Markdown or
 // Karakeep notes.
 func (s *ArchiveService) Untrack(ctx context.Context, kind string, id int64) error {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	return s.untrack(ctx, kind, id)
+}
+
+func (s *ArchiveService) untrack(ctx context.Context, kind string, id int64) error {
 	if (kind != "cluster" && kind != "article") || id <= 0 {
 		return ErrInvalidInput
 	}
@@ -433,8 +514,7 @@ func (s *ArchiveService) ListTracked(ctx context.Context) ([]model.TrackedStory,
 	return out, rows.Err()
 }
 
-// SyncAll refreshes every tracked story whose content changed (or whose
-// Karakeep bookmark has not yet been created).
+// SyncAll refreshes tracked stories and retries incomplete exports.
 func (s *ArchiveService) SyncAll(ctx context.Context) (int, error) {
 	items, err := s.ListTracked(ctx)
 	if err != nil {
@@ -447,8 +527,6 @@ func (s *ArchiveService) SyncAll(ctx context.Context) (int, error) {
 		}
 		if _, err := s.SyncOne(ctx, item.Kind, item.ID, false); err != nil {
 			if errors.Is(err, ErrNotFound) {
-				slog.Info("untracking deleted story", "kind", item.Kind, "id", item.ID)
-				_ = s.Untrack(ctx, item.Kind, item.ID)
 				continue
 			}
 			slog.Warn("sync tracked story failed", "kind", item.Kind, "id", item.ID, "error", err)
@@ -459,17 +537,26 @@ func (s *ArchiveService) SyncAll(ctx context.Context) (int, error) {
 	return syncedCount, nil
 }
 
-// SyncOne rebuilds and pushes one tracked story to disk and Karakeep when its
-// content changed (or when force is true).
+// SyncOne rebuilds and pushes a tracked story to its configured exporters.
 func (s *ArchiveService) SyncOne(ctx context.Context, kind string, id int64, force bool) (*model.TrackedStory, error) {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
 
-	var existingFilename, existingHash, bookmarkID string
-	var existingSynced sql.NullString
-	err := s.db.QueryRow(ctx, `SELECT filename, content_hash, karakeep_bookmark_id, last_synced_at
-		FROM tracked_stories WHERE kind = ? AND target_id = ?`, kind, id).
-		Scan(&existingFilename, &existingHash, &bookmarkID, &existingSynced)
+	bundle, err := s.BuildMarkdown(ctx, kind, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil, errors.Join(err, s.untrack(ctx, kind, id))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.syncBundle(ctx, bundle, force)
+}
+
+func (s *ArchiveService) syncBundle(ctx context.Context, bundle *StoryBundle, force bool) (*model.TrackedStory, error) {
+	var filename, bookmarkID, listID, rawState string
+	err := s.db.QueryRow(ctx, `SELECT filename, karakeep_bookmark_id, karakeep_list_id, exporter_state
+		FROM tracked_stories WHERE kind = ? AND target_id = ?`, bundle.Kind, bundle.ID).
+		Scan(&filename, &bookmarkID, &listID, &rawState)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -477,154 +564,63 @@ func (s *ArchiveService) SyncOne(ctx context.Context, kind string, id int64, for
 		return nil, err
 	}
 
-	doc, err := s.BuildMarkdown(ctx, kind, id)
+	states := make(map[string]ExporterState)
+	if err := json.Unmarshal([]byte(rawState), &states); err != nil {
+		return nil, fmt.Errorf("read exporter state: %w", err)
+	}
+	if filename != "" {
+		bundle.Filename = filename
+	}
+	karakeep := states["karakeep"]
+	karakeep.BookmarkID, karakeep.ListID = bookmarkID, listID
+	states["karakeep"] = karakeep
+
+	var syncErrs []string
+	for _, exporter := range s.exporters {
+		name := exporter.Name()
+		state := states[name]
+		if force {
+			state.ContentHash = ""
+		}
+		state, err = exporter.Sync(ctx, *bundle, state)
+		if err != nil {
+			syncErrs = append(syncErrs, name+": "+err.Error())
+		}
+		states[name] = state
+	}
+	raw, err := json.Marshal(states)
 	if err != nil {
 		return nil, err
 	}
-	// Preserve stable filename once assigned so Obsidian links never break.
-	filename := existingFilename
-	if filename == "" {
-		filename = doc.Filename
-	}
-
-	needsDisk := force || existingHash != doc.ContentHash
-	if !needsDisk && s.cfg.ArchiveDir != "" {
-		if _, statErr := os.Stat(filepath.Join(s.cfg.ArchiveDir, filename)); statErr != nil {
-			needsDisk = true
-		}
-	}
-	needsKarakeep := s.KarakeepConfigured() && (force || existingHash != doc.ContentHash || bookmarkID == "")
-
-	var syncErrs []string
-	var diskErr, karakeepErr error
-	if needsDisk && s.cfg.ArchiveDir != "" {
-		if diskErr = writeFileAtomic(filepath.Join(s.cfg.ArchiveDir, filename), []byte(doc.Markdown)); diskErr != nil {
-			syncErrs = append(syncErrs, "disk: "+diskErr.Error())
-		}
-	}
-
-	if needsKarakeep {
-		var newID string
-		newID, karakeepErr = s.upsertKarakeep(ctx, bookmarkID, doc)
-		if karakeepErr != nil {
-			syncErrs = append(syncErrs, "karakeep: "+karakeepErr.Error())
-		} else if newID != "" {
-			bookmarkID = newID
-		}
-	}
-
 	lastErr := strings.Join(syncErrs, "; ")
 	now := time.Now().UTC()
 	nowStr := db.FormatTime(now)
-	newHash := doc.ContentHash
-	if diskErr != nil || (karakeepErr != nil && bookmarkID != "") {
-		// Keep previous hash when disk failed or a Karakeep in-place update
-		// failed so the next tick retries; when bookmarkID is still empty,
-		// needsKarakeep retries Karakeep without rewriting disk every tick.
-		newHash = existingHash
-	}
+	karakeep = states["karakeep"]
 
-	if _, err := s.db.Exec(ctx, `UPDATE tracked_stories
-		SET title = ?, filename = ?, content_hash = ?, karakeep_bookmark_id = ?, last_synced_at = ?, last_error = ?, updated_at = ?
-		WHERE kind = ? AND target_id = ?`,
-		doc.Title, filename, newHash, bookmarkID, nowStr, lastErr, nowStr, kind, id); err != nil {
+	// Save provider IDs returned before a later failure, even if the initiating
+	// request disconnected. The next sync can resume from those IDs.
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if _, err := s.db.Exec(saveCtx, `UPDATE tracked_stories
+		SET title = ?, filename = ?, content_hash = ?, karakeep_bookmark_id = ?, karakeep_list_id = ?,
+			exporter_state = ?, last_synced_at = ?, last_error = ?, updated_at = ?
+		WHERE kind = ? AND target_id = ?`, bundle.Title, bundle.Filename, bundle.ContentHash,
+		karakeep.BookmarkID, karakeep.ListID, string(raw), nowStr, lastErr, nowStr, bundle.Kind, bundle.ID); err != nil {
 		return nil, err
 	}
 
 	return &model.TrackedStory{
-		Kind:               kind,
-		ID:                 id,
-		Title:              doc.Title,
-		Filename:           filename,
-		KarakeepBookmarkID: bookmarkID,
+		Kind:               bundle.Kind,
+		ID:                 bundle.ID,
+		Title:              bundle.Title,
+		Filename:           bundle.Filename,
+		KarakeepBookmarkID: karakeep.BookmarkID,
 		KarakeepConfigured: s.KarakeepConfigured(),
 		LastSyncedAt:       &now,
 		LastError:          lastErr,
-		SourceCount:        doc.SourceCount,
-		VoiceCount:         doc.VoiceCount,
+		SourceCount:        bundle.SourceCount,
+		VoiceCount:         bundle.VoiceCount,
 	}, nil
-}
-
-func (s *ArchiveService) upsertKarakeep(ctx context.Context, bookmarkID string, doc *model.StoryMarkdown) (string, error) {
-	if bookmarkID != "" {
-		patchPayload := map[string]any{
-			"title":   truncateExcerpt(doc.Title, 240),
-			"text":    doc.Markdown,
-			"summary": doc.Summary,
-		}
-		status, err := s.karakeepRequest(ctx, http.MethodPatch, "/api/v1/bookmarks/"+bookmarkID, patchPayload, nil)
-		if err == nil {
-			return bookmarkID, nil
-		}
-		if status != http.StatusNotFound {
-			return bookmarkID, err
-		}
-		// Bookmark was deleted in Karakeep; recreate below.
-	}
-
-	createPayload := map[string]any{
-		"type":    "text",
-		"title":   truncateExcerpt(doc.Title, 240),
-		"text":    doc.Markdown,
-		"summary": doc.Summary,
-	}
-	var created struct {
-		ID string `json:"id"`
-	}
-	if _, err := s.karakeepRequest(ctx, http.MethodPost, "/api/v1/bookmarks", createPayload, &created); err != nil {
-		return "", err
-	}
-	if created.ID == "" {
-		return "", errors.New("karakeep returned empty bookmark id")
-	}
-
-	tags := []map[string]string{{"tagName": "edition-story"}}
-	for _, topic := range doc.Topics {
-		if slug := slugifyArchiveTitle(topic); slug != "" {
-			tags = append(tags, map[string]string{"tagName": slug})
-		}
-	}
-	// Tagging failure is non-fatal; bookmark itself was created.
-	if _, err := s.karakeepRequest(ctx, http.MethodPost, "/api/v1/bookmarks/"+created.ID+"/tags", map[string]any{"tags": tags}, nil); err != nil {
-		slog.Warn("attach karakeep tags failed", "bookmark_id", created.ID, "error", err)
-	}
-	return created.ID, nil
-}
-
-func (s *ArchiveService) karakeepRequest(ctx context.Context, method, path string, payload any, out any) (int, error) {
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return 0, err
-	}
-	req, err := http.NewRequestWithContext(ctx, method, s.cfg.KarakeepURL+path, bytes.NewReader(body))
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+s.cfg.KarakeepAPIKey)
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return resp.StatusCode, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		snippet := strings.TrimSpace(string(respBody))
-		if len(snippet) > 200 {
-			snippet = snippet[:200]
-		}
-		return resp.StatusCode, fmt.Errorf("HTTP %d: %s", resp.StatusCode, snippet)
-	}
-	if out != nil {
-		if err := json.Unmarshal(respBody, out); err != nil {
-			return resp.StatusCode, err
-		}
-	}
-	return resp.StatusCode, nil
 }
 
 // RunLoop periodically refreshes all tracked stories so newly added articles
@@ -704,6 +700,23 @@ func slugifyArchiveTitle(s string) string {
 		return "story"
 	}
 	return out
+}
+
+func (s *ArchiveService) sourceText(raw string) string {
+	if s.cfg.FullText {
+		const maxRunes = 100_000
+		raw = strings.TrimSpace(raw)
+		count := 0
+		for offset := range raw {
+			if count == maxRunes {
+				raw = strings.TrimSpace(raw[:offset]) + "…"
+				break
+			}
+			count++
+		}
+		return strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\r", "\n")
+	}
+	return truncateExcerpt(raw, 360)
 }
 
 func truncateExcerpt(s string, maxRunes int) string {

@@ -36,6 +36,11 @@ func (h *handlers) streamPage(w http.ResponseWriter, r *http.Request) {
 		Query:  values.Get("q"),
 		Cursor: values.Get("cursor"),
 	}
+	if (query.Sort == "shares" || query.Sort == "most_shared") && !h.features.SocialMostShared {
+		query.Sort, query.Window = "", ""
+	} else if query.Sort == "most_shared" {
+		query.Sort = "shares"
+	}
 	if raw := values.Get("id"); raw != "" {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
