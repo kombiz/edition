@@ -5,6 +5,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-19: Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
 
 ### Added
+- **Durable story dossiers:** Capture can include full source text and links to previous coverage. Karakeep list mode groups the living dossier with source and social bookmarks, and a webhook can send the dossier as JSON.
 - **Living story Capture dossiers:** Added a **Capture** tray on story cards with **Track live dossier** and **Copy Markdown**, exporting summary, followed social reactions, linked sources, and wider social reactions as an auto-updating Markdown dossier to your configured destinations.
 - **Social Most shared sort filter:** Added a **Most shared** sort mode with `6h`, `24h`, and `7d` windows to **Social Links**, counting distinct non-muted followed sharers and displaying a share-count badge on cards.
 - **Homelab LiteLLM bridge and overlay:** Added `ai-bridge/` and `compose.homelab.yaml` for LiteLLM translation and Infisical env delivery without modifying upstream `compose.yaml`.
@@ -22,6 +23,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Saved defaults to All:** Opening **Saved** now shows all saved articles by default (including articles saved while reading), while the **Unread** toggle still filters to unread saves.
 
 ### Fixed
+- **Retention protects tracked stories:** Cleanup keeps tracked articles, tracked cluster members, and their attached social posts.
 - **Private link sharing:** The PWA share target now submits via `POST /share` and the updated bookmarklet uses a URL fragment with `noreferrer,noopener`, keeping shared URLs and titles out of HTTP request URLs, `Referer` headers, and Cache Storage. Copy the updated bookmarklet from **Settings -> Capture**.
 - **Feed discovery log privacy:** Failed feed discovery lookups now log a safe failure category without recording private subscription URLs, credentials, or upstream redirect details.
 - **Recluster topic assignment:** `edition recluster` now runs topic assignment after topic discovery in both full and `--topics-only` modes so freshly discovered topics populate `article_topics` before ranking and edition generation.

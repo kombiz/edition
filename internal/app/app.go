@@ -345,11 +345,16 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	var archiveService *service.ArchiveService
 	if features.StoryArchive {
 		archiveService = service.NewArchiveService(d, service.ArchiveConfig{
-			ArchiveDir:     cfg.ArchiveDir,
-			KarakeepURL:    cfg.KarakeepURL,
-			KarakeepAPIKey: cfg.KarakeepAPIKey,
-			PublicURL:      cfg.PublicURL,
-			FullText:       cfg.ArchiveFullText,
+			ArchiveDir:        cfg.ArchiveDir,
+			KarakeepURL:       cfg.KarakeepURL,
+			KarakeepAPIKey:    cfg.KarakeepAPIKey,
+			PublicURL:         cfg.PublicURL,
+			FullText:          cfg.ArchiveFullText,
+			Coverage:          coverageService,
+			KarakeepMode:      cfg.KarakeepMode,
+			WebhookURL:        cfg.ExportWebhookURL,
+			WebhookSecret:     cfg.ExportWebhookSecret,
+			AllowPrivateFeeds: cfg.AllowPrivateFeeds,
 		})
 	}
 
