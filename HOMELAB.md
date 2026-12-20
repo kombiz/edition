@@ -52,15 +52,25 @@ The stream API accepts an exact tag slug in `?tag=grid-storage` when tags are on
 
 ## Syncing with upstream
 
-Keep `main` a fast-forward mirror of `upstream/main`. Bring upstream changes into
-`homelab` through a reviewed sync PR so the deployed branch keeps its history.
+Keep `main` a fast-forward mirror of `upstream/main`. In a clean checkout you own:
+
+```sh
+git fetch upstream &&
+  git switch main &&
+  git merge --ff-only upstream/main &&
+  git push origin main
+```
+
+Bring upstream changes into `homelab` through a reviewed sync PR so the deployed
+branch keeps its history.
 
 ## Deploying to `utility.ts`
 
 Follow the [Edition release runbook](docs/releasing.md) for pre-deploy checks,
 screenshots, CI, and live verification. The executable commands live in
 [.repo-ready.toml](.repo-ready.toml). Playwright fixtures and journeys live in
-[ACCEPTANCE.md](ACCEPTANCE.md).
+[ACCEPTANCE.md](ACCEPTANCE.md). See the [credential manifest](.homelab-secrets.yaml)
+for the names of the managed secrets.
 
 ## Rollback on `utility.ts`
 
@@ -70,7 +80,10 @@ in `/opt/stacks/edition/.git/edition-rollback-ref`. Run `rollback_cmd` from
 the `edition_edition_data` volume. Verify the restored ref and run the health
 and smoke commands again.
 
-Preserve the SQLite volume during recovery. If rollback needs a database
-restore, stop Edition first and follow the verified backup and restore plan.
+The production SQLite file is in `edition_edition_data` at
+`/var/lib/docker/volumes/edition_edition_data/_data/`. Preserve the volume
+during recovery. `docker compose down -v` deletes that volume, so use the
+release contract to recreate the containers. If rollback needs a database
+restore, stop Edition first and restore from the verified pre-deploy backup.
 The rollback command restores code and the image. The database needs its own
 recovery step when the schema cannot be used by the old code.

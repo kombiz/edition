@@ -25,7 +25,16 @@ mirrors `obra/edition`. Plan and land homelab changes through a PR to `homelab`.
 Capture the changed UI **before deployment**, at the reviewed revision. Show
 the state that proves the flow works, such as the open Connections drawer.
 For a visual regression, capture the same state before and after the fix.
-Use the existing Playwright fixture or a preview of that fixture. Use
+Start the existing Playwright fixture in a permitted build environment:
+
+```sh
+node web/scripts/e2e-server.mjs
+```
+
+Open `http://127.0.0.1:4173` in the preview and capture the relevant state.
+Supply `EDITION_E2E_BIN` with the path to a prebuilt embedded binary from
+the same revision to skip rebuilding. The normal Playwright config saves
+screenshots on failure. Capture passing UI evidence in the preview at
 `1280 × 800` and `390 × 844` when both layouts are affected.
 
 Save PNGs in the T3 browser artifacts or under
@@ -78,8 +87,8 @@ if the repo needs it regularly.
    SHA. Run `[stabilize].health_cmd` and `[stabilize].smoke_cmd`. Check that
    the affected flow works in production. For UI changes, use an authorized
    signed-in read-only check if the page requires it. If access is unavailable,
-   record which live behavior remains unverified. Run seeded browser tests
-   against the fixture.
+   record which live behavior remains unverified. The pre-deploy browser
+   smoke run uses the seeded fixture on the CI runner.
 5. Record the PR head, merge SHA, deployed SHA, check results, and the
    screenshot locations. Follow the CI run on the merge commit. Remove the
    merged task branch after CI and the required verification pass.
