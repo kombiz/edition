@@ -22,12 +22,13 @@ Chromium at `1280x800` and `390x844`.
 - **Who:** A reader triaging unread stories on desktop or mobile.
 - **Start:** The reader opens `/` and switches to **All Unread** with a seeded
   multi-source story cluster that has attached social commentary.
-- **Steps:** Inspect the cluster card's action bar, then expand **Articles &
-  social**.
+- **Steps:** Inspect the cluster card's action bar, then open and close
+  **Connections**.
 - **What they see:** The page has no horizontal overflow, every visible button
-  in the card action bar stays inside the viewport without clipping, and
-  expanding **Articles & social** reveals both the linked source articles and
-  the attached social post.
+  in the card action bar stays inside the viewport without clipping.
+  **Connections** starts closed. It shows source articles, a link between
+  sources, the attached social post, and earlier coverage when opened.
+  Closing it hides that context.
 
 ## J3 — Capture a story dossier and copy Markdown
 
@@ -50,12 +51,3 @@ Chromium at `1280x800` and `390x844`.
   the active filter.
 - **What they see:** The tagged article stays in the stream, the untagged
   cluster disappears, and clearing the filter restores the cluster.
-
-## J5 — Follow a story through Connections
-
-- **Who:** A reader deciding what to read next about a story.
-- **Start:** Open All Unread with the Connections feature enabled.
-- **Steps:** Open Connections on the grid battery story and then close it.
-- **What they see:** The drawer starts closed. Once open, it shows the source
-  articles, a link from one source to another, the attached social post, and
-  earlier coverage. Closing the drawer hides the context again.
