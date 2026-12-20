@@ -99,7 +99,30 @@ func platformLinkFeedPredicateSQL(articleAlias string) string {
 	))`, articleAlias)
 }
 
-const socialClusterMatchSQL = `(EXISTS (SELECT 1 FROM story_cluster_articles m JOIN articles ma ON ma.id = m.article_id JOIN feeds mf ON mf.id = ma.feed_id WHERE m.cluster_id = sc.id AND mf.kind = 'social') OR EXISTS (SELECT 1 FROM social_post_attachments spa JOIN social_posts sp ON sp.id = spa.social_post_id JOIN social_accounts sa ON sa.id = sp.author_id LEFT JOIN story_cluster_articles m ON m.article_id = spa.article_id WHERE sa.muted = 0 AND (sa.is_followed = 1 OR (spa.match_kind IN ('link', 'quote_link') AND sp.ingest_origin != 'backlink')) AND (spa.cluster_id = sc.id OR m.cluster_id = sc.id)))`
+const socialAttachmentVisibleSQL = `sa.muted = 0 AND
+	(sa.is_followed = 1 OR (spa.match_kind IN ('link', 'quote_link') AND sp.ingest_origin != 'backlink'))`
+
+// Check direct and member attachments separately so SQLite can seek on the
+// cluster or article key instead of scanning attachments for each cluster.
+const socialClusterMatchSQL = `(
+	EXISTS (
+		SELECT 1 FROM story_cluster_articles m
+		JOIN articles ma ON ma.id = m.article_id
+		JOIN feeds mf ON mf.id = ma.feed_id
+		WHERE m.cluster_id = sc.id AND mf.kind = 'social'
+	) OR EXISTS (
+		SELECT 1 FROM social_post_attachments spa
+		JOIN social_posts sp ON sp.id = spa.social_post_id
+		JOIN social_accounts sa ON sa.id = sp.author_id
+		WHERE spa.cluster_id = sc.id AND ` + socialAttachmentVisibleSQL + `
+	) OR EXISTS (
+		SELECT 1 FROM story_cluster_articles m
+		JOIN social_post_attachments spa ON spa.article_id = m.article_id
+		JOIN social_posts sp ON sp.id = spa.social_post_id
+		JOIN social_accounts sa ON sa.id = sp.author_id
+		WHERE m.cluster_id = sc.id AND ` + socialAttachmentVisibleSQL + `
+	)
+)`
 
 // socialArticleMatchSQLFor returns the predicate matching an article aliased
 // articleAlias to the social stream. The feed kind check stays inside the
