@@ -70,13 +70,15 @@ func (s *ArchiveService) KarakeepConfigured() bool {
 }
 
 type archiveSourceRow struct {
-	id          int64
-	title       string
-	url         string
-	author      string
-	feedTitle   string
-	publishedAt time.Time
-	excerpt     string
+	id           int64
+	title        string
+	url          string
+	canonicalURL string
+	linkedURLs   []string
+	author       string
+	feedTitle    string
+	publishedAt  time.Time
+	excerpt      string
 }
 
 type archiveVoiceRow struct {
@@ -118,8 +120,12 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 			return nil, fmt.Errorf("load cluster %d: %w", id, err)
 		}
 
+		connectionColumns := `'', '[]'`
+		if s.cfg.Features.StoryGraph {
+			connectionColumns = `COALESCE(a.canonical_url, ''), a.linked_urls`
+		}
 		rows, err := s.db.Query(ctx, `SELECT a.id, a.title, a.url, COALESCE(a.author, ''), `+feedTitleColumn+`, a.published_at,
-			COALESCE(NULLIF(a.extracted_text, ''), NULLIF(a.content_text, ''), '')
+			COALESCE(NULLIF(a.extracted_text, ''), NULLIF(a.content_text, ''), ''), `+connectionColumns+`
 			FROM story_cluster_articles sca
 			JOIN articles a ON a.id = sca.article_id
 			JOIN feeds f ON f.id = a.feed_id
@@ -132,7 +138,8 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 		for rows.Next() {
 			var src archiveSourceRow
 			var rawText string
-			if err := rows.Scan(&src.id, &src.title, &src.url, &src.author, &src.feedTitle, db.ScanTime(&src.publishedAt), &rawText); err != nil {
+			if err := rows.Scan(&src.id, &src.title, &src.url, &src.author, &src.feedTitle, db.ScanTime(&src.publishedAt), &rawText,
+				&src.canonicalURL, db.ScanStringSlice(&src.linkedURLs)); err != nil {
 				return nil, err
 			}
 			src.excerpt = s.sourceText(rawText)
@@ -216,7 +223,11 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 	}
 
 	related := s.previousCoverage(ctx, kind, id)
-	body := renderStoryBody(headline, overviewMD, sources, voices, related, s.cfg.FullText)
+	var connections []SourceConnection
+	if s.cfg.Features.StoryGraph && kind == "cluster" {
+		connections = archiveSourceConnections(sources)
+	}
+	body := renderStoryBody(headline, overviewMD, sources, voices, related, connections, s.cfg.FullText)
 	bundle := &StoryBundle{
 		StoryMarkdown: model.StoryMarkdown{
 			Kind:        kind,
@@ -228,10 +239,11 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 			SourceCount: len(sources),
 			VoiceCount:  len(voices),
 		},
-		AITags:          aiTags,
-		Sources:         make([]StoryLink, 0, len(sources)),
-		SocialVoices:    make([]StoryLink, 0, len(voices)),
-		RelatedCoverage: related,
+		AITags:            aiTags,
+		Sources:           make([]StoryLink, 0, len(sources)),
+		SocialVoices:      make([]StoryLink, 0, len(voices)),
+		RelatedCoverage:   related,
+		SourceConnections: connections,
 	}
 	for _, src := range sources {
 		bundle.Sources = append(bundle.Sources, StoryLink{Title: src.title, URL: src.url})
@@ -388,13 +400,21 @@ func writeArchiveVoice(b *strings.Builder, v archiveVoiceRow) {
 	}
 }
 
-func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, voices []archiveVoiceRow, related []StoryLink, fullText bool) string {
+func renderStoryBody(headline, overviewMD string, sources []archiveSourceRow, voices []archiveVoiceRow, related []StoryLink, connections []SourceConnection, fullText bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", strings.TrimSpace(headline))
 	if trimmed := strings.TrimSpace(overviewMD); trimmed != "" {
 		b.WriteString("## Summary\n\n")
 		b.WriteString(trimmed)
 		b.WriteString("\n\n")
+	}
+
+	if len(connections) > 0 {
+		b.WriteString("## Links between sources\n\n")
+		for _, connection := range connections {
+			fmt.Fprintf(&b, "- %s links to %s\n", connectionMarkdownLink(connection.From), connectionMarkdownLink(connection.To))
+		}
+		b.WriteString("\n")
 	}
 
 	var followedVoices, widerVoices []archiveVoiceRow

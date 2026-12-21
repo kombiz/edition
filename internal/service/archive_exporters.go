@@ -27,14 +27,21 @@ type StoryLink struct {
 	URL   string `json:"url"`
 }
 
+// SourceConnection is a directed link between two articles in a story.
+type SourceConnection struct {
+	From StoryLink `json:"from"`
+	To   StoryLink `json:"to"`
+}
+
 // StoryBundle is the shared dossier sent to every story exporter.
 type StoryBundle struct {
 	model.StoryMarkdown
-	AITags          []string    `json:"ai_tags,omitempty"`
-	Tags            []string    `json:"tags,omitempty"`
-	Sources         []StoryLink `json:"sources"`
-	SocialVoices    []StoryLink `json:"social_voices"`
-	RelatedCoverage []StoryLink `json:"related_coverage"`
+	AITags            []string           `json:"ai_tags,omitempty"`
+	Tags              []string           `json:"tags,omitempty"`
+	Sources           []StoryLink        `json:"sources"`
+	SocialVoices      []StoryLink        `json:"social_voices"`
+	RelatedCoverage   []StoryLink        `json:"related_coverage"`
+	SourceConnections []SourceConnection `json:"source_connections,omitempty"`
 }
 
 func (b StoryBundle) exportTags() []string {
