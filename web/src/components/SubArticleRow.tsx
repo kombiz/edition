@@ -18,6 +18,7 @@ export interface SubArticleRowProps {
   onToggleRead: (isRead: boolean) => void
   onToggleSave: (isSaved: boolean) => void
   showDivider?: boolean
+  isNew?: boolean
   onTimeline?: boolean
 }
 
@@ -38,6 +39,7 @@ export function SubArticleRow({
   onToggleSave,
   showDivider = false,
   onTimeline = false,
+  isNew = false,
 }: SubArticleRowProps): JSX.Element {
   const display = cached ?? article
   const brief = articleExcerpt(display)
@@ -78,6 +80,7 @@ export function SubArticleRow({
           >
             <span className="flex w-full min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[13px] text-subtle">
               <IconChevron open={open} className="h-3 w-3 shrink-0" />
+              {isNew ? <span className="shrink-0 text-xs font-medium text-cobalt">New</span> : null}
               <span
                 className={`min-w-0 truncate font-medium ${
                   display.is_read ? 'text-subtle' : 'text-muted'

@@ -49,6 +49,9 @@ function streamTitle(store: ReaderStore): string {
   if (store.scope === 'frontpage') {
     return 'Front Page'
   }
+  if (store.scope === 'tracked') {
+    return 'Tracked Stories'
+  }
   if (store.scope === 'saved') {
     return 'Saved'
   }
@@ -886,7 +889,7 @@ function Reader({
   }
 
   function markWholeStreamRead(): void {
-    if (store.scope === 'frontpage' || store.scope === 'saved') {
+    if (store.scope === 'frontpage' || store.scope === 'saved' || store.scope === 'tracked') {
       return
     }
     if (activeTag) {
@@ -1430,7 +1433,7 @@ function Reader({
                 className="h-8 w-28 rounded-lg border border-transparent bg-surface pl-8 pr-2.5 text-[13px] text-ink placeholder:text-subtle transition-colors duration-150 focus:border-cobalt focus:bg-canvas focus:outline-none lg:w-40 xl:w-48"
               />
             </div>
-            {store.scope !== 'frontpage' && store.scope !== 'saved' ? (
+            {store.scope !== 'frontpage' && store.scope !== 'saved' && store.scope !== 'tracked' ? (
               <div ref={desktopMarkAllRef} className="relative">
                 <button
                   type="button"
@@ -1562,6 +1565,7 @@ function Reader({
                 store.scope === 'topic' ||
                 store.scope === 'feed' ||
                 store.scope === 'saved' ||
+                store.scope === 'tracked' ||
                 store.scope === 'social' ? (
                   <div
                     role="group"
@@ -1895,6 +1899,10 @@ function Reader({
               ) : null}
               <StreamList
                 items={items}
+                emptyMessage={scope === 'tracked' && !query && !activeTag && filter === 'all'
+                  ? 'Follow a story from its Capture menu to find it here.'
+                  : undefined}
+                onTrackingChange={scope === 'tracked' ? () => void store.refresh() : undefined}
                 onTagSelect={features.ai_tags ? store.setTag : undefined}
                 sort={store.sort}
                 focus={focus}

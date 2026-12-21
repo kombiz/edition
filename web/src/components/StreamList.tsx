@@ -47,6 +47,7 @@ export interface StreamListProps {
   loading?: boolean
   emptyMessage?: string
   swipe?: StreamSwipe | null
+  onTrackingChange?: () => void
   onTagSelect?: (tag: string) => void
   onSelect: (target: FocusTarget) => void
   onToggleSubArticles: (clusterId: number) => void
@@ -121,6 +122,7 @@ export function StreamList({
   loading = false,
   emptyMessage,
   swipe,
+  onTrackingChange,
   onTagSelect,
   onSelect,
   onToggleSubArticles,
@@ -203,6 +205,7 @@ export function StreamList({
               swipe && swipe.activeIndex === index ? swipe.offsetX : undefined
             }
             swipeThreshold={swipe?.threshold}
+            onTrackingChange={onTrackingChange}
             onTagSelect={onTagSelect}
             onFocus={onSelect}
             onToggleSubArticles={onToggleSubArticles}

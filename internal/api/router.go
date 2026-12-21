@@ -179,6 +179,9 @@ func NewRouter(deps RouterDeps) http.Handler {
 		mux.Handle("GET /api/stories/{kind}/{id}/markdown", auth.RequireAuth(http.HandlerFunc(h.storyMarkdown)))
 		mux.Handle("POST /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.trackStory)))
 		mux.Handle("DELETE /api/stories/{kind}/{id}/track", auth.RequireAuth(http.HandlerFunc(h.untrackStory)))
+		if h.features.TrackedUpdates {
+			mux.Handle("POST /api/stories/{kind}/{id}/updates/seen", auth.RequireAuth(http.HandlerFunc(h.markStoryUpdatesSeen)))
+		}
 		mux.Handle("GET /api/tracked", auth.RequireAuth(http.HandlerFunc(h.listTrackedStories)))
 		mux.Handle("POST /api/tracked/sync", auth.RequireAuth(http.HandlerFunc(h.syncTrackedStories)))
 	}

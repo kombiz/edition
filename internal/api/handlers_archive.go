@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 )
 
 func (h *handlers) storyMarkdown(w http.ResponseWriter, r *http.Request) {
@@ -84,4 +85,22 @@ func (h *handlers) syncTrackedStories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"synced": synced})
+}
+
+func (h *handlers) markStoryUpdatesSeen(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Through time.Time `json:"through"`
+	}
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	if err := h.archive.MarkUpdatesSeen(r.Context(), r.PathValue("kind"), id, body.Through); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -90,4 +90,27 @@ test("J2 — Scan a story card without action-bar clipping @smoke", async ({
   await contextToggle.click();
   await expect(contextToggle).toHaveAttribute("aria-expanded", "false");
   await expect(tray).toHaveCount(0);
+
+  if (viewportWidth < 768) {
+    await page.getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("button", { name: "Library" }).click();
+  }
+  await page.getByRole("button", { name: "Tracked Stories", exact: true }).click();
+  const trackedHeadline = page.getByRole("heading", { name: "Regional battery pilots publish first results" });
+  await expect(trackedHeadline).toBeVisible();
+  await expect(page.getByRole("heading", {
+    name: "Grid battery deployments accelerate as pack costs fall",
+  })).toHaveCount(0);
+  await expect(page.getByText("1 new source · 1 new discussion post", { exact: true })).toBeVisible();
+  await page.getByTestId("story-context-toggle").click();
+  await expect(tray.getByRole("button", { name: "Mark updates seen" })).toBeVisible();
+  await expect(tray.getByRole("listitem").filter({ hasText: "Battery pilot completes its first reliability test" }))
+    .toContainText("New");
+  await expect(tray.getByRole("listitem").filter({ hasText: "Grid Watcher" }))
+    .toContainText("New");
+
+  if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
+    await trackedHeadline.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath(`tracked-stories-${viewportWidth}.png`) });
+  }
 });

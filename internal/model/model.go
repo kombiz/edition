@@ -142,6 +142,7 @@ type Feedback struct {
 // StreamItem is one row in a reading stream: a story cluster or a standalone
 // article. Kind is "cluster" or "article".
 type StreamItem struct {
+	Updates           *StoryUpdates       `json:"updates,omitempty"`
 	AIHeadline        string              `json:"ai_headline,omitempty"`
 	AITags            []string            `json:"ai_tags,omitempty"`
 	Kind              string              `json:"kind"`
@@ -173,6 +174,13 @@ type StreamItem struct {
 	Topics            []TopicBadge        `json:"topics,omitempty"`
 	Articles          []Article           `json:"articles,omitempty"`
 	Voices            *StoryVoicesSummary `json:"voices,omitempty"`
+}
+
+// StoryUpdates identifies new attachments and the latest time the reader can acknowledge.
+type StoryUpdates struct {
+	ArticleIDs []int64   `json:"article_ids,omitempty"`
+	PostIDs    []int64   `json:"post_ids,omitempty"`
+	Through    time.Time `json:"through"`
 }
 
 // StreamQuery parameterizes a reading-stream request. Scope is "all", "topic",

@@ -223,7 +223,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"004_prompt_settings.sql", "005_read_it_later.sql", "006_feed_unsubscribe.sql",
 		"007_auth_passkeys_device_codes.sql", "008_social_voices_and_links.sql",
 		"009_feedback_social_integration.sql", "900_tracked_stories.sql",
-		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql",
+		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql",
 	}
 	if len(versions) != len(wantVersions) {
 		t.Fatalf("applied migrations = %v, want %v", versions, wantVersions)

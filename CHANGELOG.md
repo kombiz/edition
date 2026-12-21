@@ -5,6 +5,8 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-20: AI headlines and topic tags
 
 ### Added
+- **Tracked Stories:** Find the stories you follow in the sidebar, including ones you’ve already read.
+- **New story updates:** See new sources and discussion posts on tracked cards. Open Connections to see what’s new and mark those updates seen.
 - **Connections in Capture:** Dossiers include links between the story’s source articles when Connections is enabled.
 - **Connections drawer:** Open Connections on a story card to read the sources, see how they link to each other, and find earlier coverage and social discussion. Enable it with `EDITION_FEATURE_STORY_GRAPH`.
 - **AI headlines and tags:** Turn on either feature to scan stories, filter by tag, and include generated details in exported dossiers. Adjust the instructions in Settings → Prompts.

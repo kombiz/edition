@@ -51,3 +51,10 @@ Chromium at `1280x800` and `390x844`.
   the active filter.
 - **What they see:** The tagged article stays in the stream, the untagged
   cluster disappears, and clearing the filter restores the cluster.
+
+## Tracked Stories in J2
+
+After checking the story card, open **Tracked Stories** from the sidebar.
+Only followed stories appear, including stories already read. Open Connections
+on the tracked fixture. It shows the new source and social post with **New**
+labels, and a **Mark updates seen** control. The marker stays until acknowledged.

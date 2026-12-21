@@ -59,6 +59,7 @@ export interface StoryCardProps {
   swipeHandlers?: SwipeRowHandlers
   swipeOffsetX?: number
   swipeThreshold?: number
+  onTrackingChange?: () => void
   onTagSelect?: (tag: string) => void
   onFocus: (target: FocusTarget) => void
   onToggleSubArticles: (clusterId: number) => void
@@ -374,6 +375,7 @@ export function StoryCard({
   swipeHandlers,
   swipeOffsetX,
   swipeThreshold,
+  onTrackingChange,
   onTagSelect,
   onFocus,
   onToggleSubArticles,
@@ -406,6 +408,19 @@ export function StoryCard({
   const [captureOpen, setCaptureOpen] = useState(false)
   const [tuneOpen, setTuneOpen] = useState(false)
   const [tracked, setTracked] = useState(Boolean(item.is_tracked))
+  const [seenThrough, setSeenThrough] = useState('')
+  const [markingSeen, setMarkingSeen] = useState(false)
+  const [seenError, setSeenError] = useState(false)
+  // The UTC timestamp's trailing Z sorts after fractional seconds.
+  const updates = features.tracked_updates && tracked && item.updates &&
+    item.updates.through.slice(0, -1) > seenThrough.slice(0, -1) ? item.updates : undefined
+  const newSources = updates?.article_ids?.length ?? 0
+  const newPosts = updates?.post_ids?.length ?? 0
+  const updatesLabel = [
+    newSources ? `${newSources} new ${newSources === 1 ? 'source' : 'sources'}` : '',
+    newPosts ? `${newPosts} new discussion ${newPosts === 1 ? 'post' : 'posts'}` : '',
+  ].filter(Boolean).join(' · ')
+
   const [trackingBusy, setTrackingBusy] = useState(false)
   const [copiedMd, setCopiedMd] = useState<'idle' | 'copied' | 'downloaded'>('idle')
   const coveragePanelId = useId()
@@ -427,10 +442,25 @@ export function StoryCard({
         await apiClient.trackStory(item.kind, item.id)
         setTracked(true)
       }
+      onTrackingChange?.()
     } catch {
       // Keep previous state on transient network errors.
     } finally {
       setTrackingBusy(false)
+    }
+  }
+
+  const markUpdatesSeen = async (): Promise<void> => {
+    if (!updates || markingSeen) return
+    setMarkingSeen(true)
+    setSeenError(false)
+    try {
+      await apiClient.markStoryUpdatesSeen(item.kind, item.id, updates.through)
+      setSeenThrough(updates.through)
+    } catch {
+      setSeenError(true)
+    } finally {
+      setMarkingSeen(false)
     }
   }
 
@@ -645,6 +675,8 @@ export function StoryCard({
         {aiHeadline ? (
           <span id={originalHeadlineId} className="sr-only">Original headline: {item.headline}</span>
         ) : null}
+
+        {updatesLabel ? <p className="mt-2 text-xs font-medium text-cobalt">{updatesLabel}</p> : null}
 
         {features.ai_tags && item.ai_tags?.length && onTagSelect ? (
           <div className="mt-1 flex flex-wrap gap-1.5">
@@ -1111,6 +1143,7 @@ export function StoryCard({
                       onArticleRead(article.id, isRead)
                     }
                     onToggleSave={(isSaved) => onSave(article.id, isSaved)}
+                    isNew={updates?.article_ids?.includes(article.id)}
                     onTimeline
                     showDivider={subIndex > 0}
                   />
@@ -1125,6 +1158,20 @@ export function StoryCard({
                 error={coverageError}
                 onLoadCoverage={onLoadPreviousCoverage}
               />
+            ) : undefined}
+            newPostIds={updates?.post_ids}
+            updatesAction={updates ? (
+              <div className="border-t border-border-subtle px-3.5 py-2">
+                <button
+                  type="button"
+                  className="min-h-[44px] text-sm font-medium text-cobalt hover:underline disabled:opacity-60 sm:min-h-[28px]"
+                  disabled={markingSeen}
+                  onClick={() => void markUpdatesSeen()}
+                >
+                  Mark updates seen
+                </button>
+                {seenError ? <p role="alert" className="text-xs text-crimson">Could not mark updates seen. Try again.</p> : null}
+              </div>
             ) : undefined}
             voices={item.voices}
             onLoadAllVoices={onLoadAllVoices}

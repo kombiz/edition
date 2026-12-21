@@ -179,7 +179,7 @@ const LOCAL_SIGNOUT_WARNING =
   'Signed out on this device. Could not reach server to end the remote session.'
 
 function defaultFilterForScope(scope: StreamScope): StreamFilter {
-  return scope === 'feed' || scope === 'frontpage' || scope === 'saved'
+  return scope === 'feed' || scope === 'frontpage' || scope === 'saved' || scope === 'tracked'
     ? 'all'
     : 'unread'
 }
@@ -737,8 +737,11 @@ export function useReaderStore(
       opts?: { replaceItems?: boolean },
     ): Promise<boolean> => {
       const sessionGen = sessionGenRef.current
+      const isCurrentScope = () =>
+        streamQuery.scope === scopeRef.current ||
+        (streamQuery.scope !== 'tracked' && scopeRef.current !== 'tracked')
       const corpus = await offlineStore.loadCorpus()
-      if (sessionGen !== sessionGenRef.current) return false
+      if (sessionGen !== sessionGenRef.current || !isCurrentScope()) return false
       setPendingSyncCount(corpus.outbox.length)
       prevPendingRef.current = corpus.outbox.length
       if (corpus.syncMeta) {
@@ -752,8 +755,8 @@ export function useReaderStore(
         streamQuery.scope !== 'social' ||
         corpusHasSocial ||
         !(await offlineStore.loadStream(cacheKey))
-      if (sessionGen !== sessionGenRef.current) return false
-      if (hasCorpus && useLocalSocial && !streamQuery.tag) {
+      if (sessionGen !== sessionGenRef.current || !isCurrentScope()) return false
+      if (hasCorpus && useLocalSocial && !streamQuery.tag && streamQuery.scope !== 'tracked') {
         const local = queryLocalStream(corpus, { ...streamQuery, limit: 250 })
         if (local.sidebar) {
           setSidebar(local.sidebar)
@@ -776,7 +779,7 @@ export function useReaderStore(
         offlineStore.loadSidebar(),
         offlineStore.loadStream(cacheKey),
       ])
-      if (sessionGen !== sessionGenRef.current) return false
+      if (sessionGen !== sessionGenRef.current || !isCurrentScope()) return false
       let served = false
       if (cachedSidebar) {
         setSidebar(applyQueuedMutationsToSidebar(cachedSidebar, corpus.outbox))
@@ -788,7 +791,7 @@ export function useReaderStore(
         setItems(reconciled)
         served = true
       }
-      return streamQuery.tag ? Boolean(cachedPage) : served
+      return streamQuery.tag || streamQuery.scope === 'tracked' ? Boolean(cachedPage) : served
     },
     [offlineStore],
   )
@@ -1376,6 +1379,15 @@ export function useReaderStore(
 
   const selectScope = useCallback(
     (nextScope: StreamScope, nextScopeId: number | null = null) => {
+      const previousScope = scopeRef.current
+      if (nextScope !== previousScope && (nextScope === 'tracked' || previousScope === 'tracked')) {
+        refreshGenRef.current++
+        itemsRef.current = []
+        setItems([])
+        cursorRef.current = null
+        setHasMore(false)
+        setLoading(true)
+      }
       scopeRef.current = nextScope
       scopeIdRef.current = nextScopeId
       filterRef.current = defaultFilterForScope(nextScope)
@@ -1386,7 +1398,7 @@ export function useReaderStore(
       const leavingSaved = streamQueryRef.current.scope === 'saved' &&
         (nextScope === 'all' || nextScope === 'topic' || nextScope === 'social')
       setSortState((prev) => {
-        if (nextScope === 'saved') return 'chrono'
+        if (nextScope === 'saved' || nextScope === 'tracked') return 'chrono'
         if (prev === 'shares' && nextScope !== 'social') return 'ranked'
         return leavingSaved ? 'ranked' : prev
       })
@@ -1449,6 +1461,7 @@ export function useReaderStore(
   }, [offlineStore])
 
   const refresh = useCallback(async () => {
+    if (scope === 'tracked' && scopeRef.current !== scope) return
     const refreshGen = ++refreshGenRef.current
     const gen = sessionGenRef.current
     // A new stream refresh abandons any in-flight loadMore and drops any
@@ -2467,7 +2480,7 @@ export function useReaderStore(
   ])
 
   const markAllRead = useCallback(async () => {
-    if (scope === 'saved') {
+    if (scope === 'saved' || scope === 'tracked') {
       return
     }
     const snapshotSidebar = sidebarRef.current

@@ -46,7 +46,14 @@ export interface Article {
   social_link_platforms?: string[]
 }
 
+export interface StoryUpdates {
+  article_ids?: number[]
+  post_ids?: number[]
+  through: string
+}
+
 export interface StreamItem {
+  updates?: StoryUpdates
   ai_headline?: string
   ai_tags?: string[]
   kind: 'cluster' | 'article'
@@ -80,7 +87,7 @@ export interface StreamItem {
   voices?: StoryVoicesSummary
 }
 
-export type StreamScope = 'frontpage' | 'all' | 'topic' | 'feed' | 'saved' | 'social'
+export type StreamScope = 'frontpage' | 'all' | 'topic' | 'feed' | 'saved' | 'social' | 'tracked'
 
 export type StreamSort = 'ranked' | 'chrono' | 'shares'
 
@@ -109,6 +116,7 @@ export interface StoryMarkdown {
 
 export interface Features {
   story_graph: boolean
+  tracked_updates: boolean
   ai_headlines: boolean
   ai_tags: boolean
   social_most_shared: boolean

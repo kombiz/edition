@@ -67,7 +67,17 @@ jobs:
         working-directory: web
         env:
           EDITION_E2E_BIN: /tmp/edition
+          EDITION_E2E_RELEASE_SCREENSHOTS: "1"
         run: npm run test:e2e:smoke
+
+      - name: Upload seeded Tracked Stories screenshots
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tracked-stories-preview
+          path: web/test-results/**/tracked-stories-*.png
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload Playwright report on failure
         if: failure()

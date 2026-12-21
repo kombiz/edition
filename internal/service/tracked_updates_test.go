@@ -1,0 +1,107 @@
+package service_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/obra/edition/internal/config"
+	"github.com/obra/edition/internal/db"
+	"github.com/obra/edition/internal/model"
+	"github.com/obra/edition/internal/service"
+)
+
+func TestTrackedStoryUpdates(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	baseline := now.Add(-time.Hour)
+	firstUpdate := now.Add(-30 * time.Minute)
+	feed := seedFeed(t, d, "Tracked updates")
+	old := seedArticle(t, d, feed, articleSpec{Title: "Original member", PublishedAt: baseline, IsRead: true})
+	newSource := seedArticle(t, d, feed, articleSpec{Title: "New member", PublishedAt: firstUpdate, IsRead: true})
+	untracked := seedArticle(t, d, feed, articleSpec{Title: "Untracked standalone", PublishedAt: now})
+	cluster := seedCluster(t, d, "Tracked cluster", firstUpdate, old, newSource)
+	execSeed(t, d, `UPDATE story_cluster_articles SET added_at = ? WHERE article_id = ?`, db.FormatTime(baseline), old)
+	execSeed(t, d, `UPDATE story_cluster_articles SET added_at = ? WHERE article_id = ?`, db.FormatTime(firstUpdate), newSource)
+	execSeed(t, d, `INSERT INTO tracked_stories (kind, target_id, created_at) VALUES ('cluster', ?, ?), ('article', ?, ?)`,
+		cluster, db.FormatTime(baseline), newSource, db.FormatTime(baseline))
+
+	account := insertID(t, d, `INSERT INTO social_accounts (platform, remote_id, handle)
+		VALUES ('bluesky', 'active', 'active') RETURNING id`)
+	mutedAccount := insertID(t, d, `INSERT INTO social_accounts (platform, remote_id, handle, muted)
+		VALUES ('bluesky', 'muted', 'muted', 1) RETURNING id`)
+	post := func(name string, accountID int64) int64 {
+		return insertID(t, d, `INSERT INTO social_posts (platform, remote_id, author_id, post_url, posted_at)
+			VALUES ('bluesky', ?, ?, ?, ?) RETURNING id`, name, accountID, "https://example.com/"+name, db.FormatTime(baseline))
+	}
+	attach := func(postID int64, articleID, clusterID any, at time.Time) {
+		execSeed(t, d, `INSERT INTO social_post_attachments
+			(social_post_id, article_id, cluster_id, canonical_url, match_kind, created_at)
+			VALUES (?, ?, ?, 'https://example.com/source', 'link', ?)`, postID, articleID, clusterID, db.FormatTime(at))
+	}
+	existing := post("existing", account)
+	attach(existing, old, nil, baseline)
+	attach(existing, nil, cluster, firstUpdate)
+	newPost := post("new", account)
+	attach(newPost, newSource, cluster, firstUpdate)
+	attach(post("muted", mutedAccount), nil, cluster, firstUpdate)
+
+	stream := service.NewStreamService(d).WithFeatures(config.Features{StoryArchive: true, TrackedUpdates: true})
+	getPage := func(s *service.StreamService, query model.StreamQuery) *model.StreamPage {
+		t.Helper()
+		page, err := s.GetStream(ctx, query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page
+	}
+	tracked := getPage(stream, model.StreamQuery{Scope: "tracked"})
+	if len(tracked.Items) != 2 {
+		t.Fatalf("tracked stream has %d items, want 2", len(tracked.Items))
+	}
+	article := streamItem(t, tracked, "article", newSource)
+	if !article.IsRead || article.Updates == nil || !slices.Equal(article.Updates.PostIDs, []int64{newPost}) {
+		t.Fatalf("tracked article missing discussion update: %+v", article)
+	}
+	all := model.StreamQuery{Scope: "all", Filter: "all"}
+	normal := getPage(stream, all)
+	if streamItem(t, normal, "article", untracked).Updates != nil {
+		t.Fatal("untracked article has updates")
+	}
+	for _, page := range []*model.StreamPage{tracked, normal} {
+		item := streamItem(t, page, "cluster", cluster)
+		updates := item.Updates
+		if !item.IsRead || updates == nil || !slices.Equal(updates.ArticleIDs, []int64{newSource}) ||
+			!slices.Equal(updates.PostIDs, []int64{newPost}) || !updates.Through.Equal(firstUpdate) {
+			t.Fatalf("incorrect updates for read tracked cluster: %+v", updates)
+		}
+	}
+
+	laterPost := post("later", account)
+	attach(laterPost, nil, cluster, now)
+	archive := service.NewArchiveService(d, service.ArchiveConfig{})
+	for _, through := range []time.Time{firstUpdate, firstUpdate, baseline} {
+		if err := archive.MarkUpdatesSeen(ctx, "cluster", cluster, through); err != nil {
+			t.Fatal(err)
+		}
+	}
+	updates := streamItem(t, getPage(stream, all), "cluster", cluster).Updates
+	if updates == nil || len(updates.ArticleIDs) != 0 || !slices.Equal(updates.PostIDs, []int64{laterPost}) {
+		t.Fatalf("acknowledgement should leave only the later post: %+v", updates)
+	}
+	if err := archive.MarkUpdatesSeen(ctx, "cluster", cluster, now); err != nil {
+		t.Fatal(err)
+	}
+	if streamItem(t, getPage(stream, all), "cluster", cluster).Updates != nil {
+		t.Fatal("updates remain after acknowledging the later post")
+	}
+	if streamItem(t, getPage(service.NewStreamService(d), all), "cluster", cluster).Updates != nil {
+		t.Fatal("flag-off stream contains updates")
+	}
+	if _, err := service.NewStreamService(d).GetStream(ctx, model.StreamQuery{Scope: "tracked"}); !errors.Is(err, service.ErrInvalidInput) {
+		t.Fatalf("flag-off tracked scope: %v", err)
+	}
+}
