@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/obra/edition/internal/db"
@@ -82,6 +83,12 @@ func (s *StreamService) hydrateTrackedUpdates(ctx context.Context, items []model
 			return err
 		}
 		item := &items[index[key]]
+		// Count only posts that have a row in this card's Connections tray.
+		if updateKind == "post" && (item.Voices == nil || !slices.ContainsFunc(item.Voices.InlineVoices, func(voice model.SocialVoice) bool {
+			return voice.PostID == id
+		})) {
+			continue
+		}
 		if item.Updates == nil {
 			item.Updates = &model.StoryUpdates{}
 		}

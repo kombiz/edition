@@ -1128,7 +1128,7 @@ func (s *SocialService) RunBacklinkFetch(ctx context.Context, canonicalURL strin
 		if _, err := s.IngestPosts(ctx, sourceID, "backlink", res.Posts); err != nil {
 			return err
 		}
-		if err := s.attachVariantBacklinks(ctx, platform, canonical, res.Posts, nowStr); err != nil {
+		if err := s.attachVariantBacklinks(ctx, platform, canonical, res.Posts); err != nil {
 			return err
 		}
 		ttl := 45 * time.Minute
@@ -1142,7 +1142,7 @@ func (s *SocialService) RunBacklinkFetch(ctx context.Context, canonicalURL strin
 	})
 }
 
-func (s *SocialService) attachVariantBacklinks(ctx context.Context, platform, canonical string, posts []social.NormalizedPost, nowStr string) error {
+func (s *SocialService) attachVariantBacklinks(ctx context.Context, platform, canonical string, posts []social.NormalizedPost) error {
 	if len(posts) == 0 {
 		return nil
 	}
@@ -1165,7 +1165,7 @@ func (s *SocialService) attachVariantBacklinks(ctx context.Context, platform, ca
 		}
 		for _, ar := range arts {
 			if _, err := s.db.Exec(ctx, `INSERT INTO social_post_attachments (social_post_id, article_id, cluster_id, canonical_url, match_kind, confidence, is_substantive, created_at) VALUES (?, ?, NULL, ?, 'link', 1.0, ?, ?) ON CONFLICT (social_post_id, article_id) WHERE article_id IS NOT NULL DO NOTHING`,
-				postID, ar.id, canonical, ClassifyVoice(p.Text, ar.title, ar.snippet), nowStr); err != nil {
+				postID, ar.id, canonical, ClassifyVoice(p.Text, ar.title, ar.snippet), db.FormatTime(s.now())); err != nil {
 				return err
 			}
 		}

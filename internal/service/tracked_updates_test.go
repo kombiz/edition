@@ -29,27 +29,35 @@ func TestTrackedStoryUpdates(t *testing.T) {
 	execSeed(t, d, `INSERT INTO tracked_stories (kind, target_id, created_at) VALUES ('cluster', ?, ?), ('article', ?, ?)`,
 		cluster, db.FormatTime(baseline), newSource, db.FormatTime(baseline))
 
-	account := insertID(t, d, `INSERT INTO social_accounts (platform, remote_id, handle)
-		VALUES ('bluesky', 'active', 'active') RETURNING id`)
+	account := insertID(t, d, `INSERT INTO social_accounts (platform, remote_id, handle, is_followed)
+		VALUES ('bluesky', 'active', 'active', 1) RETURNING id`)
+	originalAccount := insertID(t, d, `INSERT INTO social_accounts (platform, remote_id, handle, is_followed)
+		VALUES ('bluesky', 'original', 'original', 1) RETURNING id`)
+	unfollowedAccount := insertID(t, d, `INSERT INTO social_accounts (platform, remote_id, handle)
+		VALUES ('bluesky', 'unfollowed', 'unfollowed') RETURNING id`)
+	corroboratingAccount := insertID(t, d, `INSERT INTO social_accounts (platform, remote_id, handle, is_followed)
+		VALUES ('bluesky', 'corroborating', 'corroborating', 1) RETURNING id`)
 	mutedAccount := insertID(t, d, `INSERT INTO social_accounts (platform, remote_id, handle, muted)
 		VALUES ('bluesky', 'muted', 'muted', 1) RETURNING id`)
 	post := func(name string, accountID int64) int64 {
 		return insertID(t, d, `INSERT INTO social_posts (platform, remote_id, author_id, post_url, posted_at)
 			VALUES ('bluesky', ?, ?, ?, ?) RETURNING id`, name, accountID, "https://example.com/"+name, db.FormatTime(baseline))
 	}
-	attach := func(postID int64, articleID, clusterID any, at time.Time) {
+	attach := func(postID int64, articleID, clusterID any, at time.Time, substantive bool) {
 		execSeed(t, d, `INSERT INTO social_post_attachments
-			(social_post_id, article_id, cluster_id, canonical_url, match_kind, created_at)
-			VALUES (?, ?, ?, 'https://example.com/source', 'link', ?)`, postID, articleID, clusterID, db.FormatTime(at))
+			(social_post_id, article_id, cluster_id, canonical_url, match_kind, created_at, is_substantive)
+			VALUES (?, ?, ?, 'https://example.com/source', 'link', ?, ?)`, postID, articleID, clusterID, db.FormatTime(at), substantive)
 	}
-	existing := post("existing", account)
-	attach(existing, old, nil, baseline)
-	attach(existing, nil, cluster, firstUpdate)
+	existing := post("existing", originalAccount)
+	attach(existing, old, nil, baseline, true)
+	attach(existing, nil, cluster, firstUpdate, true)
 	newPost := post("new", account)
-	attach(newPost, newSource, cluster, firstUpdate)
-	attach(post("muted", mutedAccount), nil, cluster, firstUpdate)
+	attach(newPost, newSource, cluster, firstUpdate, true)
+	attach(post("muted", mutedAccount), nil, cluster, firstUpdate, true)
+	attach(post("unfollowed", unfollowedAccount), nil, cluster, firstUpdate, true)
+	attach(post("corroborating", corroboratingAccount), nil, cluster, firstUpdate, false)
 
-	stream := service.NewStreamService(d).WithFeatures(config.Features{StoryArchive: true, TrackedUpdates: true})
+	stream := service.NewStreamService(d).WithSocial(service.NewSocialService(d, nil, nil, false)).WithFeatures(config.Features{StoryArchive: true, TrackedUpdates: true})
 	getPage := func(s *service.StreamService, query model.StreamQuery) *model.StreamPage {
 		t.Helper()
 		page, err := s.GetStream(ctx, query)
@@ -81,7 +89,8 @@ func TestTrackedStoryUpdates(t *testing.T) {
 	}
 
 	laterPost := post("later", account)
-	attach(laterPost, nil, cluster, now)
+	attach(laterPost, nil, cluster, now, true)
+	execSeed(t, d, `UPDATE social_posts SET like_count = 10 WHERE id = ?`, laterPost)
 	archive := service.NewArchiveService(d, service.ArchiveConfig{})
 	for _, through := range []time.Time{firstUpdate, firstUpdate, baseline} {
 		if err := archive.MarkUpdatesSeen(ctx, "cluster", cluster, through); err != nil {
