@@ -71,9 +71,9 @@ func TestArchiveExportsSourceConnections(t *testing.T) {
 	to := seedArticle(t, d, feed, articleSpec{Title: "Second report", PublishedAt: now.Add(-time.Minute)})
 	unsafe := seedArticle(t, d, feed, articleSpec{Title: "Unsafe URL", PublishedAt: now})
 	const fromURL = "https://example.com/articles/first-report"
-	const toURL = "https://example.com/articles/second-report"
+	const toURL = `https://example.com/articles/second-report?filter=\`
 	const canonical = "https://example.com/canonical-report"
-	execSeed(t, d, `UPDATE articles SET canonical_url = ? WHERE id = ?`, canonical, to)
+	execSeed(t, d, `UPDATE articles SET canonical_url = ?, url = ? WHERE id = ?`, canonical, toURL, to)
 	execSeed(t, d, `UPDATE articles SET url = 'javascript:alert(1)' WHERE id = ?`, unsafe)
 
 	cluster := seedCluster(t, d, "Test story", now, from, to, unsafe)
@@ -83,7 +83,7 @@ func TestArchiveExportsSourceConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	execSeed(t, d, `UPDATE articles SET linked_urls = ? WHERE id = ?`,
-		`["https://example.com/canonical-report","https://example.com/articles/second-report","https://example.com/articles/first-report","https://example.com/other","javascript:alert(1)"]`, from)
+		`["https://example.com/canonical-report","https://example.com/articles/second-report?filter=\\","https://example.com/articles/first-report","https://example.com/other","javascript:alert(1)"]`, from)
 	disabled, err := stock.BuildMarkdown(ctx, "cluster", cluster)
 	if err != nil || disabled.ContentHash != before.ContentHash || len(disabled.SourceConnections) != 0 ||
 		strings.Contains(disabled.Markdown, "Links between sources") {
@@ -94,7 +94,7 @@ func TestArchiveExportsSourceConnections(t *testing.T) {
 		t.Fatalf("flag-off JSON contains source_connections: %v", err)
 	}
 
-	const relationship = "- [First report](<" + fromURL + ">) links to [Second report](<" + toURL + ">)"
+	const relationship = "- [First report](<" + fromURL + ">) links to [Second report](<https://example.com/articles/second-report?filter=%5C>)"
 	want := service.SourceConnection{
 		From: service.StoryLink{Title: "First report", URL: fromURL},
 		To:   service.StoryLink{Title: "Second report", URL: toURL},

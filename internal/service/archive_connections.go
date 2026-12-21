@@ -57,7 +57,7 @@ func archiveConnectionLink(source archiveSourceRow) StoryLink {
 }
 
 var connectionMarkdownLabel = strings.NewReplacer("\\", "\\\\", "[", "\\[", "]", "\\]", "<", "\\<", ">", "\\>")
-var connectionMarkdownURL = strings.NewReplacer("<", "%3C", ">", "%3E")
+var connectionMarkdownURL = strings.NewReplacer("\\", "%5C", "<", "%3C", ">", "%3E")
 
 func connectionMarkdownLink(link StoryLink) string {
 	return fmt.Sprintf("[%s](<%s>)", connectionMarkdownLabel.Replace(link.Title), connectionMarkdownURL.Replace(link.URL))
