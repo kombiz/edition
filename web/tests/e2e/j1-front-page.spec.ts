@@ -19,4 +19,34 @@ test("J1 — Read the Front Page Top Stories @smoke", async ({ page }) => {
       name: "Grid battery deployments accelerate as pack costs fall",
     }),
   ).toBeVisible();
+
+  const width = page.viewportSize()?.width ?? 1280;
+  if (width < 768) {
+    await page.getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("button", { name: "Edition" }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Scopes" })
+      .getByRole("button", { name: "Front Page" }).click();
+  }
+
+  const followed = page.getByRole("region", { name: "Updates you follow" });
+  const trackedStory = followed.getByRole("button", { name: /Regional battery pilots publish first results/ });
+  await expect(trackedStory).toContainText("1 new source · 1 new discussion post");
+  const screenshots = process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1";
+  if (screenshots) {
+    await followed.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath(`followed-updates-${width}.png`) });
+  }
+
+  await trackedStory.click();
+  const connections = page.getByRole("region", { name: "Connections" });
+  const toggle = connections.getByRole("button", { name: /^Connections/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const firstSource = connections.getByRole("list").first().getByRole("listitem").first();
+  await expect(firstSource).toContainText("Battery pilot completes its first reliability test");
+  await expect(firstSource).toContainText("New");
+  await expect(connections.getByRole("button", { name: "Mark updates seen" })).toBeVisible();
+  if (screenshots) {
+    await page.screenshot({ path: test.info().outputPath(`followed-connections-${width}.png`) });
+  }
 });

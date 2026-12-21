@@ -93,7 +93,7 @@ export type StreamSort = 'ranked' | 'chrono' | 'shares'
 
 export type ShareWindow = '6h' | '24h' | '7d'
 
-export type StreamFilter = 'unread' | 'all'
+export type StreamFilter = 'unread' | 'all' | 'updates'
 
 export interface StreamPage {
   items: StreamItem[]
@@ -115,6 +115,7 @@ export interface StoryMarkdown {
 }
 
 export interface Features {
+  followed_updates: boolean
   story_graph: boolean
   tracked_updates: boolean
   ai_headlines: boolean

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -122,4 +123,47 @@ func (s *ArchiveService) MarkUpdatesSeen(ctx context.Context, kind string, id in
 		return ErrNotFound
 	}
 	return err
+}
+
+// followedUpdatesPage filters before paginating so an older story with a new
+// source can appear ahead of a recently published story with no changes.
+func (s *StreamService) followedUpdatesPage(ctx context.Context, entries []streamEntry, limit, offset int) (*model.StreamPage, error) {
+	items := make([]model.StreamItem, len(entries))
+	for i, entry := range entries {
+		items[i] = entry.item
+		items[i].IsTracked = true
+	}
+	if s.social != nil {
+		if err := s.social.LoadVoicesForStreamItems(ctx, items); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.hydrateTrackedUpdates(ctx, items); err != nil {
+		return nil, err
+	}
+	items = slices.DeleteFunc(items, func(item model.StreamItem) bool { return item.Updates == nil })
+	slices.SortFunc(items, func(a, b model.StreamItem) int {
+		if order := b.Updates.Through.Compare(a.Updates.Through); order != 0 {
+			return order
+		}
+		if order := cmp.Compare(a.Kind, b.Kind); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	start := min(offset, len(items))
+	end := min(start+limit, len(items))
+	page := &model.StreamPage{Items: items[start:end], HasMore: end < len(items)}
+	if page.HasMore {
+		page.NextCursor = encodeStreamCursor(end)
+	}
+	if err := s.hydrateLeadImages(ctx, page.Items); err != nil {
+		return nil, err
+	}
+	if s.features.AIHeadlines || s.features.AITags {
+		if err := s.hydrateStoryEnrichment(ctx, page.Items); err != nil {
+			return nil, err
+		}
+	}
+	return page, nil
 }

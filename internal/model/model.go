@@ -184,9 +184,9 @@ type StoryUpdates struct {
 }
 
 // StreamQuery parameterizes a reading-stream request. Scope is "all", "topic",
-// "feed", "saved", or "social"; Sort is "ranked", "chrono", or "shares"
+// "feed", "saved", "social", or "tracked"; Sort is "ranked", "chrono", or "shares"
 // (social only); Window is "6h", "24h", or "7d" when Sort is "shares"; Filter
-// is "unread" or "all".
+// is "unread", "all", or "updates" (tracked only).
 type StreamQuery struct {
 	Tag     string `json:"tag,omitempty"`
 	Scope   string `json:"scope"`

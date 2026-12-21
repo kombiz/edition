@@ -17,7 +17,7 @@ import {
   formatAge,
 } from '../lib/format'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
-import { connectionsSources } from '../lib/storySources'
+import { connectionsSources, storyUpdatesLabel } from '../lib/storySources'
 import type { SwipeAction } from '../lib/uxSettings'
 import { safeExternalUrl } from '../lib/url'
 import { useFeatures } from '../state/features'
@@ -415,12 +415,7 @@ export function StoryCard({
   // The UTC timestamp's trailing Z sorts after fractional seconds.
   const updates = features.tracked_updates && tracked && item.updates &&
     item.updates.through.slice(0, -1) > seenThrough.slice(0, -1) ? item.updates : undefined
-  const newSources = updates?.article_ids?.length ?? 0
-  const newPosts = updates?.post_ids?.length ?? 0
-  const updatesLabel = [
-    newSources ? `${newSources} new ${newSources === 1 ? 'source' : 'sources'}` : '',
-    newPosts ? `${newPosts} new discussion ${newPosts === 1 ? 'post' : 'posts'}` : '',
-  ].filter(Boolean).join(' · ')
+  const updatesLabel = storyUpdatesLabel(updates)
 
   const [trackingBusy, setTrackingBusy] = useState(false)
   const [copiedMd, setCopiedMd] = useState<'idle' | 'copied' | 'downloaded'>('idle')
