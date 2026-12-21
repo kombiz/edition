@@ -606,6 +606,8 @@ export const apiClient = {
     normalizeStoryVoices(await request<StoryVoicesSummary>(`/api/stories/${kind}/${id}/voices?refresh=${refresh ? '1' : '0'}`)),
   getStoryMarkdown: (kind: 'cluster' | 'article', id: number): Promise<StoryMarkdown> =>
     request<StoryMarkdown>(`/api/stories/${kind}/${id}/markdown`),
+  markStoryUpdatesSeen: (kind: 'cluster' | 'article', id: number, through: string): Promise<void> =>
+    jsonRequest<void>(`/api/stories/${kind}/${id}/updates/seen`, 'POST', { through }),
   trackStory: (kind: 'cluster' | 'article', id: number): Promise<TrackedStory> =>
     request<TrackedStory>(`/api/stories/${kind}/${id}/track`, { method: 'POST' }),
   untrackStory: (kind: 'cluster' | 'article', id: number): Promise<{ tracked: boolean }> =>

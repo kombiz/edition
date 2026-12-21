@@ -9,6 +9,8 @@ export interface StoryContextPanelProps {
   articleCount?: number
   articlesContent?: ReactNode
   connectionsContent?: ReactNode
+  newPostIds?: number[]
+  updatesAction?: ReactNode
   voices?: StoryVoicesSummary
   open?: boolean
   defaultCollapsed?: boolean
@@ -51,8 +53,8 @@ function VoiceAvatar({ avatarUrl, name }: { avatarUrl?: string; name: string }):
   return <span aria-hidden="true" className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-hover text-[9.5px] font-semibold text-subtle">{initialsFor(name)}</span>
 }
 
-function VoiceRow({ voice, expanded, showDivider, onMute }: {
-  voice: SocialVoice; expanded: boolean; showDivider: boolean; onMute: (accountId: number, displayName: string) => void
+function VoiceRow({ voice, expanded, showDivider, isNew, onMute }: {
+  voice: SocialVoice; expanded: boolean; showDivider: boolean; isNew?: boolean; onMute: (accountId: number, displayName: string) => void
 }): JSX.Element {
   const displayName = voice.display_name?.trim() || voice.handle
   const age = formatAge(voice.posted_at)
@@ -60,6 +62,7 @@ function VoiceRow({ voice, expanded, showDivider, onMute }: {
     <li className={`${showDivider ? 'border-t border-border-subtle ' : ''}relative min-w-0 break-words py-2 first:pt-1 last:pb-1`}>
       <span aria-hidden="true" title={voice.is_followed ? 'You follow' : 'Wider network'} className={`absolute -left-[20px] top-[14px] h-[7px] w-[7px] rounded-full ${voice.is_followed ? 'bg-cobalt' : 'border-[1.5px] border-subtle bg-canvas'}`} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] leading-snug">
+        {isNew ? <span className="text-xs font-medium text-cobalt">New</span> : null}
         <VoiceAvatar avatarUrl={voice.avatar_url} name={displayName} />
         <span className={`min-w-0 break-words font-semibold ${voice.is_followed ? 'text-cobalt' : 'text-ink'}`}>{displayName}</span>
         <span className="sr-only">{voice.is_followed ? '(you follow)' : '(wider network)'}</span>
@@ -107,7 +110,7 @@ function CorroborationLine({ refs, moreCount, hasInline }: { refs: SocialVoiceRe
 
 export function StoryContextPanel({
   storyKind, storyId, articleCount = 0, articlesContent, connectionsContent, voices, open, defaultCollapsed = false,
-  onToggleOpen, onLoadAllVoices, onMuteAccount, onUnmuteAccount,
+  newPostIds, updatesAction, onToggleOpen, onLoadAllVoices, onMuteAccount, onUnmuteAccount,
 }: StoryContextPanelProps): JSX.Element | null {
   const trayId = useId()
   const [internalOpen, setInternalOpen] = useState(!defaultCollapsed)
@@ -223,7 +226,7 @@ export function StoryContextPanel({
           {hasSocial ? (
             <div className={hasArticles && articlesContent ? 'border-t border-border-subtle' : undefined}>
               {showKickers ? <h3 className={`${KICKER_CLASS}${hasSocialBody ? '' : ' pb-2'}`}>Social</h3> : null}
-              {visibleInline.length > 0 ? <ol className="ml-3.5 border-l border-border pl-4 pr-3.5 py-2">{visibleInline.map((voice, idx) => <VoiceRow key={voice.post_id} voice={voice} expanded={expandedAll} showDivider={idx > 0} onMute={(id, name) => void handleMute(id, name)} />)}</ol> : null}
+              {visibleInline.length > 0 ? <ol className="ml-3.5 border-l border-border pl-4 pr-3.5 py-2">{visibleInline.map((voice, idx) => <VoiceRow key={voice.post_id} voice={voice} isNew={newPostIds?.includes(voice.post_id)} expanded={expandedAll} showDivider={idx > 0} onMute={(id, name) => void handleMute(id, name)} />)}</ol> : null}
               {shownAlso.length > 0 ? <CorroborationLine refs={shownAlso} moreCount={moreCount} hasInline={visibleInline.length > 0} /> : null}
               {mutedUndo.map((entry, idx) => (
                 <div key={entry.accountId} role="status" className={`flex flex-wrap items-center justify-between gap-2 ${showKickers || idx > 0 || hasSocialBody ? 'border-t border-border-subtle ' : ''}bg-surface px-3.5 py-2 text-[12.5px] text-muted`}>
@@ -242,6 +245,7 @@ export function StoryContextPanel({
             </div>
           ) : null}
           {connectionsContent}
+          {updatesAction}
         </div>
       ) : null}
     </section>

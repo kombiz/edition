@@ -2099,6 +2099,46 @@ describe('formatAge', () => {
   })
 })
 
+describe('Tracked story updates', () => {
+  const through = '2026-11-27T20:41:00Z'
+  const story = makeCluster({ is_tracked: true, updates: { article_ids: [201], through } })
+
+  it('hides update details when the flag is disabled', () => {
+    render(<StreamList {...baseProps([story])} />)
+    expect(screen.queryByText('1 new source')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mark updates seen' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the marker until the reader acknowledges the displayed updates', async () => {
+    vi.useRealTimers()
+    const markSeen = vi.spyOn(apiClient, 'markStoryUpdatesSeen').mockResolvedValue(undefined)
+    const props = baseProps([story])
+    const features = { ...disabledFeatures, story_archive: true, story_graph: true, tracked_updates: true }
+    const view = render(
+      <FeaturesContext.Provider value={features}>
+        <StreamList {...props} />
+      </FeaturesContext.Provider>,
+    )
+
+    expect(screen.getByText('1 new source')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Mark updates seen' })).toBeVisible()
+    expect(screen.getByText('New', { exact: true })).toBeVisible()
+    expect(markSeen).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Mark updates seen' }))
+    expect(markSeen).toHaveBeenCalledWith('cluster', 500, through)
+    await waitFor(() => expect(screen.queryByText('1 new source')).not.toBeInTheDocument())
+
+    const laterStory = { ...story, updates: { article_ids: [202], through: '2026-11-27T20:41:00.1Z' } }
+    view.rerender(
+      <FeaturesContext.Provider value={features}>
+        <StreamList {...props} items={[laterStory]} />
+      </FeaturesContext.Provider>,
+    )
+    expect(screen.getByText('1 new source')).toBeVisible()
+    markSeen.mockRestore()
+  })
+})
+
 describe('StoryCard capture tray and share count badge', () => {
   it('hides capture when story archives are disabled', () => {
     render(<StreamList {...baseProps([makeCluster({ is_tracked: true })])} />)

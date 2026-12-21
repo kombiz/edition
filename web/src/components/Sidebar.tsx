@@ -7,6 +7,7 @@ import type {
   StreamScope,
   SyncMeta,
 } from '../api/types'
+import { useFeatures } from '../state/features'
 import { formatAge } from '../lib/format'
 import {
   IconChevron,
@@ -132,8 +133,11 @@ export function Sidebar({
     return groupFeeds(feeds, sidebar?.categories ?? [])
   }, [sidebar, feedQuery])
 
+  const { tracked_updates: trackedUpdates } = useFeatures()
+
   function isSelected(scope: StreamScope, id?: number): boolean {
     if (activeScope !== scope) return false
+    if (scope === 'tracked') return true
     if (scope === 'frontpage' || scope === 'all' || scope === 'saved' || scope === 'social') return true
     return scopeId === id
   }
@@ -196,6 +200,16 @@ export function Sidebar({
                 {sidebar?.saved_count ?? 0}
               </span>
             </button>
+            {trackedUpdates ? (
+              <button
+                type="button"
+                aria-current={isSelected('tracked') ? 'page' : undefined}
+                onClick={() => onSelectScope('tracked')}
+                className={`${rowBase} ${isSelected('tracked') ? rowSelected : rowIdle}`}
+              >
+                <span className="min-w-0 flex-1 truncate">Tracked Stories</span>
+              </button>
+            ) : null}
             {sidebar?.social_connected ? (
               <button
                 type="button"

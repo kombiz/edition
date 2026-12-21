@@ -80,6 +80,7 @@ function serverEnv(listenAddr) {
     EDITION_FEATURE_AI_HEADLINES: "true",
     EDITION_FEATURE_AI_TAGS: "true",
     EDITION_FEATURE_STORY_GRAPH: "true",
+    EDITION_FEATURE_TRACKED_UPDATES: "true",
     EDITION_EMBED_MODEL: "fixture-embed",
     EDITION_ARCHIVE_FULL_TEXT: "true",
     EDITION_EXPORT_WEBHOOK_URL: "",
@@ -293,6 +294,31 @@ function seedFixtureDB() {
       `INSERT INTO social_post_attachments (social_post_id, article_id, cluster_id, canonical_url, match_kind, confidence, is_substantive)
        VALUES (?, ?, ?, 'https://fixture.invalid/verge/open-grid-storage', 'link', 1.0, 1)`,
     ).run(postID, a1, clusterID);
+
+    // Seed a separate, already-read tracked story so Capture starts untracked.
+    const checkpoint = (minutesAgo) => iso(minutesAgo).replace(/Z$/, "000000Z");
+    const reportID = Number(insertArticle.run(
+      f2, "e2e-tracked-report", "https://fixture.invalid/ars/battery-pilot-report",
+      "Battery pilot completes its first reliability test", "Samira Patel",
+      "<p>The report covers the initial reliability trial.</p>",
+      "The report covers the initial reliability trial.",
+      "", "", iso(150), iso(145),
+    ).lastInsertRowid);
+    db.prepare("UPDATE articles SET is_read = 1 WHERE id = ?").run(reportID);
+    const trackedID = Number(db.prepare(
+      `INSERT INTO story_clusters (headline, first_published_at, last_published_at, article_count, distinct_feed_count)
+       VALUES ('Regional battery pilots publish first results', ?, ?, 2, 2)`,
+    ).run(iso(3 * 24 * 60), iso(150)).lastInsertRowid);
+    const trackedMember = db.prepare(
+      "INSERT INTO story_cluster_articles (cluster_id, article_id, added_at) VALUES (?, ?, ?)",
+    );
+    trackedMember.run(trackedID, earlierID, checkpoint(300));
+    trackedMember.run(trackedID, reportID, checkpoint(145));
+    db.prepare("INSERT INTO tracked_stories (kind, target_id, created_at) VALUES ('cluster', ?, ?)").run(trackedID, checkpoint(240));
+    db.prepare(
+      `INSERT INTO social_post_attachments (social_post_id, cluster_id, canonical_url, match_kind, confidence, is_substantive, created_at)
+       VALUES (?, ?, 'https://fixture.invalid/ars/battery-pilot-report', 'link', 1.0, 1, ?)`,
+    ).run(postID, trackedID, checkpoint(25));
 
     // Seed one dated Front Page edition with bulleted Top Stories + Technology topic brief.
     const editionID = Number(

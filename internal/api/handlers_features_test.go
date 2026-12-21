@@ -3,6 +3,7 @@ package api_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/obra/edition/internal/api"
@@ -14,17 +15,22 @@ import (
 func TestOptionalRoutesAndSort(t *testing.T) {
 	d := db.NewTestDB(t)
 	deps := api.RouterDeps{Stream: service.NewStreamService(d)}
-	get := func(path string) *httptest.ResponseRecorder {
+	call := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
-		api.NewRouter(deps).ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		api.NewRouter(deps).ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
 		return w
 	}
+	get := func(path string) *httptest.ResponseRecorder { return call(http.MethodGet, path, "") }
+	seen := func() *httptest.ResponseRecorder {
+		return call(http.MethodPost, "/api/stories/cluster/1/updates/seen", `{"through":"2026-01-01T00:00:00Z"}`)
+	}
+
 	if got := get("/api/tracked"); got.Code != http.StatusNotFound {
 		t.Fatalf("disabled archive status = %d", got.Code)
 	}
 	if got := get("/api/features"); got.Code != http.StatusOK ||
-		got.Body.String() != "{\"story_graph\":false,\"ai_headlines\":false,\"ai_tags\":false,\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\"}\n" {
+		got.Body.String() != "{\"tracked_updates\":false,\"story_graph\":false,\"ai_headlines\":false,\"ai_tags\":false,\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\"}\n" {
 		t.Fatalf("disabled features = %d %s", got.Code, got.Body)
 	}
 	if fallback, normal := get("/api/stream?scope=social&sort=shares&window=invalid"), get("/api/stream?scope=social"); fallback.Code != http.StatusOK || fallback.Body.String() != normal.Body.String() {
@@ -38,6 +44,13 @@ func TestOptionalRoutesAndSort(t *testing.T) {
 	if got := get("/api/stream?scope=social&sort=shares&window=invalid"); got.Code != http.StatusBadRequest {
 		t.Fatalf("enabled share sort should validate its window, status = %d", got.Code)
 	}
+	if got := seen(); got.Code != http.StatusNotFound {
+		t.Fatalf("disabled updates route status = %d", got.Code)
+	}
+	deps.Features.TrackedUpdates = true
+	if got := seen(); got.Code != http.StatusNotFound {
+		t.Fatalf("acknowledging an untracked story status = %d", got.Code)
+	}
 	var err error
 	deps.Auth, err = api.NewAuthManager("test-password", "", "test-secret")
 	if err != nil {
@@ -46,4 +59,8 @@ func TestOptionalRoutesAndSort(t *testing.T) {
 	if got := get("/api/features"); got.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated features status = %d", got.Code)
 	}
+	if got := seen(); got.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated updates status = %d", got.Code)
+	}
+
 }

@@ -451,11 +451,14 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 	if !s.features.AITags {
 		q.Tag = ""
 	}
-	if q.Scope != "all" && q.Scope != "topic" && q.Scope != "feed" && q.Scope != "saved" && q.Scope != "social" {
+	if q.Scope == "tracked" && !s.features.TrackedUpdates {
+		return nil, ErrInvalidInput
+	}
+	if q.Scope != "tracked" && q.Scope != "all" && q.Scope != "topic" && q.Scope != "feed" && q.Scope != "saved" && q.Scope != "social" {
 		return nil, ErrInvalidInput
 	}
 	if q.Sort == "" {
-		if q.Scope == "saved" {
+		if q.Scope == "saved" || q.Scope == "tracked" {
 			q.Sort = "chrono"
 		} else {
 			q.Sort = "ranked"
@@ -468,7 +471,7 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 		return nil, ErrInvalidInput
 	}
 	if q.Filter == "" {
-		if q.Scope == "saved" {
+		if q.Scope == "saved" || q.Scope == "tracked" {
 			q.Filter = "all"
 		} else {
 			q.Filter = "unread"
@@ -515,7 +518,7 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 
 	entries := make([]streamEntry, 0)
 	switch q.Scope {
-	case "all", "topic", "social":
+	case "all", "topic", "social", "tracked":
 		clusterEntries, err := s.loadClusterEntries(ctx, q)
 		if err != nil {
 			return nil, err
@@ -662,6 +665,9 @@ func (s *StreamService) hydratePageMediaAndVoices(ctx context.Context, items []m
 	}
 	if err == nil {
 		err = s.hydrateTrackedFlags(ctx, items)
+	}
+	if err == nil && s.features.TrackedUpdates {
+		err = s.hydrateTrackedUpdates(ctx, items)
 	}
 	if err == nil && (s.features.AIHeadlines || s.features.AITags) {
 		err = s.hydrateStoryEnrichment(ctx, items)
@@ -943,6 +949,8 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLin
 		}
 	case "saved":
 		conditions = append(conditions, "a.is_saved = true")
+	case "tracked":
+		conditions = append(conditions, `EXISTS (SELECT 1 FROM tracked_stories t WHERE t.kind = 'article' AND t.target_id = a.id)`)
 	}
 	if q.Scope == "topic" {
 		conditions = append(conditions,
@@ -1315,6 +1323,11 @@ func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQu
 	builder := &statementBuilder{}
 	conditions := make([]string, 0, 3)
 	switch q.Scope {
+	case "tracked":
+		conditions = append(conditions, `EXISTS (SELECT 1 FROM tracked_stories t WHERE t.kind = 'cluster' AND t.target_id = sc.id)`)
+		if q.Filter == "unread" {
+			conditions = append(conditions, clusterHasUnreadMemberSQL)
+		}
 	case "all":
 		if q.Filter == "unread" {
 			conditions = append(conditions, clusterHasUnreadMemberSQL)
