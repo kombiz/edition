@@ -2135,6 +2135,10 @@ describe('Tracked story updates', () => {
       </FeaturesContext.Provider>,
     )
     expect(screen.getByText('1 new source')).toBeVisible()
+    const firstSource = within(screen.getByTestId('story-context-tray')).getAllByRole('listitem')[0]
+    expect(firstSource).toHaveTextContent('FT report')
+    expect(firstSource).toHaveTextContent('New')
+    expect(firstSource).toHaveAttribute('data-focus-key', 'sub-0-0')
     markSeen.mockRestore()
   })
 })

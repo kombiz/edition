@@ -104,8 +104,9 @@ test("J2 — Scan a story card without action-bar clipping @smoke", async ({
   await expect(page.getByText("1 new source · 1 new discussion post", { exact: true })).toBeVisible();
   await page.getByTestId("story-context-toggle").click();
   await expect(tray.getByRole("button", { name: "Mark updates seen" })).toBeVisible();
-  await expect(tray.getByRole("listitem").filter({ hasText: "Battery pilot completes its first reliability test" }))
-    .toContainText("New");
+  const firstSource = tray.getByRole("list").first().getByRole("listitem").first();
+  await expect(firstSource).toContainText("Battery pilot completes its first reliability test");
+  await expect(firstSource).toContainText("New");
   await expect(tray.getByRole("listitem").filter({ hasText: "Grid Watcher" }))
     .toContainText("New");
 

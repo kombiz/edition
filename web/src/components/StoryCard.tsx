@@ -17,6 +17,7 @@ import {
   formatAge,
 } from '../lib/format'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
+import { connectionsSources } from '../lib/storySources'
 import type { SwipeAction } from '../lib/uxSettings'
 import { safeExternalUrl } from '../lib/url'
 import { useFeatures } from '../state/features'
@@ -1125,7 +1126,7 @@ export function StoryCard({
             articleCount={sourceCount}
             articlesContent={sourceCount > 0 ? (
               <ol className="ml-3.5 border-l border-border pl-4 pr-3.5 py-2">
-                {item.articles.map((article, subIndex) => (
+                {connectionsSources(item, features.tracked_updates).map((article, subIndex) => (
                   <SubArticleRow
                     key={article.id}
                     article={article}

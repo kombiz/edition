@@ -305,6 +305,11 @@ function seedFixtureDB() {
       "", "", iso(150), iso(145),
     ).lastInsertRowid);
     db.prepare("UPDATE articles SET is_read = 1 WHERE id = ?").run(reportID);
+    // The older member normally ranks first by article richness.
+    db.prepare("UPDATE articles SET extracted_text = ? WHERE id = ?").run(
+      "Grid operators announced a regional trial to test battery storage at several substations.",
+      earlierID,
+    );
     const trackedID = Number(db.prepare(
       `INSERT INTO story_clusters (headline, first_published_at, last_published_at, article_count, distinct_feed_count)
        VALUES ('Regional battery pilots publish first results', ?, ?, 2, 2)`,
