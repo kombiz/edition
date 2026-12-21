@@ -2,6 +2,11 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-21: Homelab decision model
+
+### Changed
+- **AI decisions:** Homelab Edition now uses Qwen 3.8 27B for story and topic decisions.
+
 ## 2026-12-20: AI headlines and topic tags
 
 ### Added
