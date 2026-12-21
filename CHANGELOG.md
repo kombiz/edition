@@ -8,6 +8,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **AI decisions:** Homelab Edition now uses Qwen 3.8 27B for story and topic decisions.
 
 ### Fixed
+- **AI decisions:** Qwen 3.8 27B now receives a schema that requires a score for every story or topic question. Retries request a fresh answer instead of reusing a cached incomplete reply.
 - **Unread stories:** Marking stories read as you scroll no longer skips stories on the next page. Refresh to see new arrivals or restart an expired list with the same filters.
 
 ## 2026-12-20: AI headlines and topic tags

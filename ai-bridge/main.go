@@ -17,13 +17,13 @@ import (
 )
 
 type config struct {
-	Addr             string
-	UpstreamBaseURL  string
-	APIKey           string
-	EmbedModel       string
-	DeciderModel     string
-	LLMModel         string
-	HTTPTimeout      time.Duration
+	Addr            string
+	UpstreamBaseURL string
+	APIKey          string
+	EmbedModel      string
+	DeciderModel    string
+	LLMModel        string
+	HTTPTimeout     time.Duration
 }
 
 func loadConfig() config {
@@ -105,7 +105,7 @@ func (b *bridge) handleEmbeddings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	status, respBody, err := b.postUpstream(r.Context(), "/embeddings", b.upstreamAuthHeader(r), raw)
+	status, respBody, err := b.postUpstream(r.Context(), "/embeddings", b.upstreamAuthHeader(r), raw, "")
 	if err != nil {
 		slog.Error("upstream embeddings error", "error", err)
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -149,7 +149,7 @@ func (b *bridge) handleResponses(w http.ResponseWriter, r *http.Request) {
 		Messages:       messages,
 		Temperature:    &temp,
 		ResponseFormat: &responseFormat{Type: "json_object"},
-	})
+	}, "")
 	if err != nil {
 		slog.Error("upstream responses error", "model", model, "status", status, "error", err)
 		if status >= 400 && status < 600 {
@@ -242,6 +242,29 @@ Given a STATE and one or more named QUESTIONS, estimate the probability in [0.0,
 Return ONLY a single JSON object mapping every exact question key to a numeric probability between 0.0 and 1.0. No markdown, no extra keys, no prose.`
 
 	temp := 0.0
+	format := &responseFormat{Type: "json_object"}
+	cacheControl := ""
+	if model == "qwen-3.8-27b" {
+		properties := make(map[string]map[string]string, len(keys))
+		for _, key := range keys {
+			properties[key] = map[string]string{"type": "number"}
+		}
+		format = &responseFormat{
+			Type: "json_schema",
+			JSONSchema: &responseJSONSchema{
+				Name:   "systemone_scores",
+				Strict: true,
+				Schema: map[string]any{
+					"type":                 "object",
+					"properties":           properties,
+					"required":             keys,
+					"additionalProperties": false,
+				},
+			},
+		}
+		// A retry must be able to generate a fresh reply after incomplete JSON.
+		cacheControl = "no-cache, no-store"
+	}
 	content, status, err := b.chatJSON(r.Context(), b.upstreamAuthHeader(r), chatRequest{
 		Model: model,
 		Messages: []chatMessage{
@@ -249,8 +272,8 @@ Return ONLY a single JSON object mapping every exact question key to a numeric p
 			{Role: "user", Content: userPrompt.String()},
 		},
 		Temperature:    &temp,
-		ResponseFormat: &responseFormat{Type: "json_object"},
-	})
+		ResponseFormat: format,
+	}, cacheControl)
 	if err != nil {
 		slog.Error("upstream systemone error", "model", model, "status", status, "error", err)
 		if status >= 400 && status < 600 {
@@ -302,7 +325,14 @@ type chatMessage struct {
 }
 
 type responseFormat struct {
-	Type string `json:"type"`
+	Type       string              `json:"type"`
+	JSONSchema *responseJSONSchema `json:"json_schema,omitempty"`
+}
+
+type responseJSONSchema struct {
+	Name   string         `json:"name"`
+	Strict bool           `json:"strict"`
+	Schema map[string]any `json:"schema"`
 }
 
 type chatRequest struct {
@@ -320,12 +350,12 @@ type chatResponse struct {
 	} `json:"choices"`
 }
 
-func (b *bridge) chatJSON(ctx context.Context, authHeader string, req chatRequest) (string, int, error) {
+func (b *bridge) chatJSON(ctx context.Context, authHeader string, req chatRequest, cacheControl string) (string, int, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return "", 0, err
 	}
-	status, respBody, err := b.postUpstream(ctx, "/chat/completions", authHeader, body)
+	status, respBody, err := b.postUpstream(ctx, "/chat/completions", authHeader, body, cacheControl)
 	if err != nil {
 		return "", 0, err
 	}
@@ -346,7 +376,7 @@ func (b *bridge) chatJSON(ctx context.Context, authHeader string, req chatReques
 	return parsed.Choices[0].Message.Content, status, nil
 }
 
-func (b *bridge) postUpstream(ctx context.Context, path, authHeader string, body []byte) (int, []byte, error) {
+func (b *bridge) postUpstream(ctx context.Context, path, authHeader string, body []byte, cacheControl string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.cfg.UpstreamBaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, err
@@ -354,6 +384,9 @@ func (b *bridge) postUpstream(ctx context.Context, path, authHeader string, body
 	req.Header.Set("Content-Type", "application/json")
 	if authHeader != "" {
 		req.Header.Set("Authorization", authHeader)
+	}
+	if cacheControl != "" {
+		req.Header.Set("Cache-Control", cacheControl)
 	}
 	resp, err := b.client.Do(req)
 	if err != nil {
