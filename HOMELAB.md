@@ -23,7 +23,7 @@ the local bridge.
 | `EDITION_FEATURE_SOCIAL_MOST_SHARED` | `false` | Shows Most shared in Social Links. |
 | `EDITION_FEATURE_STORY_ARCHIVE` | `false` | Enables Capture and tracking without an export destination. A configured exporter also enables Capture. |
 | `EDITION_FEATURE_AI_HEADLINES` | `false` | Shows generated headlines on story cards and dossiers when available. |
-| `EDITION_FEATURE_STORY_GRAPH` | `false` | Puts source articles, social posts, and previous coverage in one collapsed Connections drawer. The homelab overlay enables it. |
+| `EDITION_FEATURE_STORY_GRAPH` | `false` | Puts source articles, social posts, and previous coverage in one collapsed Connections drawer. Capture preserves links between sources in Markdown, Karakeep notes, and webhook JSON. The homelab overlay enables it. |
 | `EDITION_FEATURE_AI_TAGS` | `false` | Adds topic chips to cards and merges AI tags with topics in dossier exports. Click a chip to filter the stream. |
 | `EDITION_ARCHIVE_DIR` | Empty | Writes Markdown dossiers to this path. |
 | `EDITION_ARCHIVE_FULL_TEXT` | `false` | Includes up to 100,000 runes of cleaned text per source in each dossier. The default uses excerpts. |

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/service"
 )
@@ -58,6 +59,99 @@ func TestArchiveFullTextAndPreviousCoverage(t *testing.T) {
 	}
 	if len(doc.Sources) != 1 || doc.Sources[0].URL == "" {
 		t.Fatal("structured source URL missing")
+	}
+}
+
+func TestArchiveExportsSourceConnections(t *testing.T) {
+	d := db.NewTestDB(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	feed := seedFeed(t, d, "Reports")
+	from := seedArticle(t, d, feed, articleSpec{Title: "First report", PublishedAt: now, ExtractedText: strings.Repeat("Long excerpt. ", 9_000)})
+	to := seedArticle(t, d, feed, articleSpec{Title: "Second report", PublishedAt: now.Add(-time.Minute)})
+	unsafe := seedArticle(t, d, feed, articleSpec{Title: "Unsafe URL", PublishedAt: now})
+	const fromURL = "https://example.com/articles/first-report"
+	const toURL = "https://example.com/articles/second-report"
+	const canonical = "https://example.com/canonical-report"
+	execSeed(t, d, `UPDATE articles SET canonical_url = ? WHERE id = ?`, canonical, to)
+	execSeed(t, d, `UPDATE articles SET url = 'javascript:alert(1)' WHERE id = ?`, unsafe)
+
+	cluster := seedCluster(t, d, "Test story", now, from, to, unsafe)
+	stock := service.NewArchiveService(d, service.ArchiveConfig{})
+	before, err := stock.BuildMarkdown(ctx, "cluster", cluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execSeed(t, d, `UPDATE articles SET linked_urls = ? WHERE id = ?`,
+		`["https://example.com/canonical-report","https://example.com/articles/second-report","https://example.com/articles/first-report","https://example.com/other","javascript:alert(1)"]`, from)
+	disabled, err := stock.BuildMarkdown(ctx, "cluster", cluster)
+	if err != nil || disabled.ContentHash != before.ContentHash || len(disabled.SourceConnections) != 0 ||
+		strings.Contains(disabled.Markdown, "Links between sources") {
+		t.Fatalf("flag-off dossier changed: %v", err)
+	}
+	encoded, err := json.Marshal(disabled)
+	if err != nil || strings.Contains(string(encoded), "source_connections") {
+		t.Fatalf("flag-off JSON contains source_connections: %v", err)
+	}
+
+	const relationship = "- [First report](<" + fromURL + ">) links to [Second report](<" + toURL + ">)"
+	want := service.SourceConnection{
+		From: service.StoryLink{Title: "First report", URL: fromURL},
+		To:   service.StoryLink{Title: "Second report", URL: toURL},
+	}
+	var deliveries atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload service.StoryBundle
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+		}
+		switch deliveries.Add(1) {
+		case 1:
+			if !slices.Equal(payload.SourceConnections, []service.SourceConnection{want}) ||
+				!strings.Contains(payload.Markdown, relationship) {
+				t.Errorf("unexpected first webhook connections: %+v", payload.SourceConnections)
+			}
+		case 2:
+			if len(payload.SourceConnections) != 0 || strings.Contains(payload.Markdown, "Links between sources") {
+				t.Error("updated webhook retained removed connections")
+			}
+		default:
+			t.Error("unchanged dossier was sent again")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	archive := service.NewArchiveService(d, service.ArchiveConfig{
+		Features: config.Features{StoryGraph: true}, ArchiveDir: dir, FullText: true,
+		WebhookURL: server.URL, AllowPrivateFeeds: true,
+	})
+	tracked, err := archive.Track(ctx, "cluster", cluster)
+	if err != nil || tracked.LastError != "" {
+		t.Fatalf("track story = %+v, %v", tracked, err)
+	}
+	path := filepath.Join(dir, tracked.Filename)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	markdown := string(data)
+	connectionIndex := strings.Index(markdown, relationship)
+	if connectionIndex < 0 || connectionIndex >= strings.Index(markdown, "## Sources") {
+		t.Fatal("expected source connections ahead of long excerpts in the tracked Markdown")
+	}
+	if _, err := archive.SyncOne(ctx, "cluster", cluster, false); err != nil {
+		t.Fatal(err)
+	}
+	execSeed(t, d, `UPDATE articles SET linked_urls = '[]' WHERE id = ?`, from)
+	updated, err := archive.SyncOne(ctx, "cluster", cluster, false)
+	if err != nil || updated.LastError != "" || updated.Filename != tracked.Filename {
+		t.Fatalf("sync story = %+v, %v", updated, err)
+	}
+	data, err = os.ReadFile(path)
+	if err != nil || strings.Contains(string(data), "Links between sources") || deliveries.Load() != 2 {
+		t.Fatalf("expected removed connections and two webhook deliveries, got %d deliveries: %v", deliveries.Load(), err)
 	}
 }
 
