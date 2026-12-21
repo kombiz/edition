@@ -2,10 +2,13 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
-## 2026-12-21: Homelab decision model
+## 2026-12-21: Unread stories and homelab decision model
 
 ### Changed
 - **AI decisions:** Homelab Edition now uses Qwen 3.8 27B for story and topic decisions.
+
+### Fixed
+- **Unread stories:** Marking stories read as you scroll no longer skips stories on the next page. Refresh to see new arrivals or restart an expired list with the same filters.
 
 ## 2026-12-20: AI headlines and topic tags
 

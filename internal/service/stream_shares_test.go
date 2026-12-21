@@ -104,6 +104,24 @@ func TestStreamSocialMostSharedWindowed(t *testing.T) {
 		t.Fatalf("24h tenHoursAgo ShareCount = %d, want 2", page24h.Items[1].ShareCount)
 	}
 
+	// A new share can reorder the live ranking. Keep the scan order while
+	// displaying the current counts, even after the first item is read.
+	q := model.StreamQuery{Scope: "social", Sort: "shares", Window: "24h", Limit: 1}
+	first := mustStream(t, svc, q)
+	requireItemIDs(t, first, []int64{viralOld})
+	if err := service.NewMutationService(d, nil).SetArticleRead(ctx, viralOld, true); err != nil {
+		t.Fatal(err)
+	}
+	seedSocialShare(t, d, a2, singleRecent, "single-2", now)
+	q.Cursor, q.Limit = first.NextCursor, 2
+	next := mustStream(t, svc, q)
+	requireItemIDs(t, next, []int64{tenHoursAgo, singleRecent})
+	if next.Items[1].ShareCount != 2 || next.HasMore {
+		t.Fatalf("stale share count or unexpected continuation")
+	}
+	q.Cursor = ""
+	requireItemIDs(t, mustStream(t, svc, q), []int64{singleRecent, tenHoursAgo})
+
 	// Reject sort=shares outside social scope or invalid window.
 	if _, err := svc.GetStream(ctx, model.StreamQuery{Scope: "all", Sort: "shares"}); !errors.Is(err, service.ErrInvalidInput) {
 		t.Fatalf("all + shares err = %v, want ErrInvalidInput", err)

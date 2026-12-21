@@ -66,3 +66,14 @@ Only followed stories appear, including stories already read. Open Connections
 on the tracked fixture. It shows the new source and social post with **New**
 labels, and a **Mark updates seen** control. The new source is listed before
 older sources. The marker stays until acknowledged.
+
+## J5 — Keep reading across a page boundary
+
+- **Who** A reader who marks stories read by scrolling.
+- **Start** Open the local fixture's **Paging reports** feed with 55 unread stories.
+- **Steps** Select **Unread** and scroll past a few stories. After Edition records a read,
+  scroll to the end of the first 50 stories.
+- **What they see** Story 51 follows story 50. All 55 titles appear once, in order.
+
+If the reading session expires, the reader can select **Refresh** at the bottom
+of the list. Edition opens the first page of the same feed and filter.

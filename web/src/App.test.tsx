@@ -1628,6 +1628,30 @@ describe('App', () => {
     expect(screen.getAllByText('Cluster Fixture Headline')).toHaveLength(1)
   })
 
+  it('TestInfiniteScrollExpiredCursorOffersFreshPage', async () => {
+    installIntersectionObserver()
+    vi.stubGlobal('scrollTo', vi.fn())
+    const fetchMock = await renderLoadedApp(
+      readerRoutes({
+        'GET /api/stream': ({ url }) => url.searchParams.has('cursor')
+          ? jsonResponse({ error: 'Reading session expired' }, 410)
+          : jsonResponse({ ...clone(streamPageFixture), next_cursor: 'old', has_more: true }),
+      }),
+    )
+    await waitFor(() => expect(sentinelObserver()).toBeDefined())
+    act(() => sentinelObserver()!.trigger(true))
+    const footer = within(screen.getByTestId('stream-load-more-sentinel'))
+    const refresh = await footer.findByRole('button', { name: 'Refresh' })
+    expect(footer.getByText('Reading session expired')).toBeInTheDocument()
+    expect(screen.getByText('Standalone Lead Story')).toBeInTheDocument()
+    fireEvent.click(refresh)
+    await waitFor(() => expect(streamCalls(fetchMock)).toHaveLength(3))
+    const requests = streamCalls(fetchMock).map(([input]) => String(input))
+    expect(requests[1]).toContain('cursor=old')
+    expect(requests[2]).toBe(requests[0])
+    expect(screen.queryByText('Reading session expired')).not.toBeInTheDocument()
+  })
+
   it('TestMobileStreamOptionsOffersWholeFeedAndTopicMarkAllAsRead', async () => {
     await renderLoadedApp()
     const sidebar = screen.getByTestId('sidebar')

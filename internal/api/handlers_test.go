@@ -1396,3 +1396,43 @@ func TestAPICustomTopicsCRUDAndSidebar(t *testing.T) {
 		t.Fatalf("topics after delete = %+v, want none", listed)
 	}
 }
+
+// The web reader uses default page size and rank, then sends the cursor back
+// after read-on-scroll writes have changed the unread set.
+func TestAPIUnreadContinuation(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	feed := app.seedFeed(t, t.Context(), "https://example.com/scan.xml", "Paging")
+	now := time.Now().UTC()
+	var ids []int64
+	for i := 0; i < 55; i++ {
+		ids = append(ids, app.seedArticle(t, t.Context(), feed, fmt.Sprintf("scan-%d", i), now.Add(-time.Duration(i)*time.Minute), false))
+	}
+	const path = "/api/stream?scope=all"
+	var first, next model.StreamPage
+	app.getJSON(t, path, http.StatusOK, &first)
+	if len(first.Items) != 50 || !first.HasMore || first.NextCursor == "" {
+		t.Fatal("missing default page or cursor")
+	}
+	resp := app.requestJSON(t, http.MethodPost, "/api/articles/read-bulk", map[string]any{"article_ids": ids[:5], "is_read": true})
+	var result struct {
+		Updated int `json:"updated"`
+	}
+	decodeAPIResponse(t, resp, http.StatusOK, &result)
+	if result.Updated != 5 {
+		t.Fatalf("marked %d read, want 5", result.Updated)
+	}
+	continuation := path + "&cursor=" + url.QueryEscape(first.NextCursor)
+	app.getJSON(t, continuation, http.StatusOK, &next)
+	if len(next.Items) != 5 || next.HasMore || next.NextCursor != "" {
+		t.Fatalf("last page length %d, has more %v", len(next.Items), next.HasMore)
+	}
+	for i, item := range next.Items {
+		if item.ID != ids[50+i] {
+			t.Fatalf("item %d = %d, want %d", i, item.ID, ids[50+i])
+		}
+	}
+	resp = app.request(t, http.MethodGet, continuation+"&sort=chrono", "", nil)
+	if msg := decodeAPIError(t, resp, http.StatusGone); !strings.Contains(msg, "Refresh") {
+		t.Fatalf("wrong-query message = %q", msg)
+	}
+}

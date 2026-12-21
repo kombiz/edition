@@ -3,7 +3,10 @@
 // protocol adapters (GReader/Fever).
 package service
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 var (
 	// ErrNotFound reports that the requested domain object does not exist.
@@ -16,6 +19,9 @@ var (
 	// ErrInvalidInput reports a malformed or unsupported request, such as an
 	// unknown stream scope or a feedback value outside -1/0/1.
 	ErrInvalidInput = errors.New("invalid input")
+
+	// ErrStreamCursor asks the reader to refresh an expired or mismatched scan.
+	ErrStreamCursor = fmt.Errorf("%w: refresh this stream", ErrInvalidInput)
 
 	// ErrUnavailable reports that an optional capability (such as AI preview)
 	// is not configured on this server.

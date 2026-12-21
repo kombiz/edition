@@ -174,7 +174,7 @@ export function StreamList({
     <ul
       role="list"
       data-testid="stream-list"
-      className="mx-auto min-h-full max-w-[780px] divide-y divide-border bg-canvas safe-px-stream py-2"
+      className="mx-auto max-w-[780px] divide-y divide-border bg-canvas safe-px-stream py-2"
     >
       {items.map((item, index) => (
         <Fragment key={itemKey(item)}>

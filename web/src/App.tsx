@@ -2033,14 +2033,21 @@ function Reader({
                   ) : store.loadMoreError ? (
                     <>
                       <span className="text-[13px] text-muted">
-                        Couldn't load more stories
+                        {store.loadMoreError}
                       </span>
                       <button
                         type="button"
-                        onClick={() => void store.loadMore()}
+                        onClick={() => {
+                          if (store.hasMore) {
+                            void store.loadMore()
+                          } else {
+                            window.scrollTo({ top: 0 })
+                            void store.refresh()
+                          }
+                        }}
                         className="min-h-11 rounded-lg border border-border bg-canvas px-4 text-[13px] font-medium text-prose transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
                       >
-                        Retry
+                        {store.hasMore ? 'Retry' : 'Refresh'}
                       </button>
                     </>
                   ) : (
