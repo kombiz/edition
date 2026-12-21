@@ -119,7 +119,7 @@ function seedFixtureDB() {
   try {
     db.exec("BEGIN IMMEDIATE");
 
-    // Seed two paused feeds so the poller never dials out.
+    // Seed paused feeds so the poller never dials out.
     const insertFeed = db.prepare(`
       INSERT INTO feeds (url, site_url, title, kind, paused)
       VALUES (?, ?, ?, 'rss', 1)
@@ -352,6 +352,22 @@ function seedFixtureDB() {
       "<p>Battery storage deployments are accelerating.</p><ul><li><strong>Lower costs:</strong> Pack prices fell 18 percent across utility filings.</li></ul>",
       JSON.stringify([a1, a2]),
     );
+
+    // A dedicated feed lets J5 scroll past the default page size without
+    // marking the stories used by the other journeys read.
+    const pagingFeed = insertFeed.run(
+      "https://fixture.invalid/paging.xml",
+      "https://fixture.invalid/paging",
+      "Paging reports",
+    ).lastInsertRowid;
+    const addReport = db.prepare(`
+      INSERT INTO articles (feed_id, guid, url, title, published_at)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    for (let i = 1; i <= 55; i++) {
+      addReport.run(pagingFeed, `report-${i}`, `https://fixture.invalid/paging/${i}`,
+        `Paging report ${i}`, iso(1440 + i));
+    }
 
     db.exec("COMMIT");
   } catch (err) {

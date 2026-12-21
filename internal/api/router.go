@@ -257,6 +257,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		WriteError(w, http.StatusNotFound, "not found")
 	case errors.Is(err, service.ErrConflict):
 		WriteError(w, http.StatusConflict, "conflict")
+	case errors.Is(err, service.ErrStreamCursor):
+		WriteError(w, http.StatusGone, "This reading session has expired. Refresh to continue.")
 	case errors.Is(err, service.ErrInvalidInput):
 		WriteError(w, http.StatusBadRequest, "invalid input")
 	case errors.Is(err, service.ErrUnavailable):

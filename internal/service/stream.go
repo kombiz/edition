@@ -26,6 +26,7 @@ type StreamService struct {
 	editions *EditionService
 	social   *SocialService
 	features config.Features
+	unread   unreadCursors
 }
 
 // NewStreamService returns a StreamService backed by d.
@@ -492,17 +493,23 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 		limit = streamMaxLimit
 	}
 
-	offset, err := decodeStreamCursor(q.Cursor)
-	if err != nil {
-		return nil, err
-	}
-
 	var socialLinkPlat string
+	var err error
 	if q.Scope == "feed" {
 		socialLinkPlat, err = s.feedSocialLinkPlatform(ctx, q.ScopeID)
 		if err != nil {
 			return nil, err
 		}
+	}
+	if q.Filter == "unread" {
+		return s.unreadPage(ctx, q, limit, socialLinkPlat)
+	}
+	if strings.HasPrefix(q.Cursor, "u.") {
+		return nil, ErrStreamCursor
+	}
+	offset, err := decodeStreamCursor(q.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	// Feed and saved chrono streams are one flat ordered list, so SQL applies
 	// the cursor offset and limit instead of loading every match.
@@ -563,14 +570,12 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 		}
 	}
 
-	start := offset
-	if start > len(entries) {
-		start = len(entries)
-	}
-	end := start + limit
-	if end > len(entries) {
-		end = len(entries)
-	}
+	return s.offsetPage(ctx, entries, offset, limit)
+}
+
+func (s *StreamService) offsetPage(ctx context.Context, entries []streamEntry, offset, limit int) (*model.StreamPage, error) {
+	start := min(offset, len(entries))
+	end := min(start+limit, len(entries))
 	page := &model.StreamPage{Items: make([]model.StreamItem, 0, end-start)}
 	for _, entry := range entries[start:end] {
 		page.Items = append(page.Items, entry.item)
@@ -1009,8 +1014,16 @@ func (s *StreamService) getMostSharedSocialPage(ctx context.Context, q model.Str
 	candidates = append(candidates, clusterEntries...)
 	candidates = append(candidates, articleEntries...)
 
+	entries, err := s.mostSharedEntries(ctx, candidates, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	return s.offsetPage(ctx, entries, offset, limit)
+}
+
+func (s *StreamService) mostSharedEntries(ctx context.Context, candidates []streamEntry, cutoff string) ([]streamEntry, error) {
 	if len(candidates) == 0 {
-		return &model.StreamPage{Items: []model.StreamItem{}}, nil
+		return nil, nil
 	}
 
 	var cIDs, aIDs []int64
@@ -1086,33 +1099,17 @@ func (s *StreamService) getMostSharedSocialPage(ctx context.Context, q model.Str
 		return chronoLess(entries[i], entries[j])
 	})
 
-	start := offset
-	if start > len(entries) {
-		start = len(entries)
-	}
-	end := start + limit
-	if end > len(entries) {
-		end = len(entries)
-	}
-	page := &model.StreamPage{Items: make([]model.StreamItem, 0, end-start)}
-	for _, entry := range entries[start:end] {
-		page.Items = append(page.Items, entry.item)
-	}
-	if end < len(entries) {
-		page.HasMore = true
-		page.NextCursor = encodeStreamCursor(end)
-	}
-	if err := s.hydratePageMediaAndVoices(ctx, page.Items); err != nil {
-		return nil, err
-	}
-	return page, nil
+	return entries, nil
+}
+
+func sharedArticleCondition(builder *statementBuilder, cutoff string) string {
+	return `EXISTS (SELECT 1 FROM social_post_attachments spa JOIN social_posts sp ON sp.id = spa.social_post_id JOIN social_accounts sa ON sa.id = sp.author_id WHERE spa.article_id = a.id AND sa.is_followed = 1 AND sa.muted = 0 AND sp.posted_at >= ` + builder.arg(cutoff) + `)`
 }
 
 func (s *StreamService) loadSocialSharedArticles(ctx context.Context, q model.StreamQuery, cutoff string, limit, offset int) ([]streamEntry, error) {
 	builder := &statementBuilder{}
 	conditions := articleConditions(builder, q, "")
-	conditions = append(conditions,
-		`EXISTS (SELECT 1 FROM social_post_attachments spa JOIN social_posts sp ON sp.id = spa.social_post_id JOIN social_accounts sa ON sa.id = sp.author_id WHERE spa.article_id = a.id AND sa.is_followed = 1 AND sa.muted = 0 AND sp.posted_at >= `+builder.arg(cutoff)+`)`)
+	conditions = append(conditions, sharedArticleCondition(builder, cutoff))
 	sql := `SELECT ` + streamArticleColumns + articleJoins +
 		"\nWHERE " + strings.Join(conditions, "\n  AND ") +
 		"\nORDER BY a.published_at DESC, a.id DESC" +
@@ -1328,6 +1325,10 @@ type clusterRow struct {
 // every member article attached.
 func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQuery) ([]streamEntry, error) {
 	builder := &statementBuilder{}
+	return s.scanStreamClusters(ctx, builder, clusterConditions(builder, q))
+}
+
+func clusterConditions(builder *statementBuilder, q model.StreamQuery) []string {
 	conditions := make([]string, 0, 3)
 	switch q.Scope {
 	case "tracked":
@@ -1375,6 +1376,10 @@ func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQu
 	if q.Tag != "" {
 		conditions = append(conditions, storyTagPredicate("cluster", "sc.id", builder.arg(q.Tag)))
 	}
+	return conditions
+}
+
+func (s *StreamService) scanStreamClusters(ctx context.Context, builder *statementBuilder, conditions []string) ([]streamEntry, error) {
 	sql := `SELECT sc.id, sc.headline, COALESCE(sc.overview_html, ''), sc.last_published_at,
 	COALESCE(cf.value, 0)
 FROM story_clusters sc

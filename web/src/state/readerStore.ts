@@ -1669,7 +1669,14 @@ export function useReaderStore(
       }
       const message = describeError(err, 'load more items')
       setLoadMoreError(message)
-      setError(message)
+      if (err instanceof ApiError && err.status === 410) {
+        // This cursor cannot be retried. Keep the loaded stories until the
+        // reader chooses to refresh the same scope and filter.
+        cursorRef.current = null
+        setHasMore(false)
+      } else {
+        setError(message)
+      }
     } finally {
       if (!isStale()) {
         loadingMoreRef.current = false
