@@ -12,6 +12,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **AI headlines and tags:** Turn on either feature to scan stories, filter by tag, and include generated details in exported dossiers. Adjust the instructions in Settings → Prompts.
 
 ### Fixed
+- **New sources first:** Connections puts new sources at the top of tracked stories.
 - **Sidebar loading:** Speed up unread counts for Social Links so large libraries open faster.
 
 ## 2026-12-19: Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer

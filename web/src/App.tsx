@@ -41,6 +41,7 @@ import {
 } from './lib/uxSettings'
 import { useThemeSync } from './lib/theme'
 import { safeExternalUrl } from './lib/url'
+import { connectionsSources } from './lib/storySources'
 import { FeaturesContext, useFeatures, useServerFeatures } from './state/features'
 import { useReaderStore } from './state/readerStore'
 import type { ReaderStore } from './state/readerStore'
@@ -616,7 +617,7 @@ function Reader({
       return articles[item.id] ?? item.articles[0]
     }
     if (focus.subIndex !== null) {
-      return item.articles[focus.subIndex]
+      return connectionsSources(item, features.tracked_updates)[focus.subIndex]
     }
     return item.articles[0]
   }
@@ -662,7 +663,7 @@ function Reader({
 
     if (focus.subIndex !== null) {
       if (item.kind !== 'cluster') return
-      const article = item.articles[focus.subIndex]
+      const article = articleForFocus()
       if (!article || openSubArticles.has(article.id)) return
       openSubArticle(article.id)
       return
@@ -683,7 +684,7 @@ function Reader({
       if (item.articles.length > 0) {
         const target: FocusTarget = { itemIndex: focus.itemIndex, subIndex: 0 }
         setFocus(target)
-        openSubArticle(item.articles[0].id)
+        openSubArticle(connectionsSources(item, features.tracked_updates)[0].id)
         window.setTimeout(() => revealFocus(target), 0)
       }
       return
@@ -708,7 +709,7 @@ function Reader({
 
     if (focus.subIndex !== null) {
       const article =
-        item.kind === 'cluster' ? item.articles[focus.subIndex] : undefined
+        item.kind === 'cluster' ? articleForFocus() : undefined
       if (!article) return
       if (openSubArticles.has(article.id)) {
         closeSubArticle(article.id)
@@ -754,7 +755,7 @@ function Reader({
 
     if (focus.subIndex !== null) {
       const article =
-        item.kind === 'cluster' ? item.articles[focus.subIndex] : undefined
+        item.kind === 'cluster' ? articleForFocus() : undefined
       if (article) toggleSubArticle(article.id)
       return
     }
@@ -772,7 +773,7 @@ function Reader({
     if (!item) return
     if (focus.subIndex !== null) {
       const article =
-        item.kind === 'cluster' ? item.articles[focus.subIndex] : undefined
+        item.kind === 'cluster' ? articleForFocus() : undefined
       if (article) handleArticleRead(article.id, !article.is_read)
       return
     }
@@ -925,7 +926,7 @@ function Reader({
     const item = items[focus.itemIndex]
     if (item && focus.subIndex !== null) {
       const article =
-        item.kind === 'cluster' ? item.articles[focus.subIndex] : undefined
+        item.kind === 'cluster' ? articleForFocus() : undefined
       if (article && openSubArticles.has(article.id)) {
         closeSubArticle(article.id)
         return
