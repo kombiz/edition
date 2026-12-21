@@ -3,6 +3,7 @@ import type { JSX } from 'react'
 import { apiClient } from './api/client'
 import type { Article, StreamItem, StreamScope } from './api/types'
 import { DeviceApproveScreen } from './components/DeviceApproveScreen'
+import { FollowedUpdates } from './components/FollowedUpdates'
 import { FrontPage } from './components/FrontPage'
 import {
   IconArrowLeft,
@@ -51,7 +52,7 @@ function streamTitle(store: ReaderStore): string {
     return 'Front Page'
   }
   if (store.scope === 'tracked') {
-    return 'Tracked Stories'
+    return store.filter === 'updates' ? 'Updates you follow' : 'Tracked Stories'
   }
   if (store.scope === 'saved') {
     return 'Saved'
@@ -336,6 +337,7 @@ function Reader({
   const mobileSearchRef = useRef<HTMLInputElement>(null)
   const mobileStreamMenuRef = useRef<HTMLDivElement>(null)
   const desktopMarkAllRef = useRef<HTMLDivElement>(null)
+  const pendingConnections = useRef<Pick<StreamItem, 'kind' | 'id'> | null>(null)
   const navLockRef = useRef(false)
   const offlineShareNotice = pendingShareNotice(Boolean(store.isOffline))
   const shareHandledRef = useRef(false)
@@ -462,6 +464,30 @@ function Reader({
   }, [items])
 
   useEffect(() => {
+    const story = pendingConnections.current
+    if (!story) return
+    if (scope !== 'tracked' || filter !== 'updates') {
+      pendingConnections.current = null
+      return
+    }
+    const index = items.findIndex((item) => item.kind === story.kind && item.id === story.id)
+    if (index < 0) return
+    if (items[index].is_dimmed && !peekUnfolded.has(story.id)) {
+      setPeekUnfolded((current) => addToSet(current, story.id))
+      return
+    }
+    const toggle = document.querySelector<HTMLButtonElement>(
+      `[data-focus-key="item-${index}"] [data-testid="story-context-toggle"]`,
+    )
+    if (!toggle) return
+    pendingConnections.current = null
+    setFocus({ itemIndex: index, subIndex: null })
+    if (toggle.getAttribute('aria-expanded') === 'false') toggle.click()
+    toggle.focus({ preventScroll: true })
+    toggle.scrollIntoView({ block: 'start' })
+  }, [scope, filter, items, peekUnfolded])
+
+  useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return
     const nodes = Array.from(
       document.querySelectorAll<HTMLElement>('[data-focus-key^="item-"]'),
@@ -492,8 +518,16 @@ function Reader({
   }, [items])
 
   function selectScope(nextScope: StreamScope, nextScopeId?: number | null): void {
+    pendingConnections.current = null
     store.selectScope(nextScope, nextScopeId ?? null)
     setMobileOpen(false)
+  }
+
+  function openFollowedUpdates(story?: Pick<StreamItem, 'kind' | 'id'>): void {
+    selectScope('tracked')
+    pendingConnections.current = story ?? null
+    store.setQuery('')
+    store.setFilter('updates')
   }
 
   useEffect(() => {
@@ -981,7 +1015,9 @@ function Reader({
     onToggleInto: () => toggleFeedbackFocused(1),
     onToggleNotInto: () => toggleFeedbackFocused(-1),
     onOpenOriginal: openOriginalFocused,
-    onToggleSort: store.toggleSort,
+    onToggleSort: () => {
+      if (filter !== 'updates') store.toggleSort()
+    },
     onMarkAllRead: markWholeStreamRead,
     onJumpAllUnread: () => store.selectScope('all'),
     onJumpSaved: () => store.selectScope('saved'),
@@ -1242,38 +1278,40 @@ function Reader({
             </h1>
             {store.scope !== 'frontpage' ? (
               <>
-                <div
-                  role="group"
-                  aria-label="Sort order"
-                  className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={sort === 'ranked'}
-                    onClick={() => store.setSort('ranked')}
-                    className={segmentClass(sort === 'ranked')}
+                {filter !== 'updates' ? (
+                  <div
+                    role="group"
+                    aria-label="Sort order"
+                    className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
                   >
-                    Ranked
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={sort === 'chrono'}
-                    onClick={() => store.setSort('chrono')}
-                    className={segmentClass(sort === 'chrono')}
-                  >
-                    Chrono<span className="hidden xl:inline">logical</span>
-                  </button>
-                  {showMostShared ? (
                     <button
                       type="button"
-                      aria-pressed={sort === 'shares'}
-                      onClick={() => store.setSort('shares')}
-                      className={segmentClass(sort === 'shares')}
+                      aria-pressed={sort === 'ranked'}
+                      onClick={() => store.setSort('ranked')}
+                      className={segmentClass(sort === 'ranked')}
                     >
-                      Most shared
+                      Ranked
                     </button>
-                  ) : null}
-                </div>
+                    <button
+                      type="button"
+                      aria-pressed={sort === 'chrono'}
+                      onClick={() => store.setSort('chrono')}
+                      className={segmentClass(sort === 'chrono')}
+                    >
+                      Chrono<span className="hidden xl:inline">logical</span>
+                    </button>
+                    {showMostShared ? (
+                      <button
+                        type="button"
+                        aria-pressed={sort === 'shares'}
+                        onClick={() => store.setSort('shares')}
+                        className={segmentClass(sort === 'shares')}
+                      >
+                        Most shared
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
                 {showMostShared && sort === 'shares' ? (
                   <div
                     role="group"
@@ -1314,6 +1352,16 @@ function Reader({
                   >
                     All
                   </button>
+                  {scope === 'tracked' && features.followed_updates ? (
+                    <button
+                      type="button"
+                      aria-pressed={filter === 'updates'}
+                      onClick={() => store.setFilter('updates')}
+                      className={segmentClass(filter === 'updates')}
+                    >
+                      Updates
+                    </button>
+                  ) : null}
                 </div>
               </>
             ) : null}
@@ -1612,22 +1660,36 @@ function Reader({
                       data-testid="mobile-stream-options-popover"
                       className="edition-glass-popover absolute right-0 top-full z-30 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-1"
                     >
-                      <StreamOptionButton
-                        label="Ranked"
-                        selected={sort === 'ranked'}
-                        onClick={() => {
-                          store.setSort('ranked')
-                          setMobileStreamMenuOpen(false)
-                        }}
-                      />
-                      <StreamOptionButton
-                        label="Chronological"
-                        selected={sort === 'chrono'}
-                        onClick={() => {
-                          store.setSort('chrono')
-                          setMobileStreamMenuOpen(false)
-                        }}
-                      />
+                      {scope === 'tracked' && features.followed_updates ? (
+                        <StreamOptionButton
+                          label="Updates you follow"
+                          selected={filter === 'updates'}
+                          onClick={() => {
+                            store.setFilter('updates')
+                            setMobileStreamMenuOpen(false)
+                          }}
+                        />
+                      ) : null}
+                      {filter !== 'updates' ? (
+                        <>
+                          <StreamOptionButton
+                            label="Ranked"
+                            selected={sort === 'ranked'}
+                            onClick={() => {
+                              store.setSort('ranked')
+                              setMobileStreamMenuOpen(false)
+                            }}
+                          />
+                          <StreamOptionButton
+                            label="Chronological"
+                            selected={sort === 'chrono'}
+                            onClick={() => {
+                              store.setSort('chrono')
+                              setMobileStreamMenuOpen(false)
+                            }}
+                          />
+                        </>
+                      ) : null}
                       {showMostShared ? (
                         <>
                           {(['6h', '24h', '7d'] as const).map((win) => (
@@ -1869,6 +1931,12 @@ function Reader({
               aiEnabled={store.aiEnabled}
               sidebar={store.sidebar}
               isOffline={store.isOffline}
+              followedUpdates={features.followed_updates && !store.isOffline ? (
+                <FollowedUpdates
+                  onOpenStory={openFollowedUpdates}
+                  onOpenAll={() => openFollowedUpdates()}
+                />
+              ) : undefined}
               onSelectTopic={openTopicFromFrontPage}
               onSelectAllUnread={() => selectScope('all', null)}
               onRefreshEdition={() => void store.refreshEdition()}
@@ -1900,9 +1968,11 @@ function Reader({
               ) : null}
               <StreamList
                 items={items}
-                emptyMessage={scope === 'tracked' && !query && !activeTag && filter === 'all'
-                  ? 'Follow a story from its Capture menu to find it here.'
-                  : undefined}
+                emptyMessage={filter === 'updates' && !query && !activeTag
+                  ? 'No new updates from stories you follow.'
+                  : scope === 'tracked' && !query && !activeTag && filter === 'all'
+                    ? 'Follow a story from its Capture menu to find it here.'
+                    : undefined}
                 onTrackingChange={scope === 'tracked' ? () => void store.refresh() : undefined}
                 onTagSelect={features.ai_tags ? store.setTag : undefined}
                 sort={store.sort}

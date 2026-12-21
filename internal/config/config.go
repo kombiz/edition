@@ -53,6 +53,7 @@ type Config struct {
 	FeatureAIHeadlines      bool
 	FeatureAITags           bool
 	FeatureStoryGraph       bool
+	FeatureFollowedUpdates  bool
 	FeatureTrackedUpdates   bool
 	ArchiveFullText         bool
 	KarakeepMode            string

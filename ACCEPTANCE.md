@@ -17,6 +17,13 @@ Chromium at `1280x800` and `390x844`.
   bulleted digest, and selecting **Open topic** opens the **Technology** stream
   showing the seeded clustered story headline.
 
+### Updates you follow in J1
+
+With the feature enabled, the Front Page shows the tracked fixture's source and
+discussion counts in **Updates you follow**. Select the story to open its
+Connections drawer directly. The new source is first and retains its **New**
+label until the reader marks the updates seen.
+
 ## J2 — Scan a story card without action-bar clipping @smoke
 
 - **Who:** A reader triaging unread stories on desktop or mobile.

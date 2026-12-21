@@ -204,7 +204,7 @@ export function StoryContextPanel({
       <button type="button" data-testid="story-context-toggle" aria-expanded={isOpen}
         aria-controls={connectionsContent && isOpen ? trayId : undefined}
         onClick={() => { if (open === undefined) setInternalOpen((cur) => !cur); onToggleOpen?.() }}
-        className="flex min-h-[44px] w-full flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2 text-left transition-colors hover:bg-surface-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt sm:min-h-[40px]">
+        className="flex min-h-[44px] w-full scroll-mt-20 flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2 text-left transition-colors hover:bg-surface-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt sm:min-h-[40px]">
         <span className="min-w-0 font-serif text-[16px] font-medium leading-tight text-ink">{title}</span>
         <span className="ml-auto flex min-w-0 items-center gap-2 text-[12.5px] tabular-nums">
           {countParts.length > 0 ? (

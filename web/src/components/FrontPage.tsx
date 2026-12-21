@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 import type {
   Edition,
   EditionSummary,
@@ -27,6 +27,7 @@ export interface FrontPageProps {
   aiEnabled: boolean
   sidebar: SidebarData | null
   isOffline?: boolean
+  followedUpdates?: ReactNode
   onSelectTopic: (topicId: number) => void
   onSelectAllUnread: () => void
   onRefreshEdition: () => void
@@ -344,6 +345,7 @@ export function FrontPage({
   aiEnabled,
   sidebar,
   isOffline = false,
+  followedUpdates,
   onSelectTopic,
   onSelectAllUnread,
   onRefreshEdition,
@@ -443,6 +445,8 @@ export function FrontPage({
             </p>
           ) : null}
         </header>
+
+        {followedUpdates}
 
         {!edition ? (
           <div className="mt-6">

@@ -345,7 +345,7 @@ export const apiClient = {
     }
   },
 
-  async getStream(query: StreamQuery): Promise<StreamPage> {
+  async getStream(query: StreamQuery, signal?: AbortSignal): Promise<StreamPage> {
     const params = new URLSearchParams()
     params.set('scope', query.scope)
     if (query.id !== undefined && query.id !== null) {
@@ -372,7 +372,7 @@ export const apiClient = {
     if (query.limit !== undefined) {
       params.set('limit', String(query.limit))
     }
-    const page = await request<StreamPage>(`/api/stream?${params.toString()}`)
+    const page = await request<StreamPage>(`/api/stream?${params.toString()}`, { signal })
     return {
       items: arrayOrEmpty(page.items).map(normalizeStreamItem),
       next_cursor: page.next_cursor ?? undefined,

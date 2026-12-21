@@ -477,7 +477,8 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 			q.Filter = "unread"
 		}
 	}
-	if q.Filter != "unread" && q.Filter != "all" {
+	if q.Filter != "unread" && q.Filter != "all" &&
+		!(q.Filter == "updates" && q.Scope == "tracked" && s.features.FollowedUpdates) {
 		return nil, ErrInvalidInput
 	}
 	if (q.Scope == "topic" || q.Scope == "feed") && q.ScopeID <= 0 {
@@ -535,6 +536,10 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 			return nil, err
 		}
 		entries = append(entries, articleEntries...)
+	}
+
+	if q.Filter == "updates" {
+		return s.followedUpdatesPage(ctx, entries, limit, offset)
 	}
 
 	if err := s.scoreStreamEntries(ctx, entries); err != nil {
@@ -982,8 +987,10 @@ func (s *StreamService) loadArticleEntries(ctx context.Context, q model.StreamQu
 	conditions := articleConditions(builder, q, socialLinkPlat)
 	sql := `SELECT ` + streamArticleColumns + articleJoins +
 		"\nWHERE " + strings.Join(conditions, "\n  AND ") +
-		"\nORDER BY a.published_at DESC, a.id DESC" +
-		"\nLIMIT " + builder.arg(streamCandidateLimit(offset, limit))
+		"\nORDER BY a.published_at DESC, a.id DESC"
+	if q.Filter != "updates" {
+		sql += "\nLIMIT " + builder.arg(streamCandidateLimit(offset, limit))
+	}
 	return s.scanStreamArticles(ctx, sql, builder.args)
 }
 

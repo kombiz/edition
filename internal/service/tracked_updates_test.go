@@ -57,7 +57,7 @@ func TestTrackedStoryUpdates(t *testing.T) {
 	attach(post("unfollowed", unfollowedAccount), nil, cluster, firstUpdate, true)
 	attach(post("corroborating", corroboratingAccount), nil, cluster, firstUpdate, false)
 
-	stream := service.NewStreamService(d).WithSocial(service.NewSocialService(d, nil, nil, false)).WithFeatures(config.Features{StoryArchive: true, TrackedUpdates: true})
+	stream := service.NewStreamService(d).WithSocial(service.NewSocialService(d, nil, nil, false)).WithFeatures(config.Features{StoryArchive: true, TrackedUpdates: true, FollowedUpdates: true})
 	getPage := func(s *service.StreamService, query model.StreamQuery) *model.StreamPage {
 		t.Helper()
 		page, err := s.GetStream(ctx, query)
@@ -91,6 +91,17 @@ func TestTrackedStoryUpdates(t *testing.T) {
 	laterPost := post("later", account)
 	attach(laterPost, nil, cluster, now, true)
 	execSeed(t, d, `UPDATE social_posts SET like_count = 10 WHERE id = ?`, laterPost)
+	onlyUpdates := model.StreamQuery{Scope: "tracked", Filter: "updates", Limit: 1}
+	updatesPage := getPage(stream, onlyUpdates)
+	if len(updatesPage.Items) != 1 || updatesPage.Items[0].Kind != "cluster" || !updatesPage.HasMore {
+		t.Fatalf("most recent update should be first: %+v", updatesPage)
+	}
+	onlyUpdates.Cursor = updatesPage.NextCursor
+	secondPage := getPage(stream, onlyUpdates)
+	if len(secondPage.Items) != 1 || secondPage.Items[0].Kind != "article" || secondPage.HasMore {
+		t.Fatalf("second updates page should contain the followed article: %+v", secondPage)
+	}
+	onlyUpdates.Cursor = ""
 	archive := service.NewArchiveService(d, service.ArchiveConfig{})
 	for _, through := range []time.Time{firstUpdate, firstUpdate, baseline} {
 		if err := archive.MarkUpdatesSeen(ctx, "cluster", cluster, through); err != nil {
@@ -106,6 +117,14 @@ func TestTrackedStoryUpdates(t *testing.T) {
 	}
 	if streamItem(t, getPage(stream, all), "cluster", cluster).Updates != nil {
 		t.Fatal("updates remain after acknowledging the later post")
+	}
+	remaining := getPage(stream, onlyUpdates)
+	if len(remaining.Items) != 1 || remaining.Items[0].Kind != "article" || remaining.HasMore {
+		t.Fatalf("acknowledged cluster should leave the updates view: %+v", remaining)
+	}
+	trackingOnly := service.NewStreamService(d).WithFeatures(config.Features{TrackedUpdates: true})
+	if _, err := trackingOnly.GetStream(ctx, onlyUpdates); !errors.Is(err, service.ErrInvalidInput) {
+		t.Fatalf("updates filter with Front Page feature disabled: %v", err)
 	}
 	if streamItem(t, getPage(service.NewStreamService(d), all), "cluster", cluster).Updates != nil {
 		t.Fatal("flag-off stream contains updates")
