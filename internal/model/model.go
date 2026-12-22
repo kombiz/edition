@@ -189,15 +189,16 @@ type StoryUpdates struct {
 // (social only); Window is "6h", "24h", or "7d" when Sort is "shares"; Filter
 // is "unread", "all", or "updates" (tracked only).
 type StreamQuery struct {
-	Tag     string `json:"tag,omitempty"`
-	Scope   string `json:"scope"`
-	ScopeID int64  `json:"scope_id,omitempty"`
-	Sort    string `json:"sort"`
-	Window  string `json:"window,omitempty"`
-	Filter  string `json:"filter"`
-	Query   string `json:"query,omitempty"`
-	Cursor  string `json:"cursor,omitempty"`
-	Limit   int    `json:"limit"`
+	TagTaxonomy bool   `json:"-"`
+	Tag         string `json:"tag,omitempty"`
+	Scope       string `json:"scope"`
+	ScopeID     int64  `json:"scope_id,omitempty"`
+	Sort        string `json:"sort"`
+	Window      string `json:"window,omitempty"`
+	Filter      string `json:"filter"`
+	Query       string `json:"query,omitempty"`
+	Cursor      string `json:"cursor,omitempty"`
+	Limit       int    `json:"limit"`
 }
 
 // StreamPage is one cursor-paginated page of a reading stream.

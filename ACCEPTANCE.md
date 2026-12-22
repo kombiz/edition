@@ -91,3 +91,10 @@ With a topic and tag already followed in the fixture, check the follow controls
 from their stream and filtered view. The Front Page shows new unread stories that match either one, including stories
 you have not tracked. If a story matches both, it appears once with both
 subjects. Open the matching story from Updates you follow.
+
+## Tag standards in J4
+
+Open **Settings**, then **Tag review**. See whether review is due, recent tags
+awaiting review, and the saved AI safety rules. Filtering for a broader tag
+includes stories tagged with its narrower subject. A story carrying a saved
+alias displays the standard tag.

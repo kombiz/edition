@@ -85,6 +85,7 @@ function serverEnv(listenAddr, llmBaseURL) {
     EDITION_FEATURE_TRACKED_UPDATES: "true",
     EDITION_FEATURE_FOLLOWED_UPDATES: "true",
     EDITION_FEATURE_SUBJECT_FOLLOWS: "true",
+    EDITION_FEATURE_TAG_TAXONOMY: "true",
     EDITION_EMBED_MODEL: "fixture-embed",
     EDITION_ARCHIVE_FULL_TEXT: "true",
     EDITION_EXPORT_WEBHOOK_URL: "",
@@ -201,7 +202,7 @@ function seedFixtureDB() {
     `).run(
       standaloneID,
       "County to test batteries at two substations",
-      JSON.stringify(["grid-storage", "substations"]),
+      JSON.stringify(["grid-storage", "substations", "ai-safety-lawsuits"]),
     );
 
     const topicID = Number(
@@ -238,6 +239,9 @@ function seedFixtureDB() {
           iso(50),
         ).lastInsertRowid,
     );
+
+    db.prepare(`INSERT INTO story_ai_enrichment (kind, target_id, ai_tags_json)
+      VALUES ('cluster', ?, '["ai-safety"]')`).run(clusterID);
 
     const linkCluster = db.prepare(
       `INSERT INTO story_cluster_articles (cluster_id, article_id) VALUES (?, ?)`,

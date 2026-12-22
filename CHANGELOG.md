@@ -14,6 +14,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-20: AI headlines and topic tags
 
 ### Added
+- **Tag review:** Standardize tags with aliases and broader subjects. Review new tags each week in Settings.
 - **Follow topics and tags:** Follow a subject to see new unread matches in Updates you follow. Stories that match several follows appear once.
 - **Social brief:** Ask Edition to summarize the most reposted social posts in a time window. Each takeaway links to the original posts.
 - **Updates you follow:** The Front Page shows recent changes to tracked stories. Select one to jump to its new items in Connections.

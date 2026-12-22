@@ -41,6 +41,8 @@ import type {
   StreamPage,
   StreamScope,
   SubjectFollows,
+  TagReview,
+  TagRule,
   SocialBriefResult,
   StreamSort,
   SyncSnapshot,
@@ -380,6 +382,18 @@ export const apiClient = {
       next_cursor: page.next_cursor ?? undefined,
       has_more: Boolean(page.has_more),
     }
+  },
+
+  getTagReview(signal?: AbortSignal): Promise<TagReview> {
+    return request<TagReview>('/api/settings/tag-review', { signal })
+  },
+
+  saveTagRule(rule: TagRule): Promise<void> {
+    return jsonRequest<void>('/api/settings/tag-review/rule', 'PUT', rule)
+  },
+
+  finishTagReview(): Promise<void> {
+    return request<void>('/api/settings/tag-review/finish', { method: 'POST' })
   },
 
   getSubjectFollows(signal: AbortSignal): Promise<SubjectFollows> {

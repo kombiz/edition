@@ -24,6 +24,7 @@ the local bridge.
 | `EDITION_FEATURE_STORY_ARCHIVE` | `false` | Enables Capture and tracking without an export destination. A configured exporter also enables Capture. |
 | `EDITION_FEATURE_AI_HEADLINES` | `false` | Shows generated headlines on story cards and dossiers when available. |
 | `EDITION_FEATURE_STORY_GRAPH` | `false` | Puts source articles, social posts, and previous coverage in one collapsed Connections drawer. Capture preserves links between sources in Markdown, Karakeep notes, and webhook JSON. The homelab overlay enables it. |
+| `EDITION_FEATURE_TAG_TAXONOMY` | `false` | Applies tag aliases and broader subjects to search filters and follows, and adds a weekly review in Settings. Requires AI tags. |
 | `EDITION_FEATURE_SUBJECT_FOLLOWS` | `false` | Adds follows for topics and AI tags in Updates you follow. Requires followed updates and uses the existing SQLite database. |
 | `EDITION_FEATURE_FOLLOWED_UPDATES` | `false` | Shows recent tracked story updates on the Front Page. Requires Tracked Stories. The homelab overlay enables it. |
 | `EDITION_FEATURE_SOCIAL_BRIEF` | `false` | Enables an on-demand AI brief of the most reposted posts in Social Links. Requires a configured text model. The homelab overlay enables it. |

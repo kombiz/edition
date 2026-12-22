@@ -128,7 +128,21 @@ export interface SubjectFollows {
   tags: string[]
 }
 
+export interface TagRule {
+  slug: string
+  alias_of?: string
+  parent_slug?: string
+}
+
+export interface TagReview {
+  candidates: string[]
+  rules: TagRule[]
+  last_review?: string
+  due: boolean
+}
+
 export interface Features {
+  tag_taxonomy: boolean
   subject_follows: boolean
   social_brief: boolean
   followed_updates: boolean
