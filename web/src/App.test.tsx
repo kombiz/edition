@@ -1,6 +1,7 @@
 import { disabledFeatures } from './state/features'
 import { STORAGE_KEY, loadUxSettings } from './lib/uxSettings'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createElement, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -3356,6 +3357,96 @@ describe('App', () => {
     // M is the explicit way to mark the selected story read.
     fireEvent.keyDown(document, { key: 'm' })
     await waitFor(() => expect(readMutationCalls(fetchMock)).toHaveLength(1))
+  })
+
+  describe('List: open a story in place', () => {
+    const openList = async (overrides: Routes = {}) => {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ streamLayout: 'list' }))
+      const fetchMock = await renderFrontPageApp(
+        readerRoutes({
+          'GET /api/features': () => jsonResponse({ ...disabledFeatures, list_view: true }),
+          ...overrides,
+        }),
+      )
+      fireEvent.click(within(screen.getByTestId('sidebar')).getByTestId('scope-all'))
+      await screen.findByText(standaloneItem.headline)
+      await flushAsyncWork()
+      return fetchMock
+    }
+    const key = (value: string): void => { fireEvent.keyDown(document.activeElement ?? document, { key: value }) }
+    const rowFor = (headline: string) => screen.getByRole('heading', { name: headline }).closest('li')!
+    const articleFetches = (fetchMock: ReturnType<typeof installFetch>) =>
+      fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => /^\/api\/articles\/\d+$/.test(url))
+
+    it('opens one article with Enter and returns to its row with Escape', async () => {
+      const fetchMock = await openList()
+      key('Enter')
+      expect(await screen.findByText('Lead story body')).toBeInTheDocument()
+      expect(articleFetches(fetchMock)).toEqual(['/api/articles/1'])
+      expect(readMutationCalls(fetchMock)).toHaveLength(0)
+
+      key('Escape')
+      expect(screen.queryByText('Lead story body')).not.toBeInTheDocument()
+      expect(rowFor('Standalone Lead Story')).toHaveClass('edition-story-row')
+      expect(focusedKey()).toBe('item-0')
+    })
+
+    it('opens with a click, and a second story closes the first', async () => {
+      await openList()
+      fireEvent.click(screen.getByRole('button', { name: 'Standalone Lead Story' }))
+      expect(await screen.findByText('Lead story body')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Cluster Fixture Headline' }))
+      expect(screen.queryByText('Lead story body')).not.toBeInTheDocument()
+      expect(screen.getByText('Member Alpha Title')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Close story' }))
+      expect(screen.queryByText('Member Alpha Title')).not.toBeInTheDocument()
+    })
+
+    it('toggles once when Enter is pressed on a focused headline', async () => {
+      await openList()
+      const user = userEvent.setup()
+      screen.getByRole('button', { name: 'Standalone Lead Story' }).focus()
+      await user.keyboard('{Enter}')
+      expect(await screen.findByText('Lead story body')).toBeInTheDocument()
+      // Focus follows into the open story, so Enter there closes it once.
+      await user.keyboard('{Enter}')
+      expect(screen.queryByText('Lead story body')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Standalone Lead Story' })).toHaveFocus()
+    })
+
+    it('asks for a source before S saves a grouped story', async () => {
+      const fetchMock = await openList()
+      const saves = () => fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.endsWith('/save'))
+      key('n')
+      key('s')
+      expect(focusedKey()).toBe('sub-1-0')
+      expect(await screen.findByText('Choose a source to save')).toBeInTheDocument()
+      expect(saves()).toEqual([])
+
+      key('j')
+      expect(focusedKey()).toBe('sub-1-1')
+      key('s')
+      await waitFor(() => expect(saves()).toEqual(['/api/articles/3/save']))
+      // The open group has no unnamed Save. Only its two sources can be saved.
+      const story = rowFor('Cluster Fixture Headline')
+      expect(within(within(story).getByRole('group', { name: 'Cluster actions' })).queryByRole('button', { name: /save/i })).not.toBeInTheDocument()
+
+      key('Escape')
+      expect(focusedKey()).toBe('item-1')
+      key('Escape')
+      expect(rowFor('Cluster Fixture Headline')).toHaveClass('edition-story-row')
+      expect(within(rowFor('Cluster Fixture Headline')).getByText('Has a saved source')).toBeInTheDocument()
+    })
+
+    it('does not act on a control left focused after moving with J', async () => {
+      const fetchMock = await openList()
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Save: Standalone Lead Story' }))
+      await waitFor(() => expect(postBodies(fetchMock, '/api/articles/1/save')).toHaveLength(1))
+      await user.keyboard('j{Enter}')
+      expect(await screen.findByText('Member Alpha Title')).toBeInTheDocument()
+      expect(postBodies(fetchMock, '/api/articles/1/save')).toHaveLength(1)
+    })
   })
 
   it('shows Cards with no layout switch when List is disabled on the server', async () => {

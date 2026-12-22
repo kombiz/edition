@@ -99,6 +99,15 @@ short row with its source, headline, summary, age and bookmark. New activity on 
 tracked story shows as a count. The selection stays put until its row leaves the
 screen. Nothing is marked read, and no article is fetched, until the reader asks.
 
+Select a headline, or press Enter, to open that story in place with its sources,
+discussion, tracking and read control. Opening another story closes the first.
+Select the headline or **Close story**, or press Escape, to return to the same
+row at the same height. Opening a story does not mark it read.
+
+Press S on a grouped story. Edition opens it and asks which source to save.
+Choose one with J and K or its star, and only that source is saved. The row then
+shows that the story has a saved source.
+
 With `EDITION_FEATURE_LIST_VIEW` off, there is no switch and streams show Cards.
 
 ## Social brief in J4

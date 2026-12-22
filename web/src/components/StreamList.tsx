@@ -68,6 +68,9 @@ export interface StreamListProps {
   ) => void
   /** Dense rows instead of cards. Muted stories keep their existing strip. */
   listView?: boolean
+  /** The itemKey of the List row opened in place. */
+  openStoryKey?: string | null
+  onToggleStory?: (index: number) => void
   compactCards?: boolean
   defaultSourcesCollapsed?: boolean
   expandedClusters?: ReadonlySet<number>
@@ -140,6 +143,8 @@ export function StreamList({
   onDeleteSaved,
   onFeedback,
   listView = false,
+  openStoryKey = null,
+  onToggleStory,
   compactCards,
   defaultSourcesCollapsed = false,
   expandedClusters,
@@ -180,7 +185,9 @@ export function StreamList({
       data-testid="stream-list"
       className={`mx-auto divide-y divide-border bg-canvas py-2 ${listView ? 'max-w-[1180px] md:px-4' : 'max-w-[780px] safe-px-stream'}`}
     >
-      {items.map((item, index) => (
+      {items.map((item, index) => {
+        const isOpen = listView && itemKey(item) === openStoryKey
+        return (
         <Fragment key={itemKey(item)}>
           {index === firstDimmedIndex && (
             <li
@@ -190,7 +197,7 @@ export function StreamList({
               Muted
             </li>
           )}
-          {listView && !item.is_dimmed ? (
+          {listView && !item.is_dimmed && !isOpen ? (
             <StoryRow
               item={item}
               index={index}
@@ -201,7 +208,7 @@ export function StreamList({
               swipeThreshold={swipe?.threshold}
               swipeRightAction={swipeRightAction}
               swipeLeftAction={swipeLeftAction}
-              onFocus={() => onSelect({ itemIndex: index, subIndex: null })}
+              onOpen={() => onToggleStory?.(index)}
               onSave={onSave}
               onTagSelect={onTagSelect}
             />
@@ -211,7 +218,7 @@ export function StreamList({
             index={index}
             focus={focus}
             openSubArticles={openSubArticles}
-            openArticles={openArticles}
+            openArticles={isOpen ? new Set([item.id]) : openArticles}
             foldedClusters={foldedClusters}
             peekUnfolded={peekUnfolded}
             articlesById={articlesById}
@@ -227,6 +234,7 @@ export function StreamList({
             swipeThreshold={swipe?.threshold}
             onTrackingChange={onTrackingChange}
             onTagSelect={onTagSelect}
+            onClose={isOpen ? () => onToggleStory?.(index) : undefined}
             onFocus={onSelect}
             onToggleSubArticles={onToggleSubArticles}
             onToggleSubArticle={onToggleSubArticle}
@@ -250,7 +258,8 @@ export function StreamList({
           />
           )}
         </Fragment>
-      ))}
+        )
+      })}
     </ul>
   )
 }

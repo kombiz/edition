@@ -25,6 +25,7 @@ import { ExpandedArticle } from './ExpandedArticle'
 import {
   IconBookmark,
   IconCheck,
+  IconClose,
   IconCopy,
   IconHistory,
   IconLayers,
@@ -62,6 +63,8 @@ export interface StoryCardProps {
   swipeThreshold?: number
   onTrackingChange?: () => void
   onTagSelect?: (tag: string) => void
+  /** Set when this card is a List row opened in place. */
+  onClose?: () => void
   onFocus: (target: FocusTarget) => void
   onToggleSubArticles: (clusterId: number) => void
   onToggleSubArticle: (articleId: number) => void
@@ -398,6 +401,7 @@ export function StoryCard({
   onLoadAllVoices,
   onMuteSocialAccount,
   onUnmuteSocialAccount,
+  onClose,
 }: StoryCardProps): JSX.Element {
   const [overviewExpanded, setOverviewExpanded] = useState(false)
   const [coverageOpen, setCoverageOpen] = useState(false)
@@ -573,7 +577,7 @@ export function StoryCard({
       aria-selected={topFocused}
       style={{ scrollMarginTop: 68, touchAction: 'pan-y' }}
       {...swipeHandlers}
-      className={`border-l-0 transition-colors duration-150 md:border-l-2 ${surfaceBg} ${
+      className={`${onClose ? 'edition-story-open ' : ''}border-l-0 transition-colors duration-150 md:border-l-2 ${surfaceBg} ${
         topFocused ? 'border-l-cobalt' : 'border-l-transparent'
       }`}
     >
@@ -648,6 +652,16 @@ export function StoryCard({
               </span>
             ))}
           </div>
+          {onClose ? (
+            <button
+              type="button"
+              aria-label="Close story"
+              onClick={onClose}
+              className="-my-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt sm:h-8 sm:w-8"
+            >
+              <IconClose className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
 
         {/* Editorial serif headline */}
@@ -656,7 +670,12 @@ export function StoryCard({
         >
           <button
             type="button"
+            aria-expanded={onClose ? true : undefined}
             onClick={() => {
+              if (onClose) {
+                onClose()
+                return
+              }
               focusCard()
               if (compactCards && item.kind === 'article')
                 onToggleStandalone(item.id)
@@ -696,7 +715,7 @@ export function StoryCard({
           <p data-card-note="true" title={item.note} className="mt-1 line-clamp-1 text-[13px] italic text-subtle">{item.note}</p>
         ) : null}
 
-        {standaloneOpen && item.kind === 'article' ? (
+        {standaloneOpen && item.kind === 'article' && !onClose ? (
           <button
             type="button"
             aria-label="Collapse article"
@@ -880,7 +899,8 @@ export function StoryCard({
             </span>
           </button>
 
-          {item.kind === 'article' || item.articles.length > 0 ? (
+          {/* In List, a grouped story is saved from one of its named sources. */}
+          {item.kind === 'article' || (item.articles.length > 0 && !onClose) ? (
             <button
               type="button"
               aria-pressed={isItemSaved}

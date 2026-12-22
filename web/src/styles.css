@@ -1003,3 +1003,8 @@ body {
     scroll-margin-bottom: calc(5.25rem + var(--safe-bottom));
   }
 }
+
+/* A List row opened in place keeps the card's reading width. */
+.edition-story-open [data-swipe-surface] > * {
+  max-width: 780px;
+}

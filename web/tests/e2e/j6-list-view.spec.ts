@@ -102,3 +102,102 @@ test("J6 — Skim List without reading or fetching anything @smoke", async ({ pa
   await page.waitForTimeout(500);
   expect(sideEffects).toEqual([]);
 });
+
+async function openAllUnreadInList(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("edition.uxSettings.v1", JSON.stringify({ streamLayout: "list" }));
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Top Stories" })).toBeVisible();
+  await page.keyboard.press("g");
+  await page.keyboard.press("a");
+  await expect(page.locator(".edition-story-row").first()).toBeVisible();
+}
+
+const groupHeadline = "Grid battery deployments accelerate as pack costs fall";
+
+test("J6 — Open a story in place and return to its row @smoke", async ({ page }) => {
+  await openAllUnreadInList(page);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") writes.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
+  const story = page.locator("li", { has: page.getByRole("heading", { name: groupHeadline }) });
+  const before = (await story.boundingBox())!.y;
+
+  // Tap or click opens it. The original sources and discussion are inside.
+  await story.getByRole("button", { name: groupHeadline }).click();
+  await expect(story.getByRole("button", { name: "Close story" })).toBeVisible();
+  await expect(story.getByText("Ars Technica").first()).toBeVisible();
+  await expect(story.getByText("@gridwatcher.bsky.social")).toBeVisible();
+  expect(Math.abs((await story.boundingBox())!.y - before)).toBeLessThan(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  await page.keyboard.press("Escape");
+  await expect(story).toHaveClass(/edition-story-row/);
+  await expect(story).toHaveAttribute("aria-selected", "true");
+  await expect(story.getByRole("button", { name: groupHeadline })).toBeFocused();
+  expect(Math.abs((await story.boundingBox())!.y - before)).toBeLessThan(2);
+
+  // One Enter opens it once, from the keyboard selection too.
+  await page.keyboard.press("n");
+  await page.keyboard.press("p");
+  await page.keyboard.press("Enter");
+  await expect(story.getByRole("button", { name: "Close story" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(story).toHaveClass(/edition-story-row/);
+  expect(writes).toEqual([]);
+});
+
+test("J6 — A followed story from the Front Page opens in List @smoke", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("edition.uxSettings.v1", JSON.stringify({ streamLayout: "list" }));
+  });
+  await page.goto("/");
+  await page.getByRole("region", { name: "Updates you follow" })
+    .getByRole("button", { name: /Regional battery pilots publish first results/ }).first().click();
+  const story = page.locator("li.edition-story-open");
+  await expect(story).toHaveCount(1);
+  await expect(story.getByRole("heading", { name: "Regional battery pilots publish first results" })).toBeVisible();
+  await expect(story.getByTestId("story-context-toggle")).toHaveAttribute("aria-expanded", "true");
+  await expect(story.getByRole("button", { name: "Mark updates seen" })).toBeVisible();
+});
+
+test("J6 — Save one named source of a grouped story", async ({ page, baseURL }) => {
+  test.skip(!baseURL || new URL(baseURL).hostname !== "127.0.0.1", "Changes fixture saved state");
+  await openAllUnreadInList(page);
+  const story = page.locator("li.edition-story-row, li.edition-story-open", {
+    has: page.getByRole("heading", { name: groupHeadline }),
+  });
+  const saves: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/save")) saves.push(new URL(request.url()).pathname);
+  });
+
+  await page.keyboard.press("s");
+  await expect(page.getByText("Choose a source to save")).toBeVisible();
+  expect(saves).toEqual([]);
+
+  await page.keyboard.press("j");
+  const source = story.locator('[data-focus-key="sub-0-1"]');
+  await expect(source).toHaveAttribute("aria-selected", "true");
+  const saved = page.waitForResponse((response) => response.url().endsWith("/save"));
+  await page.keyboard.press("s");
+  expect((await saved).ok()).toBe(true);
+  await expect(source.getByRole("button", { name: "Unsave" })).toBeVisible();
+  await expect(story.locator('[data-focus-key="sub-0-0"]').getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  const title = await source.locator("button").first().locator("span").nth(3).textContent();
+
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(story.getByText("Has a saved source")).toBeAttached();
+  await page.keyboard.press("g");
+  await page.keyboard.press("s");
+  await expect(page.locator(".edition-story-row")).toHaveCount(1);
+  expect(title).toBeTruthy();
+
+  // Leave the shared fixture as it was.
+  await page.locator(".edition-story-row").getByRole("button", { name: /^Remove from saved/ }).click();
+  await expect(page.locator(".edition-story-row")).toHaveCount(0);
+  expect(saves).toHaveLength(2);
+});
