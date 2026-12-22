@@ -20,7 +20,7 @@ func TestSubjectFollowsDeduplicateUpdates(t *testing.T) {
 	now := time.Now().UTC()
 	svc := service.NewStreamService(d).WithFeatures(config.Features{
 		TrackedUpdates: true, FollowedUpdates: true, SubjectFollows: true, AITags: true,
-	})
+	}).WithEnricher(service.NewArchiveService(d, service.ArchiveConfig{}))
 	feed := seedFeed(t, d, "Grid news")
 	topic := seedTopic(t, d, "storage", "Storage")
 	topicKey := strconv.FormatInt(topic, 10)

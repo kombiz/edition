@@ -18,6 +18,12 @@ import (
 	"github.com/obra/edition/internal/model"
 )
 
+// StreamEnricher adds feature-owned state to stream items in place, so the
+// stream does not read another feature's tables.
+type StreamEnricher interface {
+	Enrich(ctx context.Context, items []model.StreamItem) error
+}
+
 // StreamService reads the sidebar, cursor-paginated reading streams, and
 // individual articles. A story cluster is one triage unit: it appears once in
 // a stream and contributes at most one unread count per topic.
@@ -25,6 +31,7 @@ type StreamService struct {
 	db       *db.DB
 	editions *EditionService
 	social   *SocialService
+	enricher StreamEnricher
 	features config.Features
 	unread   unreadCursors
 }
@@ -49,6 +56,13 @@ func (s *StreamService) WithFeatures(features config.Features) *StreamService {
 // WithSocial enables batch voice hydration on GetStream pages.
 func (s *StreamService) WithSocial(social *SocialService) *StreamService {
 	s.social = social
+	return s
+}
+
+// WithEnricher runs e on stream items before update badges are loaded. Without
+// one, items carry no tracked state.
+func (s *StreamService) WithEnricher(e StreamEnricher) *StreamService {
+	s.enricher = e
 	return s
 }
 
@@ -682,8 +696,8 @@ func (s *StreamService) hydratePageMediaAndVoices(ctx context.Context, items []m
 	if err == nil && s.social != nil {
 		err = s.social.LoadVoicesForStreamItems(ctx, items)
 	}
-	if err == nil {
-		err = s.hydrateTrackedFlags(ctx, items)
+	if err == nil && s.enricher != nil {
+		err = s.enricher.Enrich(ctx, items)
 	}
 	if err == nil && s.features.TrackedUpdates {
 		err = s.hydrateTrackedUpdates(ctx, items)
@@ -692,35 +706,6 @@ func (s *StreamService) hydratePageMediaAndVoices(ctx context.Context, items []m
 		err = s.hydrateStoryEnrichment(ctx, items)
 	}
 	return err
-}
-
-func (s *StreamService) hydrateTrackedFlags(ctx context.Context, items []model.StreamItem) error {
-	if len(items) == 0 {
-		return nil
-	}
-	rows, err := s.db.Query(ctx, `SELECT kind, target_id FROM tracked_stories`)
-	if err != nil {
-		return fmt.Errorf("load tracked flags: %w", err)
-	}
-	defer rows.Close()
-	tracked := make(map[string]struct{})
-	for rows.Next() {
-		var kind string
-		var id int64
-		if err := rows.Scan(&kind, &id); err != nil {
-			return err
-		}
-		tracked[fmt.Sprintf("%s:%d", kind, id)] = struct{}{}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for i := range items {
-		if _, ok := tracked[fmt.Sprintf("%s:%d", items[i].Kind, items[i].ID)]; ok {
-			items[i].IsTracked = true
-		}
-	}
-	return nil
 }
 
 // rankedLess orders non-dimmed items above dimmed items, then by rank score,

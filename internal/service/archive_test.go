@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/obra/edition/internal/db"
+	"github.com/obra/edition/internal/model"
 	"github.com/obra/edition/internal/service"
 )
 
@@ -128,5 +129,47 @@ func TestArchiveTrackUpdatesDiskAndKarakeepInPlace(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(archiveDir, tracked.Filename)); err != nil {
 		t.Fatalf("untrack deleted saved markdown file: %v", err)
+	}
+}
+
+func TestArchiveEnrichMarksOnlyTrackedItems(t *testing.T) {
+	d := db.NewTestDB(t)
+	ctx := t.Context()
+	svc := service.NewArchiveService(d, service.ArchiveConfig{})
+	execSeed(t, d, `INSERT INTO tracked_stories (kind, target_id) VALUES ('cluster', 7), ('article', 9)`)
+
+	items := []model.StreamItem{
+		{Kind: "cluster", ID: 7},
+		{Kind: "article", ID: 7},
+		{Kind: "article", ID: 9},
+		{Kind: "cluster", ID: 9},
+	}
+	if err := svc.Enrich(ctx, items); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []bool{true, false, true, false} {
+		if items[i].IsTracked != want {
+			t.Errorf("%s:%d IsTracked = %v, want %v", items[i].Kind, items[i].ID, items[i].IsTracked, want)
+		}
+	}
+	if err := svc.Enrich(ctx, nil); err != nil {
+		t.Fatalf("Enrich with no items: %v", err)
+	}
+}
+
+func TestStreamReadsTrackedStateThroughEnricher(t *testing.T) {
+	d := db.NewTestDB(t)
+	feed := seedFeed(t, d, "Wire")
+	id := seedArticle(t, d, feed, articleSpec{Title: "Tracked article", PublishedAt: time.Now().UTC()})
+	execSeed(t, d, `INSERT INTO tracked_stories (kind, target_id) VALUES ('article', ?)`, id)
+	query := model.StreamQuery{Scope: "all", Filter: "all"}
+
+	stream := service.NewStreamService(d)
+	if streamItem(t, mustStream(t, stream, query), "article", id).IsTracked {
+		t.Fatal("stream without an enricher reported tracked state")
+	}
+	stream.WithEnricher(service.NewArchiveService(d, service.ArchiveConfig{}))
+	if !streamItem(t, mustStream(t, stream, query), "article", id).IsTracked {
+		t.Fatal("stream with the archive enricher did not mark the tracked article")
 	}
 }

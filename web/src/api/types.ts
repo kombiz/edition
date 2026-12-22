@@ -1,3 +1,5 @@
+export type { StoryMarkdown, TrackedStory } from './archive'
+
 export interface Category {
   id: number
   name: string
@@ -102,19 +104,6 @@ export interface StreamPage {
   has_more: boolean
 }
 
-export interface StoryMarkdown {
-  kind: 'cluster' | 'article'
-  id: number
-  title: string
-  filename: string
-  summary?: string
-  markdown: string
-  content_hash: string
-  topics?: string[]
-  source_count: number
-  voice_count: number
-}
-
 export interface SocialBriefResult {
   takeaways: Array<{
     text: string
@@ -171,19 +160,6 @@ export interface Features {
   story_archive_full_text: boolean
   exporters: ('markdown' | 'karakeep' | 'webhook')[]
   karakeep_mode: '' | 'note' | 'list'
-}
-
-export interface TrackedStory {
-  kind: 'cluster' | 'article'
-  id: number
-  title: string
-  filename: string
-  karakeep_bookmark_id?: string
-  karakeep_configured: boolean
-  last_synced_at?: string
-  last_error?: string
-  source_count?: number
-  voice_count?: number
 }
 
 export interface SidebarTopic {
