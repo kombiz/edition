@@ -95,6 +95,20 @@ describe('CaptureTray', () => {
     expect(onTrackingChange).toHaveBeenCalledOnce()
   })
 
+  it('keeps tracking and shows why when the export fails', async () => {
+    vi.spyOn(apiClient, 'trackStory').mockResolvedValue({
+      kind: 'cluster', id: 500, title: '', filename: '', karakeep_configured: true, last_error: 'webhook: status 503',
+    })
+    const onStoryPatch = vi.fn()
+    render(harness({ onStoryPatch }))
+    fireEvent.click(screen.getByRole('button', { name: /^Capture story/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Track live dossier/ }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tracking is on, but the export failed: webhook: status 503')
+    expect(screen.getByRole('button', { name: /· Stop$/ })).toBeEnabled()
+    expect(onStoryPatch).toHaveBeenCalledWith(story, { is_tracked: true })
+  })
+
   it('keeps the tracked state when stopping fails', async () => {
     vi.spyOn(apiClient, 'untrackStory').mockRejectedValue(new Error('offline'))
     const onStoryPatch = vi.fn()
@@ -123,11 +137,11 @@ describe('CaptureTray', () => {
       source_count: 1,
       voice_count: 0,
     })
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
-    vi.stubGlobal('URL', Object.assign(URL, {
-      createObjectURL: vi.fn(() => 'blob:story'),
-      revokeObjectURL: vi.fn(),
-    }))
+    // jsdom has no clipboard, so the copy falls back to a download.
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:story')
+      static revokeObjectURL = vi.fn()
+    })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     render(harness())
     fireEvent.click(screen.getByRole('button', { name: /^Capture story/ }))
