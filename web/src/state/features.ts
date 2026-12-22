@@ -13,6 +13,7 @@ export const disabledFeatures: Features = {
   followed_updates: false,
   ai_headlines: false,
   ai_tags: false,
+  personal_tags: false,
   social_most_shared: false,
   social_brief: false,
   story_archive: false,

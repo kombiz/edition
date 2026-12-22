@@ -1,0 +1,48 @@
+import { expect, test } from "@playwright/test";
+
+test("J9 — Tag a story yourself and find it again @smoke", async ({ page, baseURL }) => {
+  test.skip(!baseURL || new URL(baseURL).hostname !== "127.0.0.1", "Changes fixture tags");
+  const phone = page.viewportSize()!.width < 768;
+  // Both screen sizes share one fixture, so each uses its own story and tag.
+  const headline = phone ? "Paging report 21" : "Paging report 20";
+  const typed = phone ? "Weekend phone" : "Weekend desk";
+  const tag = phone ? "weekend-phone" : "weekend-desk";
+  await page.addInitScript(() => localStorage.setItem("edition.uxSettings.v1", JSON.stringify({ streamLayout: "list" })));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Top Stories" })).toBeVisible();
+  await page.keyboard.press("g");
+  await page.keyboard.press("a");
+  await page.getByRole("button", { name: headline, exact: true }).click();
+  const story = page.locator("li.edition-story-open");
+  await story.getByRole("button", { name: "+ Tag" }).click();
+  await story.getByLabel("Add your tag").fill(typed);
+  await page.keyboard.press("Enter");
+  await expect(story.getByRole("button", { name: tag, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
+    await page.screenshot({ path: test.info().outputPath(`own-tags-add-${page.viewportSize()!.width}.png`) });
+  }
+
+  // My tags opens every story with it, read or not.
+  const openLibrary = async () => {
+    if (phone) await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: "Library" }).click();
+  };
+  await page.reload();
+  await openLibrary();
+  const mine = page.getByRole("region", { name: "My tags" }).getByRole("button", { name: new RegExp(`^${tag}`) });
+  await expect(mine).toHaveText(new RegExp(`${tag}\\s*1`));
+  await mine.click();
+  await expect(page.getByRole("button", { name: `Clear tag filter: ${tag}` })).toBeVisible();
+  await expect(page.getByTestId("stream-list").getByRole("heading")).toHaveText([headline]);
+  if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
+    await page.screenshot({ path: test.info().outputPath(`own-tags-list-${page.viewportSize()!.width}.png`) });
+  }
+
+  // Removing the last use takes the tag off the list, and leaves the fixture clean.
+  await page.getByRole("button", { name: headline, exact: true }).click();
+  await story.getByRole("button", { name: "+ Tag" }).click();
+  await story.getByRole("button", { name: `Remove your tag: ${tag}` }).click();
+  await expect(story.getByRole("button", { name: tag, exact: true })).toHaveCount(0);
+  await openLibrary();
+  await expect(mine).toHaveCount(0);
+});

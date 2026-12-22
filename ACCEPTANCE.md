@@ -153,6 +153,20 @@ With AI tags on, choose a tag on a saved article or in an open story copy. Saved
 then shows only the articles and copies with that tag. Clear the tag to see
 everything again.
 
+## J9 — Tag a story yourself
+
+- **Who** A reader who wants their own way to group stories.
+- **Start** Open any story, with AI tags and `EDITION_FEATURE_PERSONAL_TAGS`
+  enabled on the server.
+- **Steps** Select **+ Tag**, type a name and press Enter. Edition suggests names
+  you already use. Then choose the tag under **My tags** in the sidebar.
+- **What they see** Your tags come first and look different from the AI's. **My
+  tags** opens every story with that tag, read or not, including pages you saved
+  by URL. A tag on a grouped story stays with its articles when the story regroups.
+  Tag filters, follows, story copies and exports include your tags. Cleanup keeps
+  articles you tagged. Remove a tag from the same place. A tag with no stories leaves
+  the list.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.

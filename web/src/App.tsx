@@ -663,9 +663,9 @@ function Reader({
     setFocus(target)
   }
 
-  function selectScope(nextScope: StreamScope, nextScopeId?: number | null): void {
+  function selectScope(nextScope: StreamScope, nextScopeId?: number | null, tag?: string): void {
     pendingConnections.current = null
-    store.selectScope(nextScope, nextScopeId ?? null)
+    store.selectScope(nextScope, nextScopeId ?? null, tag)
     setMobileOpen(false)
   }
 
@@ -1428,6 +1428,11 @@ function Reader({
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         onSelectScope={selectScope}
+        activeTag={activeTag}
+        onSelectTag={(tag) => {
+          store.setQuery('')
+          selectScope('all', null, tag)
+        }}
         onTopicFeedback={(topicId, value) =>
           void store.setFeedback('topic', topicId, value)
         }

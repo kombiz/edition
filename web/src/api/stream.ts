@@ -12,6 +12,7 @@ export interface TopicBadge {
 export interface Article {
   ai_headline?: string
   ai_tags?: string[]
+  my_tags?: string[]
   id: number
   feed_id: number
   feed_title: string
@@ -56,6 +57,7 @@ export interface StreamItem {
   updates?: StoryUpdates
   ai_headline?: string
   ai_tags?: string[]
+  my_tags?: string[]
   kind: 'cluster' | 'article'
   id: number
   headline: string
