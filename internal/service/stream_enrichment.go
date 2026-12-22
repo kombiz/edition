@@ -8,7 +8,10 @@ import (
 )
 
 // Match one exact JSON array element before applying an offset or limit.
-func storyTagPredicate(kind, id, tag string) string {
+func storyTagPredicate(kind, id, tag string, taxonomy bool) string {
+	if taxonomy {
+		return taxonomyStoryTagPredicate(kind, id, tag)
+	}
 	return `EXISTS (SELECT 1 FROM story_ai_enrichment e, json_each(e.ai_tags_json) t
 		WHERE e.kind = '` + kind + `' AND e.target_id = ` + id + ` AND t.value = ` + tag + `)`
 }
@@ -23,6 +26,14 @@ func (s *StreamService) hydrateStoryEnrichment(ctx context.Context, items []mode
 			clusters = append(clusters, item.ID)
 		} else {
 			articles = append(articles, item.ID)
+		}
+	}
+	var aliases map[string]string
+	if s.features.TagTaxonomy {
+		var err error
+		aliases, err = loadTagAliases(ctx, s.db)
+		if err != nil {
+			return err
 		}
 	}
 	rows, err := s.db.Query(ctx, `
@@ -50,6 +61,7 @@ func (s *StreamService) hydrateStoryEnrichment(ctx context.Context, items []mode
 		}
 		item := index[k]
 		item.AIHeadline, item.AITags, err = visibleStoryEnrichment(s.features, headline, tags)
+		item.AITags = canonicalTags(item.AITags, aliases)
 		if err != nil {
 			return err
 		}

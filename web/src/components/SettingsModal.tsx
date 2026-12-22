@@ -33,11 +33,14 @@ import { isPasskeySupported, suggestedPasskeyDeviceName } from '../lib/webauthn'
 import { FeedsSettingsPane, type FeedsSettingsPaneHandle } from './FeedsSettingsPane'
 import { SocialSettingsPane, type SocialSettingsPaneHandle } from './SocialSettingsPane'
 
+import { TagReviewPane } from './TagReviewPane'
+
 export type SettingsTab =
   | 'feeds'
   | 'social'
   | 'ux'
   | 'prompts'
+  | 'tag-review'
   | 'capture'
   | 'account'
   | 'releases'
@@ -49,6 +52,7 @@ export interface SettingsModalProps {
   onReset: () => void
   onClose: () => void
   isOffline?: boolean
+  onTagRuleSaved?: () => void
   initialTab?: SettingsTab
   initialEditFeedId?: number | null
   initialAddFeedOpen?: boolean
@@ -159,6 +163,7 @@ const TAB_IDS: Record<SettingsTab, string> = {
   social: 'settings-tab-social',
   ux: 'settings-tab-ux',
   prompts: 'settings-tab-prompts',
+  'tag-review': 'settings-tab-tag-review',
   capture: 'settings-tab-capture',
   account: 'settings-tab-account',
   releases: 'settings-tab-releases',
@@ -169,6 +174,7 @@ const PANEL_IDS: Record<SettingsTab, string> = {
   social: 'settings-panel-social',
   ux: 'settings-panel-ux',
   prompts: 'settings-panel-prompts',
+  'tag-review': 'settings-panel-tag-review',
   capture: 'settings-panel-capture',
   account: 'settings-panel-account',
   releases: 'settings-panel-releases',
@@ -179,6 +185,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   social: 'Social',
   ux: 'Reading',
   prompts: 'Prompts',
+  'tag-review': 'Tag review',
   capture: 'Capture',
   account: 'Account',
   releases: 'Releases',
@@ -320,6 +327,7 @@ export function SettingsModal({
   onSyncSocialSource,
   onSetSocialAccountMuted,
   onLoadPrompts,
+  onTagRuleSaved,
   onSavePrompt,
   onResetPrompt,
   onLoadTokens,
@@ -334,7 +342,7 @@ export function SettingsModal({
   onLogoutAll,
   releaseNotes,
 }: SettingsModalProps): JSX.Element | null {
-  const { story_graph } = useFeatures()
+  const { story_graph, tag_taxonomy: hasTagReviewTab } = useFeatures()
   const hasFeedsTab = Boolean(
     onDiscover && onCreateFeed && onUpdateFeed && onDeleteFeed && onImportOPML,
   )
@@ -350,11 +358,12 @@ export function SettingsModal({
     if (hasSocialTab) tabs.push('social')
     tabs.push('ux')
     if (hasPromptsTab) tabs.push('prompts')
+    if (hasTagReviewTab) tabs.push('tag-review')
     if (hasCaptureTab) tabs.push('capture')
     if (hasAccountTab) tabs.push('account')
     if (hasReleasesTab) tabs.push('releases')
     return tabs
-  }, [hasFeedsTab, hasSocialTab, hasPromptsTab, hasCaptureTab, hasAccountTab, hasReleasesTab])
+  }, [hasFeedsTab, hasSocialTab, hasPromptsTab, hasTagReviewTab, hasCaptureTab, hasAccountTab, hasReleasesTab])
 
   const dialogRef = useRef<HTMLDivElement>(null)
   const feedsPaneRef = useRef<FeedsSettingsPaneHandle>(null)
@@ -1042,6 +1051,8 @@ export function SettingsModal({
                     </div>
                   </section>
                 </>
+              ) : activeTab === 'tag-review' ? (
+                <TagReviewPane isOffline={isOffline} onRuleSaved={onTagRuleSaved} />
               ) : activeTab === 'prompts' ? (
                 <div className="mx-auto w-full max-w-2xl space-y-3.5 px-4 py-4 sm:px-5">
                   <p className="rounded-lg border border-border-subtle bg-surface/60 px-3.5 py-3 text-[13px] leading-[1.45] text-muted">

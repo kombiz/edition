@@ -449,6 +449,7 @@ const streamMaxLimit = 200
 
 // GetStream returns one cursor-paginated page of a reading stream.
 func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*model.StreamPage, error) {
+	q.TagTaxonomy = s.features.TagTaxonomy
 	if !s.features.AITags {
 		q.Tag = ""
 	}
@@ -986,7 +987,7 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLin
 		}
 	}
 	if q.Tag != "" {
-		conditions = append(conditions, storyTagPredicate("article", "a.id", builder.arg(q.Tag)))
+		conditions = append(conditions, storyTagPredicate("article", "a.id", builder.arg(q.Tag), q.TagTaxonomy))
 	}
 	return conditions
 }
@@ -1382,7 +1383,7 @@ func clusterConditions(builder *statementBuilder, q model.StreamQuery, subjectID
 	}
 
 	if q.Tag != "" {
-		conditions = append(conditions, storyTagPredicate("cluster", "sc.id", builder.arg(q.Tag)))
+		conditions = append(conditions, storyTagPredicate("cluster", "sc.id", builder.arg(q.Tag), q.TagTaxonomy))
 	}
 	return conditions
 }

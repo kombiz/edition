@@ -320,6 +320,7 @@ function Reader({
   >(new Set<number>())
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [tagRulesVersion, setTagRulesVersion] = useState(0)
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('ux')
   const [settingsEditFeedId, setSettingsEditFeedId] = useState<number | null>(null)
   const [settingsAddFeedOpen, setSettingsAddFeedOpen] = useState(false)
@@ -1935,6 +1936,7 @@ function Reader({
               isOffline={store.isOffline}
               followedUpdates={features.followed_updates && !store.isOffline ? (
                 <FollowedUpdates
+                  key={tagRulesVersion}
                   onOpenStory={openFollowedUpdates}
                   onOpenAll={() => openFollowedUpdates()}
                 />
@@ -1974,7 +1976,7 @@ function Reader({
                     {activeTag} <span aria-hidden="true">×</span>
                   </button>
                   {features.subject_follows ? (
-                    <SubjectFollowButton key={activeTag} kind="tag" subject={activeTag} label={activeTag} disabled={store.isOffline} />
+                    <SubjectFollowButton key={`${activeTag}:${tagRulesVersion}`} kind="tag" subject={activeTag} label={activeTag} disabled={store.isOffline} />
                   ) : null}
                 </div>
               ) : null}
@@ -2134,6 +2136,10 @@ function Reader({
         onClose={closeSettings}
         isOffline={store.isOffline}
         initialTab={settingsInitialTab}
+        onTagRuleSaved={() => {
+          setTagRulesVersion((version) => version + 1)
+          void store.refresh()
+        }}
         initialEditFeedId={settingsEditFeedId}
         initialAddFeedOpen={settingsAddFeedOpen}
         feeds={store.sidebar?.feeds ?? []}

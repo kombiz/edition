@@ -82,6 +82,7 @@ jobs:
             web/test-results/**/social-brief-*.png
             web/test-results/**/subject-topic-*.png
             web/test-results/**/subject-tag-*.png
+            web/test-results/**/tag-review-*.png
           if-no-files-found: error
           retention-days: 7
 

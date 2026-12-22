@@ -139,12 +139,28 @@ func (s *EnrichmentService) RunJob(ctx context.Context, payload []byte) error {
 	}
 	if s.features.AITags {
 		var result struct{ Tags []string }
+		if s.features.TagTaxonomy {
+			hint, err := knownTagHint(ctx, s.db, input)
+			if err != nil {
+				return err
+			}
+			if hint != "" {
+				tagsPrompt += "\nPrefer these established tags when they fit. Introduce a new tag when needed. Existing tags: " + hint
+			}
+		}
 		if err := s.llm.GenerateJSON(ctx, s.model, tagsPrompt, input, &result); err != nil {
 			return fmt.Errorf("generate AI tags: %w", err)
 		}
 		tags := normalizeAITags(result.Tags)
 		if len(tags) < 2 {
 			return errors.New("AI tags must contain at least two distinct topic labels")
+		}
+		if s.features.TagTaxonomy {
+			aliases, err := loadTagAliases(ctx, s.db)
+			if err != nil {
+				return err
+			}
+			tags = canonicalTags(tags, aliases)
 		}
 		tagsJSON, err = json.Marshal(tags)
 		if err != nil {
@@ -242,7 +258,12 @@ func loadStoryEnrichment(ctx context.Context, d *db.DB, features config.Features
 	if err != nil {
 		return "", nil, err
 	}
-	return visibleStoryEnrichment(features, headline, tagsJSON)
+	headline, tags, err := visibleStoryEnrichment(features, headline, tagsJSON)
+	if err != nil || !features.TagTaxonomy || len(tags) == 0 {
+		return headline, tags, err
+	}
+	aliases, err := loadTagAliases(ctx, d)
+	return headline, canonicalTags(tags, aliases), err
 }
 
 func visibleStoryEnrichment(features config.Features, headline, tagsJSON string) (string, []string, error) {
