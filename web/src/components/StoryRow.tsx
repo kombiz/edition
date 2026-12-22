@@ -17,7 +17,7 @@ export interface StoryRowProps {
   swipeThreshold?: number
   swipeRightAction?: SwipeAction
   swipeLeftAction?: SwipeAction
-  onFocus: () => void
+  onOpen: () => void
   onSave: (articleId: number, isSaved: boolean) => void
   onTagSelect?: (tag: string) => void
 }
@@ -33,7 +33,7 @@ export function StoryRow({
   swipeThreshold,
   swipeRightAction,
   swipeLeftAction,
-  onFocus,
+  onOpen,
   onSave,
   onTagSelect,
 }: StoryRowProps): JSX.Element {
@@ -82,8 +82,9 @@ export function StoryRow({
               {/* The headline button covers the row. Other controls sit above it. */}
               <button
                 type="button"
+                aria-expanded={false}
                 title={headline === item.headline ? undefined : `Original headline: ${item.headline}`}
-                onClick={onFocus}
+                onClick={onOpen}
                 className="max-w-full text-left after:absolute after:inset-0 focus:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-cobalt md:truncate"
               >
                 {headline}

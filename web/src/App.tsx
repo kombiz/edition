@@ -25,7 +25,7 @@ import { ShortcutsModal } from './components/ShortcutsModal'
 import { Sidebar } from './components/Sidebar'
 import { SocialBrief } from './components/SocialBrief'
 import { SubjectFollowButton } from './components/SubjectFollowButton'
-import { StreamList } from './components/StreamList'
+import { itemKey, StreamList } from './components/StreamList'
 import { TopicManagerModal } from './components/TopicManagerModal'
 import { useDuoCoverGutter, type DuoGutterSide } from './hooks/useDuoCoverGutter'
 import { useInfiniteScroll } from './hooks/useInfiniteScroll'
@@ -161,6 +161,8 @@ const listScrollAdapter: ScrollAdapter = {
   ...defaultScrollAdapter,
   scrollNodeIntoView: (node) => node.scrollIntoView?.({ block: 'nearest' }),
 }
+
+const CHOOSE_SOURCE_HINT = 'Choose a source to save'
 
 const STREAM_LAYOUT_OPTIONS: ReadonlyArray<{ value: StreamLayoutPreference; label: string }> = [
   { value: 'list', label: 'List' },
@@ -357,6 +359,8 @@ function Reader({
   const pendingConnections = useRef<Pick<StreamItem, 'kind' | 'id'> | null>(null)
   const navLockRef = useRef(false)
   const layoutAnchorRef = useRef<StreamAnchor | null>(null)
+  const openedTargetRef = useRef<FocusTarget | null>(null)
+  const [openStoryKey, setOpenStoryKey] = useState<string | null>(null)
   const offlineShareNotice = pendingShareNotice(Boolean(store.isOffline))
   const shareHandledRef = useRef(false)
   const shareInFlightRef = useRef(false)
@@ -448,6 +452,7 @@ function Reader({
     setExpandedClusters(new Set())
     setPeekUnfolded(new Set())
     setManuallyUnreadKeys(new Set())
+    setOpenStoryKey(null)
   }, [scope, scopeId, sort, filter, query, activeTag])
 
   useEffect(() => {
@@ -497,6 +502,10 @@ function Reader({
       setPeekUnfolded((current) => addToSet(current, story.id))
       return
     }
+    if (listView && !items[index].is_dimmed && !isStoryOpen(items[index])) {
+      openStory(index)
+      return
+    }
     const card = document.querySelector<HTMLElement>(`[data-focus-key="item-${index}"]`)
     if (!card) return
     pendingConnections.current = null
@@ -506,7 +515,7 @@ function Reader({
     toggle?.focus({ preventScroll: true })
     const scrollTarget = toggle ?? card
     scrollTarget.scrollIntoView({ block: 'start' })
-  }, [scope, filter, items, peekUnfolded])
+  }, [scope, filter, items, peekUnfolded, listView, openStoryKey])
 
   // In List the selection stays put until its row scrolls off screen.
   useEffect(() => {
@@ -557,20 +566,100 @@ function Reader({
   useLayoutEffect(() => {
     const anchor = layoutAnchorRef.current
     layoutAnchorRef.current = null
-    if (!anchor) return
-    const itemIndex = restoreStreamAnchor(anchor, items)
-    if (itemIndex !== null) setFocus({ itemIndex, subIndex: null })
-  }, [listView])
+    const itemIndex = anchor && restoreStreamAnchor(anchor, items)
+    if (itemIndex !== null) {
+      setFocus((current) => current.itemIndex === itemIndex ? current : { itemIndex, subIndex: null })
+    }
+    const target = openedTargetRef.current
+    openedTargetRef.current = null
+    // Closing from far below keeps the reader there instead of on that row.
+    if (target && (itemIndex === null || itemIndex === target.itemIndex)) focusTargetControl(target)
+  }, [listView, openStoryKey])
 
   function setStreamLayout(streamLayout: StreamLayoutPreference): void {
     if (streamLayout === settings.streamLayout) return
-    // Hold scroll-driven focus and auto-read while the rows change height.
+    holdPlace(focus.itemIndex)
+    setFocus({ itemIndex: focus.itemIndex, subIndex: null })
+    setOpenStoryKey(null)
+    updateSettings({ streamLayout })
+  }
+
+  /** Keep a story at the same height while rows around it change size. */
+  function holdPlace(index: number): void {
+    // Hold scroll-driven focus and auto-read until the page settles.
     navLockRef.current = true
     window.setTimeout(() => {
       navLockRef.current = false
     }, 350)
-    layoutAnchorRef.current = captureStreamAnchor(items, focus.itemIndex)
-    updateSettings({ streamLayout })
+    layoutAnchorRef.current = captureStreamAnchor(items, index)
+  }
+
+  /** Move DOM focus with the reader, so Tab and Enter act on the open story. */
+  function focusTargetControl(target: FocusTarget): void {
+    const node = document.querySelector<HTMLElement>(`[data-focus-key="${focusKey(target)}"]`)
+    const control = node?.querySelector<HTMLElement>('h2 button') ?? node?.querySelector<HTMLElement>('button')
+    control?.focus({ preventScroll: true })
+    if (target.subIndex !== null) node?.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  function isStoryOpen(item: StreamItem): boolean {
+    return listView && itemKey(item) === openStoryKey
+  }
+
+  function openStory(index: number, subIndex: number | null = null): void {
+    const item = items[index]
+    if (!item) return
+    if (item.kind === 'article') {
+      ensureArticle(item.id)
+    } else if (defaultSourcesCollapsed) {
+      setExpandedClusters((current) => addToSet(current, item.id))
+    } else {
+      setFoldedClusters((current) => removeFromSet(current, item.id))
+    }
+    const target: FocusTarget = { itemIndex: index, subIndex }
+    setFocus(target)
+    if (isStoryOpen(item)) {
+      window.setTimeout(() => focusTargetControl(target), 0)
+      return
+    }
+    holdPlace(index)
+    openedTargetRef.current = target
+    setOpenStoryKey(itemKey(item))
+  }
+
+  function closeStory(): void {
+    const index = items.findIndex(isStoryOpen)
+    clearSourceHint()
+    setOpenStoryKey(null)
+    if (index < 0) return
+    holdPlace(index)
+    const target: FocusTarget = { itemIndex: index, subIndex: null }
+    openedTargetRef.current = target
+    setFocus(target)
+  }
+
+  function toggleStory(index: number): void {
+    if (items[index] && isStoryOpen(items[index])) closeStory()
+    else openStory(index)
+  }
+
+  /** Saving a grouped story needs one named source. */
+  function chooseSourceToSave(index: number): void {
+    // A muted story shows only its strip until it is unfolded.
+    if (items[index]?.is_dimmed) peekItem(items[index].id)
+    openStory(index, 0)
+    store.showToast({ message: CHOOSE_SOURCE_HINT })
+  }
+
+  /** The hint has done its job once a source is saved or the story closes. */
+  function clearSourceHint(): void {
+    if (store.toast?.message === CHOOSE_SOURCE_HINT) store.dismissToast()
+  }
+
+  function moveListSelection(target: FocusTarget): void {
+    // A control left focused would take the next Enter.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setFocus(target)
   }
 
   function selectScope(nextScope: StreamScope, nextScopeId?: number | null): void {
@@ -633,7 +722,8 @@ function Reader({
 
   function subCount(index: number): number {
     const item = items[index]
-    if (listView || !item || item.kind !== 'cluster') return 0
+    if (!item || item.kind !== 'cluster') return 0
+    if (listView && !isStoryOpen(item)) return 0
     if (item.is_dimmed && !peekUnfolded.has(item.id)) return 0
     const sourcesOpen = defaultSourcesCollapsed
       ? expandedClusters.has(item.id)
@@ -759,6 +849,11 @@ function Reader({
       return
     }
 
+    if (listView && !item.is_dimmed && !isStoryOpen(item)) {
+      openStory(focus.itemIndex)
+      return
+    }
+
     if (item.kind === 'cluster') {
       const sourcesOpen = defaultSourcesCollapsed
         ? expandedClusters.has(item.id)
@@ -813,6 +908,11 @@ function Reader({
       return
     }
 
+    if (listView && !item.is_dimmed) {
+      if (isStoryOpen(item)) closeStory()
+      return
+    }
+
     if (item.kind === 'cluster') {
       const sourcesOpen = defaultSourcesCollapsed
         ? expandedClusters.has(item.id)
@@ -850,6 +950,11 @@ function Reader({
       return
     }
 
+    if (listView && !item.is_dimmed) {
+      toggleStory(focus.itemIndex)
+      return
+    }
+
     if (item.kind === 'cluster') {
       toggleClusterSources(item.id)
       return
@@ -877,9 +982,14 @@ function Reader({
   function toggleSaveFocused(): void {
     const item = items[focus.itemIndex]
     if (!item) return
+    if (listView && item.kind === 'cluster' && focus.subIndex === null) {
+      chooseSourceToSave(focus.itemIndex)
+      return
+    }
     const article = articleForFocus()
     const articleId = article?.id ?? item.id
     const isSaved = article?.is_saved ?? item.is_saved
+    clearSourceHint()
     void store.toggleSave(articleId, !isSaved)
   }
 
@@ -919,6 +1029,10 @@ function Reader({
     }
 
     if (action === 'save') {
+      if (listView && item.kind === 'cluster') {
+        chooseSourceToSave(index)
+        return
+      }
       if (item.kind === 'cluster') {
         const savedIds = item.articles
           .filter((article) => articles[article.id]?.is_saved ?? article.is_saved)
@@ -1026,6 +1140,10 @@ function Reader({
         return
       }
     }
+    if (listView && openStoryKey) {
+      closeStory()
+      return
+    }
     if (item?.kind === 'article' && openArticles.has(item.id)) {
       setOpenArticles((current) => removeFromSet(current, item.id))
       return
@@ -1061,7 +1179,7 @@ function Reader({
     focus,
     itemCount: items.length,
     getSubCount: subCount,
-    onFocusChange: setFocus,
+    onFocusChange: listView ? moveListSelection : setFocus,
     onAdvancePast: listView ? () => {} : markAdvancedPast,
     onExpand: expandFocused,
     onCollapse: collapseFocused,
@@ -1084,6 +1202,7 @@ function Reader({
     onEscape: handleEscape,
     navLock: navLockRef,
     scroll: listView ? listScrollAdapter : undefined,
+    enterActivatesControls: listView,
   })
 
   const swipe = useSwipeTriage({
@@ -2087,6 +2206,8 @@ function Reader({
                 openArticles={openArticles}
                 foldedClusters={foldedClusters}
                 listView={listView}
+                openStoryKey={openStoryKey}
+                onToggleStory={toggleStory}
                 compactCards={compactCards}
                 defaultSourcesCollapsed={defaultSourcesCollapsed}
                 expandedClusters={expandedClusters}
@@ -2111,9 +2232,10 @@ function Reader({
                 onLoadPreviousCoverage={store.loadPreviousCoverage}
                 onArticleRead={handleArticleRead}
                 onClusterRead={handleClusterRead}
-                onSave={(articleId, isSaved) =>
+                onSave={(articleId, isSaved) => {
+                  clearSourceHint()
                   void store.toggleSave(articleId, isSaved)
-                }
+                }}
                 onRefetchSaved={async (articleId) => {
                   await store.refetchSaved(articleId)
                 }}

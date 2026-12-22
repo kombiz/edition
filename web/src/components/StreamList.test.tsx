@@ -204,11 +204,12 @@ describe('StreamList in List layout', () => {
     expect(screen.queryByTestId('story-context-toggle')).not.toBeInTheDocument()
   })
 
-  it('selects a story without reading or saving it, and saves only from the bookmark', () => {
-    const props = renderList([makeItem({ snippet: 'Short brief' }), makeCluster()])
+  it('opens a story without reading or saving it, and saves only from the bookmark', () => {
+    const onToggleStory = vi.fn()
+    const props = renderList([makeItem({ snippet: 'Short brief' }), makeCluster()], { onToggleStory })
 
     fireEvent.click(screen.getByRole('button', { name: 'Big story' }))
-    expect(props.onSelect).toHaveBeenCalledWith({ itemIndex: 1, subIndex: null })
+    expect(onToggleStory).toHaveBeenCalledWith(1)
     expect(props.onClusterRead).not.toHaveBeenCalled()
     expect(props.onSave).not.toHaveBeenCalled()
 
