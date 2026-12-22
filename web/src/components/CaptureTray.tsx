@@ -24,6 +24,7 @@ export function useCapture({ item, onTrackingChange, onStoryPatch }: CaptureOpti
   const [open, setOpen] = useState(false)
   const [tracked, setTracked] = useState(Boolean(item.is_tracked))
   const [trackingBusy, setTrackingBusy] = useState(false)
+  const [exportError, setExportError] = useState('')
   const [copiedMd, setCopiedMd] = useState<'idle' | 'copied' | 'downloaded'>('idle')
   const panelId = useId()
 
@@ -34,14 +35,17 @@ export function useCapture({ item, onTrackingChange, onStoryPatch }: CaptureOpti
   const toggleTrack = async (): Promise<void> => {
     if (trackingBusy) return
     setTrackingBusy(true)
+    setExportError('')
     try {
       if (tracked) {
         await apiClient.untrackStory(item.kind, item.id)
         setTracked(false)
         onStoryPatch?.(item, { is_tracked: false })
       } else {
-        await apiClient.trackStory(item.kind, item.id)
+        const story = await apiClient.trackStory(item.kind, item.id)
         setTracked(true)
+        // The server keeps tracking when an export fails, and reports it here.
+        setExportError(story.last_error ?? '')
         onStoryPatch?.(item, { is_tracked: true })
       }
       onTrackingChange?.()
@@ -86,6 +90,7 @@ export function useCapture({ item, onTrackingChange, onStoryPatch }: CaptureOpti
     tracked,
     trackingBusy,
     toggleTrack,
+    exportError,
     copiedMd,
     copyMarkdown,
     panelId,
@@ -128,7 +133,7 @@ export function CaptureToggle({
 }
 
 export function CaptureTray({ capture }: { capture: Capture }): JSX.Element {
-  const { tracked, trackingBusy, copiedMd, exportLabel } = capture
+  const { tracked, trackingBusy, exportError, copiedMd, exportLabel } = capture
   return (
     <div
       id={capture.panelId}
@@ -180,6 +185,11 @@ export function CaptureTray({ capture }: { capture: Capture }): JSX.Element {
           </span>
         </button>
       </div>
+      {exportError ? (
+        <p role="alert" className="mt-2 break-words text-[12.5px] leading-[1.45] text-crimson">
+          Tracking is on, but the export failed: {exportError}
+        </p>
+      ) : null}
     </div>
   )
 }
