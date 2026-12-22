@@ -130,6 +130,9 @@ test("J6 — Open a story in place and return to its row @smoke", async ({ page 
   await expect(story.getByRole("button", { name: "Close story" })).toBeVisible();
   await expect(story.getByText("Ars Technica").first()).toBeVisible();
   await expect(story.getByText("@gridwatcher.bsky.social")).toBeVisible();
+  // The open story keeps a readable margin inside the list.
+  expect((await story.getByRole("heading", { name: groupHeadline }).boundingBox())!.x -
+    (await story.boundingBox())!.x).toBeGreaterThanOrEqual(12);
   expect(Math.abs((await story.boundingBox())!.y - before)).toBeLessThan(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 

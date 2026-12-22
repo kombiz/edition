@@ -183,7 +183,7 @@ export function StreamList({
     <ul
       role="list"
       data-testid="stream-list"
-      className={`mx-auto divide-y divide-border bg-canvas py-2 ${listView ? 'max-w-[1180px] md:px-4' : 'max-w-[780px] safe-px-stream'}`}
+      className={`mx-auto divide-y divide-border bg-canvas py-2 ${listView ? 'edition-list-view max-w-[1180px] md:px-4' : 'max-w-[780px] safe-px-stream'}`}
     >
       {items.map((item, index) => {
         const isOpen = listView && itemKey(item) === openStoryKey

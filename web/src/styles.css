@@ -1004,7 +1004,12 @@ body {
   }
 }
 
-/* A List row opened in place keeps the card's reading width. */
-.edition-story-open [data-swipe-surface] > * {
+/* A card inside List keeps its reading width, and its own margin on a phone. */
+.edition-list-view [data-swipe-surface]:has(> [data-card-meta]) > * {
   max-width: 780px;
+}
+@media (max-width: 639px) {
+  .edition-list-view [data-swipe-surface]:has(> [data-card-meta]) {
+    padding-inline: 1rem;
+  }
 }
