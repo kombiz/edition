@@ -21,9 +21,10 @@ func (h *handlers) saveStoryCopy(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, status, map[string]any{"copy": saved, "created": created})
 }
 
-// listStoryCopies lists every copy, or the ones that contain ?q=.
+// listStoryCopies lists every copy, or the ones with ?tag= that contain ?q=.
 func (h *handlers) listStoryCopies(w http.ResponseWriter, r *http.Request) {
-	items, err := h.storyCopies.List(r.Context(), r.URL.Query().Get("q"))
+	values := r.URL.Query()
+	items, err := h.storyCopies.List(r.Context(), values.Get("q"), values.Get("tag"))
 	if err != nil {
 		writeServiceError(w, err)
 		return

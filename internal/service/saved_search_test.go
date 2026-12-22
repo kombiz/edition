@@ -161,7 +161,7 @@ func TestSavedSearchAcceptsManyWords(t *testing.T) {
 func TestStoryCopySearchFindsPublisher(t *testing.T) {
 	_, svc, clusterID, _ := copiesFixture(t)
 	saved, _ := saveCopy(t, svc, "cluster", clusterID)
-	hits, err := svc.List(context.Background(), "weekly reserve")
+	hits, err := svc.List(context.Background(), "weekly reserve", "")
 	if err != nil || len(hits) != 1 || hits[0].ID != saved.ID || hits[0].Match == nil || hits[0].Match.Title != "Pilot results" {
 		t.Errorf("List = %+v, %v", hits, err)
 	}

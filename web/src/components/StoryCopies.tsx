@@ -29,11 +29,14 @@ function matchLabel(match: NonNullable<StoryCopySummary['match']>): string {
 interface StoryCopiesProps {
   /** The page's search text. Empty lists every copy, newest first. */
   query: string
+  /** The page's tag filter, if any. */
+  tag?: string
   isOffline: boolean
+  onTagSelect?: (tag: string) => void
 }
 
-export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element | null {
-  const [results, setResults] = useState<{ search: string; items: StoryCopySummary[] } | null>(null)
+export function StoryCopies({ query, tag = '', isOffline, onTagSelect }: StoryCopiesProps): JSX.Element | null {
+  const [results, setResults] = useState<{ search: string; tag: string; items: StoryCopySummary[] } | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [showAll, setShowAll] = useState(false)
@@ -43,10 +46,10 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
   useEffect(() => {
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
-      apiClient.listStoryCopies(search, controller.signal)
+      apiClient.listStoryCopies(search, tag, controller.signal)
         .then((items) => {
           if (controller.signal.aborted) return
-          setResults({ search, items })
+          setResults({ search, tag, items })
           setFailed(false)
         })
         .catch(() => {
@@ -59,7 +62,7 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [search, attempt])
+  }, [search, tag, attempt])
 
   const reload = (): void => setAttempt((value) => value + 1)
   useEffect(() => {
@@ -67,8 +70,9 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
     return () => window.removeEventListener(STORY_COPY_SAVED, reload)
   }, [])
   // Never show one search's copies under another.
-  const searching = Boolean(results?.items.length) && results?.search !== search
-  const copies = results?.search === search ? results.items : null
+  const current = results?.search === search && results.tag === tag
+  const searching = Boolean(results?.items.length) && !current
+  const copies = current ? results.items : null
   if (!failed && !searching && !copies?.length) return null
   const shown = showAll ? copies : copies?.slice(0, SHOWN_AT_FIRST)
 
@@ -116,6 +120,7 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
                 <CopyContents
                   summary={item}
                   isOffline={isOffline}
+                  onTagSelect={onTagSelect}
                   onNewVersion={(id) => {
                     setOpenId(id)
                     reload()
@@ -140,11 +145,12 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
 interface CopyContentsProps {
   summary: StoryCopySummary
   isOffline: boolean
+  onTagSelect?: (tag: string) => void
   onNewVersion: (id: number) => void
   onDeleted: () => void
 }
 
-function CopyContents({ summary, isOffline, onNewVersion, onDeleted }: CopyContentsProps): JSX.Element {
+function CopyContents({ summary, isOffline, onTagSelect, onNewVersion, onDeleted }: CopyContentsProps): JSX.Element {
   const [copy, setCopy] = useState<StoryCopy | null>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -186,6 +192,13 @@ function CopyContents({ summary, isOffline, onNewVersion, onDeleted }: CopyConte
 
   return (
     <div data-testid="story-copy" className="mb-3 mt-1 rounded-lg border border-border-subtle bg-surface/60 px-4 py-3">
+      {onTagSelect && summary.tags.length > 0 ? (
+        <div aria-label="Tags" role="group" className="mb-3 flex flex-wrap gap-1.5">
+          {summary.tags.map((tag) => (
+            <button key={tag} type="button" onClick={() => onTagSelect(tag)} className="min-h-11 rounded-full border border-border px-2.5 text-xs text-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt sm:min-h-7">{tag}</button>
+          ))}
+        </div>
+      ) : null}
       {copy ? (
         <>
           {copy.summary_html ? (

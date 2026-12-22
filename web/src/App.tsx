@@ -2167,9 +2167,6 @@ function Reader({
                   onSaveUrl={(input) => store.saveUrl(input)}
                 />
               ) : null}
-              {store.scope === 'saved' && features.story_copies ? (
-                <StoryCopies query={query} isOffline={store.isOffline} />
-              ) : null}
               {features.subject_follows && activeTopic ? (
                 <div className="safe-px-stream">
                   <div className="mx-auto max-w-[780px] pt-3">
@@ -2191,6 +2188,14 @@ function Reader({
                     <SubjectFollowButton key={`${activeTag}:${tagRulesVersion}`} kind="tag" subject={activeTag} label={activeTag} disabled={store.isOffline} />
                   ) : null}
                 </div>
+              ) : null}
+              {store.scope === 'saved' && features.story_copies ? (
+                <StoryCopies
+                  query={query}
+                  tag={activeTag}
+                  isOffline={store.isOffline}
+                  onTagSelect={features.ai_tags ? store.setTag : undefined}
+                />
               ) : null}
               {scope === 'social' && features.social_brief ? (
                 <SocialBrief initialWindow={sort === 'shares' ? shareWindow : '24h'} isOffline={store.isOffline} />

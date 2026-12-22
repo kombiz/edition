@@ -305,10 +305,19 @@ func (s *StoryCopyService) Get(ctx context.Context, id int64) (*StoryCopy, error
 	return out, rows.Err()
 }
 
-// List returns copies newest first. With a query, it returns the copies that
+// List returns copies newest first, limited to one tag if given. With a query, it returns the copies that
 // contain it, best match first, each with the passage that matched.
-func (s *StoryCopyService) List(ctx context.Context, query string) ([]StoryCopySummary, error) {
-	rows, err := s.db.Query(ctx, storyCopySummarySQL+` ORDER BY c.created_at DESC, c.id DESC`)
+func (s *StoryCopyService) List(ctx context.Context, query, tag string) ([]StoryCopySummary, error) {
+	b := &statementBuilder{}
+	where := ""
+	if tag != "" && s.features.AITags {
+		match := "tag.value = requested.slug"
+		if s.features.TagTaxonomy {
+			match = tagTaxonomyMatchSQL("tag.value", "requested.slug")
+		}
+		where = ` WHERE EXISTS (SELECT 1 FROM (SELECT ` + b.arg(tag) + ` AS slug) requested JOIN json_each(c.tags) tag WHERE ` + match + `)`
+	}
+	rows, err := s.db.Query(ctx, storyCopySummarySQL+where+` ORDER BY c.created_at DESC, c.id DESC`, b.args...)
 	if err != nil {
 		return nil, fmt.Errorf("list story copies: %w", err)
 	}

@@ -149,6 +149,10 @@ the comment that matched and a link to it. Words the article lacks must all be i
 the same comment. Comments need a connection: offline, Saved searches the
 articles, their sources, authors and notes.
 
+With AI tags on, choose a tag on a saved article or in an open story copy. Saved
+then shows only the articles and copies with that tag. Clear the tag to see
+everything again.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.

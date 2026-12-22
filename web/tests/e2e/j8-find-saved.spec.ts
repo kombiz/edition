@@ -33,4 +33,19 @@ test("J8 — Find a saved article by what you remember @smoke", async ({ page, b
   if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
     await page.screenshot({ path: test.info().outputPath(`saved-search-${page.viewportSize()!.width}.png`) });
   }
+
+  // One tag filters the saved articles and the story copies together.
+  await box.fill("");
+  const copies = page.getByRole("region", { name: "Story copies" });
+  await expect(copies.getByRole("button", { name: /Museum extends/ })).toBeVisible();
+  await copies.getByRole("button", { name: /ferry charging pier/ }).click();
+  await copies.getByRole("button", { name: "ferries", exact: true }).click();
+  await expect(copies.getByRole("button", { name: /Museum extends/ })).toHaveCount(0);
+  await expect(copies.getByRole("button", { name: /ferry charging pier/ })).toBeVisible();
+  await expect(results).toHaveText(["Island route tries electric ferries"]);
+  if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
+    await page.screenshot({ path: test.info().outputPath(`saved-search-tag-${page.viewportSize()!.width}.png`) });
+  }
+  await page.getByRole("button", { name: "Clear tag filter: ferries" }).click();
+  await expect(copies.getByRole("button", { name: /Museum extends/ })).toBeVisible();
 });
