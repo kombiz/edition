@@ -46,6 +46,22 @@ describe('stream anchor', () => {
     expect(visibleStreamIndex(0, 0)).toBeNull()
   })
 
+  it('does not count a row hidden behind the phone tab bar as visible', () => {
+    layout([{ top: 100, height: 60 }, { top: 700, height: 60 }])
+    const tabs = document.createElement('nav')
+    tabs.dataset.testid = 'mobile-tab-bar'
+    document.body.append(tabs)
+    tabs.getBoundingClientRect = () => new DOMRect(0, 690, 390, 58)
+    expect(visibleStreamIndex(2, 1)).toBe(0)
+
+    // The side rail and a hidden bar cover nothing at the bottom.
+    tabs.dataset.duoGutter = 'right'
+    expect(visibleStreamIndex(2, 1)).toBe(1)
+    delete tabs.dataset.duoGutter
+    tabs.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0)
+    expect(visibleStreamIndex(2, 1)).toBe(1)
+  })
+
   it('keeps a half-scrolled tall card in view when it becomes a short row', () => {
     layout([{ top: -600, height: 800 }, { top: 200, height: 300 }, { top: 500, height: 300 }])
     const anchor = captureStreamAnchor(items, 0)!

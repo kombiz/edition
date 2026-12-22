@@ -88,6 +88,16 @@ test("J6 — Skim List without reading or fetching anything @smoke", async ({ pa
   await page.mouse.wheel(0, 1200);
   await expect.poll(async () => Number(await selected.getAttribute("data-focus-index"))).toBeGreaterThan(20);
 
+  // So does scrolling back until the row is under the phone tab bar.
+  if (width < 768) {
+    const tabsTop = (await page.getByTestId("mobile-tab-bar").boundingBox())!.y;
+    const hidden = await selected.getAttribute("data-focus-index");
+    const row = page.locator(`[data-focus-index="${hidden}"]`);
+    await page.mouse.wheel(0, Math.round((await row.boundingBox())!.y - tabsTop - 2));
+    await expect(selected).not.toHaveAttribute("data-focus-index", hidden!);
+    await expect.poll(async () => (await selected.boundingBox())!.y).toBeLessThan(tabsTop);
+  }
+
   // Auto-read would have fired by now.
   await page.waitForTimeout(500);
   expect(sideEffects).toEqual([]);
