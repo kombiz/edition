@@ -124,6 +124,7 @@ func (s *RetentionService) articleCriteria(opts PruneOptions, now time.Time) (st
 	criteria := `is_saved = 0
 		AND feed_id NOT IN (SELECT id FROM feeds WHERE kind = 'manual')
 		AND id NOT IN (` + trackedArticleIDs + `)
+		AND id NOT IN (SELECT article_id FROM personal_tags)
 		AND (` + strings.Join(clauses, " OR ") + `)`
 	return criteria, args
 }

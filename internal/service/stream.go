@@ -947,8 +947,13 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLin
 	conditions := make([]string, 0, 5)
 	switch q.Scope {
 	case "all", "topic":
+		notClipped := "f.kind != 'manual'"
+		if q.Scope == "all" && q.Tag != "" {
+			// A tag the reader chose also finds pages they clipped and tagged.
+			notClipped = "(f.kind != 'manual' OR a.id IN (SELECT article_id FROM personal_tags))"
+		}
 		conditions = append(conditions,
-			"f.kind != 'manual'",
+			notClipped,
 			`NOT EXISTS (SELECT 1 FROM story_cluster_articles sca WHERE sca.article_id = a.id)`)
 	case "social":
 		conditions = append(conditions,
@@ -1630,6 +1635,13 @@ func (s *StreamService) GetArticle(ctx context.Context, id int64) (*model.Articl
 	article.AIHeadline, article.AITags, err = loadStoryEnrichment(ctx, s.db, s.features, "article", id)
 	if err != nil {
 		return nil, err
+	}
+	if s.features.AITags {
+		mine, err := loadPersonalTags(ctx, s.db, s.features, "article", []int64{id})
+		if err != nil {
+			return nil, err
+		}
+		article.MyTags, article.AITags = mine[id], withoutTags(article.AITags, mine[id])
 	}
 	return &article, nil
 }

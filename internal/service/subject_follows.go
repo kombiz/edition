@@ -116,9 +116,8 @@ SELECT kind, id, label FROM topic_matches
 UNION
 SELECT r.kind, r.id, sf.tag
 FROM recent r
-JOIN story_ai_enrichment e ON e.kind = r.kind AND e.target_id = r.id
-JOIN json_each(e.ai_tags_json) tag
-JOIN subject_follows sf ON sf.tag = tag.value
+JOIN story_tags st ON st.kind = r.kind AND st.target_id = r.id
+JOIN subject_follows sf ON sf.tag = st.tag
 	AND ((SELECT include_history FROM follow_window) OR r.published > sf.followed_at)
 WHERE ?
 ORDER BY 1, 2, 3

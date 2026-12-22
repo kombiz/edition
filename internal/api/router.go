@@ -178,6 +178,11 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("POST /api/editions/refresh", auth.RequireAuth(http.HandlerFunc(h.refreshEdition)))
 	mux.Handle("GET /api/clusters/{id}/previous-coverage", auth.RequireAuth(http.HandlerFunc(h.clusterPreviousCoverage)))
 	mux.Handle("GET /api/articles/{id}/previous-coverage", auth.RequireAuth(http.HandlerFunc(h.articlePreviousCoverage)))
+	if h.features.PersonalTags {
+		mux.Handle("GET /api/tags", auth.RequireAuth(http.HandlerFunc(h.listPersonalTags)))
+		mux.Handle("PUT /api/stories/{kind}/{id}/tags/{tag}", auth.RequireAuth(http.HandlerFunc(h.setPersonalTag)))
+		mux.Handle("DELETE /api/stories/{kind}/{id}/tags/{tag}", auth.RequireAuth(http.HandlerFunc(h.setPersonalTag)))
+	}
 	if h.features.TagTaxonomy {
 		mux.Handle("GET /api/settings/tag-review", auth.RequireAuth(http.HandlerFunc(h.tagReview)))
 		mux.Handle("PUT /api/settings/tag-review/rule", auth.RequireAuth(http.HandlerFunc(h.saveTagRule)))
