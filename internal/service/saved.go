@@ -213,12 +213,13 @@ func (s *SavedService) FillText(ctx context.Context, id int64) error {
 		return err
 	}
 	var isSaved bool
-	var feedText string
-	if err := s.db.QueryRow(ctx, `SELECT is_saved, COALESCE(content_text, '') FROM articles WHERE id = ?`, id).
-		Scan(&isSaved, &feedText); err != nil {
+	var feedText, pageText string
+	if err := s.db.QueryRow(ctx, `SELECT is_saved, COALESCE(content_text, ''), COALESCE(extracted_text, '') FROM articles WHERE id = ?`, id).
+		Scan(&isSaved, &feedText, &pageText); err != nil {
 		return fmt.Errorf("load saved text %d: %w", id, err)
 	}
-	if !isSaved || target.ExtractionStatus == "ok" {
+	// A failed refetch keeps the earlier page text, which may be the fuller one.
+	if !isSaved || target.ExtractionStatus == "ok" || strings.TrimSpace(pageText) != "" {
 		return nil
 	}
 

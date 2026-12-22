@@ -975,6 +975,7 @@ func TestSavedServiceFillText(t *testing.T) {
 		{"keeps feed text when the page fails", feedText, "none", true, 403, 1, "failed", ""},
 		{"leaves fetched text alone", feedText, "ok", true, 200, 0, "ok", "earlier text"},
 		{"skips an article unsaved meanwhile", feedText, "none", false, 200, 0, "none", ""},
+		{"keeps an earlier page after a failed refetch", feedText, "refetch failed", true, 200, 0, "failed", "earlier text"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := db.NewTestDB(t)
@@ -990,9 +991,12 @@ func TestSavedServiceFillText(t *testing.T) {
 				_, _ = w.Write([]byte(readableSavedPage("Own page", "ownpageword")))
 			}))
 			defer upstream.Close()
-			extracted := ""
-			if tc.status == "ok" {
+			status, extracted := tc.status, ""
+			switch status {
+			case "ok":
 				extracted = "earlier text"
+			case "refetch failed":
+				status, extracted = "failed", "earlier text"
 			}
 			var feedID, id int64
 			if err := d.WriteQueryRow(ctx, `INSERT INTO feeds (kind, url, title) VALUES ('rss', 'https://feed.example/rss', 'Feed') RETURNING id`).Scan(&feedID); err != nil {
@@ -1001,7 +1005,7 @@ func TestSavedServiceFillText(t *testing.T) {
 			if err := d.WriteQueryRow(ctx, `INSERT INTO articles
 				(feed_id, guid, url, title, content_html, content_text, extracted_text, extraction_status, linked_urls, source_meta, is_saved, published_at)
 				VALUES (?, 'g', 'https://feed.example/own-page', 'Chosen', ?, ?, ?, ?, '["https://other.example/linked-page"]', '{"note":"keep me"}', ?, ?) RETURNING id`,
-				feedID, tc.feedText, tc.feedText, extracted, tc.status, tc.saved, db.Now()).Scan(&id); err != nil {
+				feedID, tc.feedText, tc.feedText, extracted, status, tc.saved, db.Now()).Scan(&id); err != nil {
 				t.Fatal(err)
 			}
 			queue := &savedEnqueuer{}
