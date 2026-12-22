@@ -642,6 +642,8 @@ function Reader({
 
   /** Saving a grouped story needs one named source. */
   function chooseSourceToSave(index: number): void {
+    // A muted story shows only its strip until it is unfolded.
+    if (items[index]?.is_dimmed) peekItem(items[index].id)
     openStory(index, 0)
     store.showToast({ message: 'Choose a source to save' })
   }

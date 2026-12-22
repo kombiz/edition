@@ -3438,6 +3438,19 @@ describe('App', () => {
       expect(within(rowFor('Cluster Fixture Headline')).getByText('Has a saved source')).toBeInTheDocument()
     })
 
+    it('shows the sources of a muted group before S saves one', async () => {
+      const fetchMock = await openList({
+        'GET /api/stream': () => jsonResponse({ items: [standaloneItem, { ...clone(clusterItem), is_dimmed: true }], has_more: false }),
+      })
+      key('n')
+      expect(screen.queryByText('Member Alpha Title')).not.toBeInTheDocument()
+      key('s')
+      expect(await screen.findByText('Member Alpha Title')).toBeInTheDocument()
+      expect(focusedKey()).toBe('sub-1-0')
+      key('s')
+      await waitFor(() => expect(postBodies(fetchMock, '/api/articles/2/save')).toHaveLength(1))
+    })
+
     it('does not act on a control left focused after moving with J', async () => {
       const fetchMock = await openList()
       const user = userEvent.setup()
