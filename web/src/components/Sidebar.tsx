@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { apiClient } from '../api/client'
 import type {
   Category,
+  PersonalTags,
   SidebarData,
   SidebarFeed,
   SidebarTopic,
@@ -9,6 +11,7 @@ import type {
 } from '../api/types'
 import { useFeatures } from '../state/features'
 import { formatAge } from '../lib/format'
+import { PERSONAL_TAGS_CHANGED } from './StoryTags'
 import {
   IconChevron,
   IconCloudOff,
@@ -27,6 +30,8 @@ export interface SidebarProps {
   mobileOpen?: boolean
   onCloseMobile?: () => void
   onSelectScope: (scope: StreamScope, scopeId?: number | null) => void
+  activeTag?: string
+  onSelectTag?: (tag: string) => void
   onTopicFeedback: (topicId: number, value: -1 | 0 | 1) => void
   onAddFeed?: () => void
   onOpenSettings?: () => void
@@ -95,6 +100,30 @@ const feedbackBase =
   'flex h-11 w-11 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt md:h-6 md:w-6 md:rounded-md'
 const feedbackIdle = 'text-subtle hover:bg-surface-hover hover:text-ink'
 
+/** Your tags, or null until they load. A failed load keeps the last list. */
+function useMyTags(enabled: boolean): PersonalTags['mine'] | null {
+  const [mine, setMine] = useState<PersonalTags['mine'] | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    let latest = new AbortController()
+    const load = (): void => {
+      latest.abort()
+      const controller = new AbortController()
+      latest = controller
+      apiClient.getPersonalTags(controller.signal)
+        .then((tags) => { if (!controller.signal.aborted) setMine(tags.mine) })
+        .catch(() => {})
+    }
+    load()
+    window.addEventListener(PERSONAL_TAGS_CHANGED, load)
+    return () => {
+      latest.abort()
+      window.removeEventListener(PERSONAL_TAGS_CHANGED, load)
+    }
+  }, [enabled])
+  return enabled ? mine : null
+}
+
 export function Sidebar({
   sidebar,
   activeScope,
@@ -102,6 +131,8 @@ export function Sidebar({
   mobileOpen = false,
   onCloseMobile,
   onSelectScope,
+  activeTag = '',
+  onSelectTag,
   onTopicFeedback,
   onAddFeed,
   onOpenSettings,
@@ -133,10 +164,12 @@ export function Sidebar({
     return groupFeeds(feeds, sidebar?.categories ?? [])
   }, [sidebar, feedQuery])
 
-  const { tracked_updates: trackedUpdates } = useFeatures()
+  const { tracked_updates: trackedUpdates, personal_tags: personalTags } = useFeatures()
+  const myTags = useMyTags(personalTags && !isOffline)
+  const openTag = activeScope === 'all' && myTags?.some(({ tag }) => tag === activeTag) ? activeTag : ''
 
   function isSelected(scope: StreamScope, id?: number): boolean {
-    if (activeScope !== scope) return false
+    if (activeScope !== scope || openTag) return false
     if (scope === 'tracked') return true
     if (scope === 'frontpage' || scope === 'all' || scope === 'saved' || scope === 'social') return true
     return scopeId === id
@@ -316,6 +349,29 @@ export function Sidebar({
               })}
             </div>
           </section>
+
+          {myTags && onSelectTag ? (
+            <section aria-labelledby="my-tags-heading" className="mt-6">
+              <h2 id="my-tags-heading" className="px-2.5 pb-1.5 text-[13px] font-medium text-muted">My tags</h2>
+              {myTags.length === 0 ? (
+                <p className="px-2.5 text-[13px] leading-[1.45] text-subtle">Choose + Tag on a story to start a list here.</p>
+              ) : null}
+              <div className="space-y-0.5">
+                {myTags.map(({ tag, count }) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-current={openTag === tag ? 'page' : undefined}
+                    onClick={() => onSelectTag(tag)}
+                    className={`${rowBase} ${openTag === tag ? rowSelected : rowIdle}`}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{tag}</span>{' '}
+                    <span className="shrink-0 text-[13px] tabular-nums text-muted">{count}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           <section className="mt-6 border-t border-border pt-4">
             <div className="flex items-center justify-between gap-1 px-2.5 py-0.5">
