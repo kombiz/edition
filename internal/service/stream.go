@@ -963,7 +963,9 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLin
 	if q.Filter == "unread" {
 		conditions = append(conditions, "NOT a.is_read")
 	}
-	if q.Query != "" {
+	if q.Query != "" && q.Scope == "saved" {
+		conditions = append(conditions, savedSearchCondition(builder, q.Query))
+	} else if q.Query != "" {
 		if fts := db.FormatFTSQuery(q.Query); fts != "" {
 			conditions = append(conditions,
 				"a.id IN (SELECT rowid FROM articles_fts WHERE articles_fts MATCH "+builder.arg(fts)+")")

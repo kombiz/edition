@@ -185,6 +185,16 @@ describe('queryLocalStream', () => {
     )
     expect(savedAll.page.items.map((i) => i.id)).toEqual([30])
 
+    // Your own note finds a saved article offline, in Saved only.
+    const noted: LocalCorpus = {
+      ...baseCorpus,
+      articles: baseCorpus.articles.map((article) => ({ ...article, note: 'Weekend read' })),
+    }
+    const byNote = (scope: 'saved' | 'all') =>
+      queryLocalStream(noted, { scope, sort: 'chrono', filter: 'all', q: 'weekend' }, NOW).page.items.map((i) => i.id)
+    expect(byNote('saved')).toEqual([30])
+    expect(byNote('all')).toEqual([])
+
     // Offline full-text search matches across headlines and overview text.
     const search = queryLocalStream(
       baseCorpus,
