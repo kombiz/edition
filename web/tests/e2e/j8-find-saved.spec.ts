@@ -19,4 +19,18 @@ test("J8 — Find a saved article by what you remember @smoke", async ({ page, b
     await box.fill("nothing matches this");
     await expect(results).toHaveCount(0);
   }
+  await expect(page.getByTestId("comment-match")).toHaveCount(0);
+
+  // A comment on the story, with a word from the article. The result says why.
+  await box.fill("ferries gulls");
+  await expect(results).toHaveText(["Island route tries electric ferries"]);
+  await expect(page.getByTestId("comment-match")).toHaveText(
+    "Comment by @dockside.bsky.social: The night crossings were so quiet you could hear the gulls.",
+  );
+  await expect(page.getByRole("link", { name: "Comment by @dockside.bsky.social" }))
+    .toHaveAttribute("href", "https://bsky.app/profile/dockside.bsky.social/post/1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
+    await page.screenshot({ path: test.info().outputPath(`saved-search-${page.viewportSize()!.width}.png`) });
+  }
 });

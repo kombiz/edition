@@ -144,6 +144,11 @@ the live story, and a copy opened before can be read offline.
   from different places: `harbor electric` finds an article from Harbor Ledger
   about electric ferries. Story copies can be found by their source names too.
 
+Then search for words from a comment you remember. The saved article appears with
+the comment that matched and a link to it. Words the article lacks must all be in
+the same comment. Comments need a connection: offline, Saved searches the
+articles, their sources, authors and notes.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.
