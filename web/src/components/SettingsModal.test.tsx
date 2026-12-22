@@ -710,6 +710,27 @@ describe('SettingsModal', () => {
     expect(await screen.findByText('Story cluster overview')).toBeInTheDocument()
   })
 
+  it('locks a prompt while it saves, so no edit is lost', async () => {
+    const user = userEvent.setup()
+    const pendingSave = deferred<PromptSetting>()
+    renderPromptModal({ onSavePrompt: vi.fn().mockReturnValueOnce(pendingSave.promise) })
+    await openPromptsTab(user)
+    const field = screen.getByRole('textbox', { name: 'Story cluster overview' })
+    await user.clear(field)
+    await user.type(field, 'Saved text')
+    await user.click(within(screen.getByRole('region', { name: 'Story cluster overview' })).getByRole('button', { name: 'Save prompt' }))
+
+    await user.type(field, ' and more')
+    expect(field).toHaveValue('Saved text')
+    expect(screen.getByRole('textbox', { name: topicPrompt.title })).not.toHaveAttribute('readonly')
+
+    await act(async () => {
+      pendingSave.resolve({ ...clusterPrompt, prompt: 'Saved text', is_custom: true })
+      await pendingSave.promise
+    })
+    expect(field).not.toHaveAttribute('readonly')
+  })
+
   it('does not overwrite a fresh draft when a save from a closed session resolves', async () => {
     const user = userEvent.setup()
     const pendingSave = deferred<PromptSetting>()
@@ -1179,6 +1200,24 @@ describe('SettingsModal Capture tab', () => {
       expect(screen.queryByText('iPhone Shortcut')).not.toBeInTheDocument(),
     )
     expect(screen.getByText('No API tokens yet.')).toBeInTheDocument()
+  })
+
+  it('hides a new token once it is revoked, but not when another one is', async () => {
+    const user = userEvent.setup()
+    const props = renderCaptureModal()
+    await openCaptureTab(user)
+    await user.type(screen.getByRole('textbox', { name: 'Token name' }), 'Laptop CLI')
+    await user.click(screen.getByRole('button', { name: 'Create token' }))
+    await screen.findByTestId('created-token-plaintext')
+
+    // The new token is listed first.
+    await user.click(screen.getAllByRole('button', { name: 'Revoke' })[1])
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1))
+    expect(screen.getByTestId('created-token-plaintext')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Revoke' }))
+    await waitFor(() => expect(screen.queryByTestId('created-token-plaintext')).not.toBeInTheDocument())
+    expect(props.onDeleteToken).toHaveBeenCalledTimes(2)
   })
 
   it('disables token management and explains the offline state', async () => {
