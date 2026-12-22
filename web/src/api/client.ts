@@ -40,6 +40,7 @@ import type {
   StreamItem,
   StreamPage,
   StreamScope,
+  SocialBriefResult,
   StreamSort,
   SyncSnapshot,
   TopicPreview,
@@ -378,6 +379,15 @@ export const apiClient = {
       next_cursor: page.next_cursor ?? undefined,
       has_more: Boolean(page.has_more),
     }
+  },
+
+  generateSocialBrief(window: ShareWindow, signal: AbortSignal): Promise<SocialBriefResult> {
+    return request<SocialBriefResult>('/api/social/brief', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ window }),
+      signal,
+    })
   },
 
   getArticle(id: number): Promise<Article> {

@@ -23,6 +23,7 @@ import { SettingsModal, type SettingsTab } from './components/SettingsModal'
 import { SetupScreen } from './components/SetupScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
 import { Sidebar } from './components/Sidebar'
+import { SocialBrief } from './components/SocialBrief'
 import { StreamList } from './components/StreamList'
 import { TopicManagerModal } from './components/TopicManagerModal'
 import { useDuoCoverGutter, type DuoGutterSide } from './hooks/useDuoCoverGutter'
@@ -1965,6 +1966,9 @@ function Reader({
                     {activeTag} <span aria-hidden="true">×</span>
                   </button>
                 </div>
+              ) : null}
+              {scope === 'social' && features.social_brief ? (
+                <SocialBrief initialWindow={sort === 'shares' ? shareWindow : '24h'} isOffline={store.isOffline} />
               ) : null}
               <StreamList
                 items={items}

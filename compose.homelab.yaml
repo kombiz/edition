@@ -25,6 +25,7 @@ services:
       LUNAROUTE_BASE_URL: http://ai-bridge:8090/v1
       LUNAROUTE_API_KEY: bridge-managed
       EDITION_FEATURE_SOCIAL_MOST_SHARED: "true"
+      EDITION_FEATURE_SOCIAL_BRIEF: "true"
       EDITION_FEATURE_AI_HEADLINES: "true"
       EDITION_FEATURE_AI_TAGS: "true"
       EDITION_FEATURE_STORY_GRAPH: "true"

@@ -25,6 +25,7 @@ the local bridge.
 | `EDITION_FEATURE_AI_HEADLINES` | `false` | Shows generated headlines on story cards and dossiers when available. |
 | `EDITION_FEATURE_STORY_GRAPH` | `false` | Puts source articles, social posts, and previous coverage in one collapsed Connections drawer. Capture preserves links between sources in Markdown, Karakeep notes, and webhook JSON. The homelab overlay enables it. |
 | `EDITION_FEATURE_FOLLOWED_UPDATES` | `false` | Shows recent tracked story updates on the Front Page. Requires Tracked Stories. The homelab overlay enables it. |
+| `EDITION_FEATURE_SOCIAL_BRIEF` | `false` | Enables an on-demand AI brief of the most reposted posts in Social Links. Requires a configured text model. The homelab overlay enables it. |
 | `EDITION_FEATURE_TRACKED_UPDATES` | `false` | Adds Tracked Stories and marks new sources and discussion posts in Connections. Requires Connections and a configured archive. The homelab overlay enables it. |
 | `EDITION_FEATURE_AI_TAGS` | `false` | Adds topic chips to cards and merges AI tags with topics in dossier exports. Click a chip to filter the stream. |
 | `EDITION_ARCHIVE_DIR` | Empty | Writes Markdown dossiers to this path. |

@@ -28,4 +28,23 @@ test("J4 — Find more stories with an AI tag @smoke", async ({ page }) => {
   await clear.click();
   await expect(cluster).toBeVisible();
   await expect(clear).toHaveCount(0);
+
+  const width = page.viewportSize()?.width ?? 1280;
+  if (width < 768) {
+    await page.getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("button", { name: "Library" }).click();
+  }
+  await page.getByRole("navigation", { name: "Scopes" })
+    .getByRole("button", { name: /^Social Links/ }).click();
+
+  const brief = page.getByRole("region", { name: "Social brief" });
+  await brief.getByRole("combobox", { name: "Social brief time window" }).selectOption("6h");
+  await brief.getByRole("button", { name: "Summarize shared posts" }).click();
+  await expect(brief.getByText("Grid Watcher reports faster utility interconnections.")).toBeVisible();
+  await expect(brief.getByRole("link", { name: /gridwatcher.*11 reposts/ }))
+    .toHaveAttribute("href", "https://bsky.app/profile/gridwatcher.bsky.social/post/1");
+  if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
+    await brief.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath(`social-brief-${width}.png`) });
+  }
 });

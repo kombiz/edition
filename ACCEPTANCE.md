@@ -77,3 +77,10 @@ older sources. The marker stays until acknowledged.
 
 If the reading session expires, the reader can select **Refresh** at the bottom
 of the list. Edition opens the first page of the same feed and filter.
+
+## Social brief in J4
+
+Open **Social Links**, select a time window, and choose **Summarize shared posts**.
+Edition shows an AI summary of the posts with the highest reported repost counts
+in that window. Each takeaway links to the original posts. The existing smoke
+journey uses a seeded social post and a local fixture for the AI provider.
