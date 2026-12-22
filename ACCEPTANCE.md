@@ -83,6 +83,19 @@ older sources. The marker stays until acknowledged.
 If the reading session expires, the reader can select **Refresh** at the bottom
 of the list. Edition opens the first page of the same feed and filter.
 
+## J6 — Scan a feed in List without losing your place @smoke
+
+- **Who** A reader with many stories to get through.
+- **Start** Open the local fixture's **Paging reports** feed, with List enabled on
+  the server and Cards selected.
+- **Steps** Scroll partway down, select **List**, then select **Cards**. On a phone,
+  both choices are in **Stream options**.
+- **What they see** The same story stays in view after each switch, at the same
+  height. If its top was hidden, it returns just below the header. Reloading the
+  page keeps the chosen layout. The card size preference does not change.
+
+With `EDITION_FEATURE_LIST_VIEW` off, there is no switch and streams show Cards.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.

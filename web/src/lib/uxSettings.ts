@@ -4,12 +4,14 @@ export type SwipeAction = 'read' | 'save' | 'mute' | 'off'
 export type DuoGutterPreference = 'auto' | 'right' | 'left' | 'bottom'
 export type TextSizePreference = 'standard' | 'large'
 export type CardViewPreference = 'auto' | 'compact' | 'full'
+export type StreamLayoutPreference = 'cards' | 'list'
 export type CollapseSourcesPreference = 'mobile' | 'always' | 'never'
 export type ThemePreference = 'system' | 'light' | 'dark'
 
 export interface UxSettings {
   autoMarkReadOnScroll: boolean
   cardView: CardViewPreference
+  streamLayout: StreamLayoutPreference
   collapseSources: CollapseSourcesPreference
   swipeRightAction: SwipeAction
   swipeLeftAction: SwipeAction
@@ -23,6 +25,7 @@ export const STORAGE_KEY = 'edition.uxSettings.v1'
 export const DEFAULT_UX_SETTINGS: UxSettings = {
   autoMarkReadOnScroll: true,
   cardView: 'auto',
+  streamLayout: 'cards',
   collapseSources: 'mobile',
   swipeRightAction: 'read',
   swipeLeftAction: 'save',
@@ -35,6 +38,7 @@ const SWIPE_ACTIONS: readonly SwipeAction[] = ['read', 'save', 'mute', 'off']
 const DUO_GUTTER_MODES: readonly DuoGutterPreference[] = ['auto', 'right', 'left', 'bottom']
 const TEXT_SIZES: readonly TextSizePreference[] = ['standard', 'large']
 const CARD_VIEWS: readonly CardViewPreference[] = ['auto', 'compact', 'full']
+const STREAM_LAYOUTS: readonly StreamLayoutPreference[] = ['cards', 'list']
 const COLLAPSE_SOURCES: readonly CollapseSourcesPreference[] = ['mobile', 'always', 'never']
 const THEMES: readonly ThemePreference[] = ['system', 'light', 'dark']
 
@@ -67,6 +71,7 @@ function coerceUxSettings(value: unknown): UxSettings {
   return {
     autoMarkReadOnScroll: pickBoolean(raw.autoMarkReadOnScroll, d.autoMarkReadOnScroll),
     cardView: pick(raw.cardView, CARD_VIEWS, d.cardView),
+    streamLayout: pick(raw.streamLayout, STREAM_LAYOUTS, d.streamLayout),
     collapseSources: pick(raw.collapseSources, COLLAPSE_SOURCES, d.collapseSources),
     swipeRightAction: pick(raw.swipeRightAction, SWIPE_ACTIONS, d.swipeRightAction),
     swipeLeftAction: pick(raw.swipeLeftAction, SWIPE_ACTIONS, d.swipeLeftAction),
