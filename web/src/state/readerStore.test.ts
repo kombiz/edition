@@ -511,6 +511,37 @@ describe('useReaderStore', () => {
     ).toBe(false)
   })
 
+  it('keeps a story saved after opening Saved, using the offline library copy', async () => {
+    const offlineStore = createMemoryOfflineStore()
+    // The library synced this story before the reader saved it.
+    await offlineStore.saveArticles([articleFixture(20, 2, 'Article Twenty')])
+    installFetch(
+      readerRoutes({
+        'POST /api/articles/20/save': ({ init }) =>
+          jsonResponse({ article_id: 20, ...(JSON.parse(String(init?.body)) as { is_saved: boolean }) }),
+        'GET /api/stream': ({ url }) =>
+          url.searchParams.get('scope') === 'saved'
+            ? jsonResponse({ items: [{ ...clone(articleItem), is_saved: true }], next_cursor: null, has_more: false })
+            : jsonResponse(clone(streamPageFixture)),
+      }),
+    )
+    const { result } = renderHook(() => useReaderStore(offlineStore))
+    await waitFor(() => expect(result.current.authLoading).toBe(false))
+    act(() => result.current.selectScope('all', null))
+    await act(async () => { await result.current.refresh() })
+    await act(async () => { await result.current.toggleSave(20, true) })
+
+    act(() => result.current.selectScope('saved', null))
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.items[0].is_saved).toBe(true)
+    expect(result.current.articles[20]?.is_saved ?? true).toBe(true)
+    const local = queryLocalStream(await offlineStore.loadCorpus(), { scope: 'saved', sort: 'chrono', filter: 'all' })
+    expect(local.page.items.map((item) => item.id)).toEqual([20])
+
+    await act(async () => { await result.current.toggleSave(20, false) })
+    expect((await offlineStore.loadArticle(20))?.is_saved).toBe(false)
+  })
+
   it('TestSavedScopeDefaultsToAllShowingReadSavesAndUnreadFilterExcludesThem', async () => {
     const readSavedItem: StreamItem = {
       ...articleItem,
