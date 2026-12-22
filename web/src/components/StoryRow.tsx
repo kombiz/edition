@@ -3,6 +3,7 @@ import type { Article, StreamItem } from '../api/types'
 import { articleExcerpt, formatAge } from '../lib/format'
 import type { SwipeAction } from '../lib/uxSettings'
 import { useFeatures } from '../state/features'
+import { CommentMatch } from './CommentMatch'
 import { IconBookmark, IconLayers } from './Icons'
 import { clusterSourceLabel, SwipeRowFrame, unreadDotClass } from './StoryCard'
 import type { SwipeRowHandlers } from './StreamList'
@@ -138,6 +139,7 @@ export function StoryRow({
               </button>
             )}
           </div>
+          {item.match ? <CommentMatch match={item.match} className="col-start-2 md:col-start-3 md:pb-2" /> : null}
         </div>
       </SwipeRowFrame>
     </li>

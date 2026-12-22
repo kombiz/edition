@@ -277,6 +277,10 @@ func bulkLoad(ctx context.Context, pool *pgxpool.Pool, target *db.DB, opts Optio
 	if _, err := target.Exec(ctx, `INSERT INTO articles_fts(articles_fts) VALUES('rebuild')`); err != nil {
 		return fmt.Errorf("rebuild articles_fts: %w", err)
 	}
+	if _, err := target.Exec(ctx, `INSERT INTO saved_articles_fts (rowid, source, author, note)
+		SELECT id, source, author, note FROM saved_article_details`); err != nil {
+		return fmt.Errorf("fill saved_articles_fts: %w", err)
+	}
 	if err := restoreTriggers(ctx, target, triggers); err != nil {
 		return err
 	}

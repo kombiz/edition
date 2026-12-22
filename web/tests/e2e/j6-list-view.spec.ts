@@ -239,12 +239,14 @@ test("J6 — Save one named source of a grouped story", async ({ page, baseURL }
   await expect(story.getByText("Has a saved source")).toBeAttached();
   await page.keyboard.press("g");
   await page.keyboard.press("s");
-  await expect(page.locator(".edition-story-row")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Grid-scale battery costs fall 18 percent as deployments accelerate" })).toBeVisible();
+  // The fixture starts with one saved article. Only the named source joins it.
+  await expect(page.locator(".edition-story-row")).toHaveCount(2);
+  const savedHeading = page.getByRole("heading", { name: "Grid-scale battery costs fall 18 percent as deployments accelerate" });
+  await expect(savedHeading).toBeVisible();
 
   // Removing it here also leaves the shared fixture as it was. A feed story
   // stays listed until Saved refreshes, with an empty bookmark.
-  const savedRow = page.locator(".edition-story-row");
+  const savedRow = page.locator(".edition-story-row", { has: savedHeading });
   await savedRow.getByRole("button", { name: /^Remove from saved/ }).click();
   await expect(savedRow.getByRole("button", { name: /^Save:/ })).toBeVisible();
   expect(saves).toHaveLength(2);

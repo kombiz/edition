@@ -387,6 +387,54 @@ function seedFixtureDB() {
         `Paging report ${i}`, iso(1440 + i));
     }
 
+    // J8 searches Saved for this one. It is old, read and already saved, so the
+    // other journeys never meet it.
+    const ferryFeed = insertFeed.run(
+      "https://fixture.invalid/harbor.xml",
+      "https://fixture.invalid/harbor",
+      "Harbor Ledger",
+    ).lastInsertRowid;
+    db.prepare(`
+      INSERT INTO articles (
+        feed_id, guid, url, title, author, content_text, extraction_status, source_meta,
+        published_at, fetched_at, is_read, is_saved, saved_at
+      ) VALUES (?, 'e2e-ferry', 'https://fixture.invalid/harbor/quiet-ferries', ?, 'Priya Raman', ?, 'ok', ?, ?, ?, 1, 1, ?)
+    `).run(
+      ferryFeed,
+      "Island route tries electric ferries",
+      "Two electric boats start on the island route in spring.",
+      JSON.stringify({ note: "Compare with the lake crossing" }),
+      iso(6 * 24 * 60),
+      iso(6 * 24 * 60),
+      iso(5 * 24 * 60),
+    );
+    const dockID = db.prepare(
+      `INSERT INTO social_accounts (platform, remote_id, handle, display_name, is_followed, muted)
+       VALUES ('bluesky', 'did:plc:e2efixture2', 'dockside.bsky.social', 'Dockside', 1, 0)`,
+    ).run().lastInsertRowid;
+    const dockPostID = db.prepare(
+      `INSERT INTO social_posts (platform, remote_id, author_id, post_url, text, posted_at)
+       VALUES ('bluesky', 'at://did:plc:e2efixture2/app.bsky.feed.post/1', ?, 'https://bsky.app/profile/dockside.bsky.social/post/1',
+         'The night crossings were so quiet you could hear the gulls.', ?)`,
+    ).run(dockID, iso(6 * 24 * 60)).lastInsertRowid;
+    db.prepare(
+      `INSERT INTO social_post_attachments (social_post_id, article_id, canonical_url, match_kind)
+       SELECT ?, id, url, 'link' FROM articles WHERE guid = 'e2e-ferry'`,
+    ).run(dockPostID);
+    db.prepare(`INSERT INTO story_ai_enrichment (kind, target_id, ai_tags_json)
+      SELECT 'article', id, '["ferries"]' FROM articles WHERE guid = 'e2e-ferry'`).run();
+    // Two copies whose stories are gone. Only one has the article's tag.
+    for (const [target, title, tag] of [[9001, "Harbor plans a ferry charging pier", "ferries"], [9002, "Museum extends its winter hours", "museums"]]) {
+      const copyID = db.prepare(
+        `INSERT INTO story_copies (kind, target_id, version, title, tags, evidence_hash, created_at)
+         VALUES ('article', ?, 1, ?, ?, 'fixture', ?)`,
+      ).run(target, title, JSON.stringify([tag]), iso(5 * 24 * 60)).lastInsertRowid;
+      db.prepare(
+        `INSERT INTO story_copy_parts (copy_id, kind, title, url, publisher, body, kept)
+         VALUES (?, 'source', ?, 'https://fixture.invalid/harbor/copy', 'Harbor Ledger', 'Kept for the tag journey.', 'feed')`,
+      ).run(copyID, title);
+    }
+
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");

@@ -134,6 +134,25 @@ that matched. **Check for changes** makes a new version only when the live story
 has new material. Deleting a copy asks first. A copy stays after cleanup removes
 the live story, and a copy opened before can be read offline.
 
+## J8 — Find something you saved
+
+- **Who** A reader who remembers something about a saved article, but not its headline.
+- **Start** Open **Saved**.
+- **Steps** Search for the source, the author or a word from your note. Add words
+  from the article to narrow it down.
+- **What they see** The saved articles that contain every word. The words can come
+  from different places: `harbor electric` finds an article from Harbor Ledger
+  about electric ferries. Story copies can be found by their source names too.
+
+Then search for words from a comment you remember. The saved article appears with
+the comment that matched and a link to it. Words the article lacks must all be in
+the same comment. Comments need a connection: offline, Saved searches the
+articles, their sources, authors and notes.
+
+With AI tags on, choose a tag on a saved article or in an open story copy. Saved
+then shows only the articles and copies with that tag. Clear the tag to see
+everything again.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.

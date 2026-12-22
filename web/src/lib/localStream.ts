@@ -511,7 +511,7 @@ export function queryLocalStream(
       if (filter === 'unread' && article.is_read) continue
       if (
         searchTerms.length > 0 &&
-        !matchesSearchText(articleSearchText(article), searchTerms)
+        !matchesSearchText(`${articleSearchText(article)} ${article.note ?? ''}`, searchTerms)
       ) {
         continue
       }

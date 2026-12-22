@@ -313,7 +313,8 @@ func sqliteUserTables(t *testing.T, ctx context.Context, d *db.DB) []string {
 			t.Fatalf("scan sqlite table name: %v", err)
 		}
 		if strings.HasPrefix(name, "sqlite_") || strings.HasPrefix(name, "articles_fts") ||
-			strings.HasPrefix(name, "story_copy_fts") ||
+			strings.HasPrefix(name, "story_copy_fts") || strings.HasPrefix(name, "saved_articles_fts") ||
+			strings.HasPrefix(name, "social_posts_fts") ||
 			derivedSQLiteTables[name] {
 			continue
 		}
@@ -954,6 +955,11 @@ func assertMigratedSearch(t *testing.T, ctx context.Context, d *db.DB) {
 	}
 	if rowID != 1000 {
 		t.Fatalf("FTS rowid = %d, want 1000", rowID)
+	}
+	// Only the saved article is searchable by its source.
+	if err := d.QueryRow(ctx, `SELECT group_concat(rowid) FROM saved_articles_fts WHERE saved_articles_fts MATCH 'alpha'`).
+		Scan(&rowID); err != nil || rowID != 1001 {
+		t.Fatalf("saved source search = %d, %v, want 1001", rowID, err)
 	}
 }
 

@@ -232,6 +232,16 @@ describe('StreamList in List layout', () => {
 })
 
 describe('StreamList', () => {
+  it.each([false, true])('names the comment that matched a search (List: %s)', (listView) => {
+    const match = { author: 'alice.example', url: 'https://bsky.app/1', snippet: 'the second night' }
+    const items = [makeItem({ match }), makeItem({ id: 102, match: { ...match, url: 'javascript:alert(1)' } })]
+    render(<StreamList {...baseProps(items, { listView })} />)
+    const lines = screen.getAllByTestId('comment-match')
+    expect(lines.map((line) => line.textContent)).toEqual(Array(2).fill('Comment by @alice.example: the second night'))
+    expect(within(lines[0]).getByRole('link')).toHaveAttribute('href', 'https://bsky.app/1')
+    expect(within(lines[1]).queryByRole('link')).not.toBeInTheDocument()
+  })
+
   it('TestClusterExpandsOverviewAndNestedThreeLineBriefs', () => {
     const cluster = makeCluster()
 

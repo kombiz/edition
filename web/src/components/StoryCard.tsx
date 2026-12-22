@@ -22,6 +22,7 @@ import type { SwipeAction } from '../lib/uxSettings'
 import { safeExternalUrl } from '../lib/url'
 import { useFeatures } from '../state/features'
 import type { StoryPatch } from '../state/readerStore'
+import { CommentMatch } from './CommentMatch'
 import { CaptureToggle, CaptureTray, useCapture } from './CaptureTray'
 import { ExpandedArticle } from './ExpandedArticle'
 import {
@@ -653,6 +654,8 @@ export function StoryCard({
             ))}
           </div>
         ) : null}
+
+        {item.match ? <CommentMatch match={item.match} className="mt-1" /> : null}
 
         {item.note?.trim() && !standaloneOpen ? (
           <p data-card-note="true" title={item.note} className="mt-1 line-clamp-1 text-[13px] italic text-subtle">{item.note}</p>

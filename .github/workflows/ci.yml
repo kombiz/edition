@@ -157,6 +157,7 @@ jobs:
             web/test-results/**/weekly-briefing-*.png
             web/test-results/**/list-view-*.png
             web/test-results/**/story-copy-*.png
+            web/test-results/**/saved-search-*.png
             web/test-results/**/followed-updates-*.png
             web/test-results/**/followed-connections-*.png
             web/test-results/**/social-brief-*.png

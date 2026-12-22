@@ -2,9 +2,12 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
-## 2026-12-22: List view and story copies
+## 2026-12-22: Find what you saved, List view and story copies
 
 ### Added
+- **Find saved articles by what you remember:** Search in Saved now covers the source, the author and your own note as well as the text. The words can come from different places, so a source name plus one word from the article is enough.
+- **Search comments in Saved:** Words from a comment find the saved article it was about. The result shows the comment that matched and links to it. This needs a connection.
+- **Tags for story copies:** Choosing a tag in Saved now filters story copies as well as articles. An open copy shows its tags.
 - **Story copies:** Open Capture on a story and select Save story copy to keep its sources and reactions as they are now. The copy stays the same when the live story changes, and cleanup never removes it. Save again after an update to get a new dated version. Enable it with `EDITION_FEATURE_STORY_COPIES`.
 - **Search in story copies:** Search in Saved finds a copy by words from an article or from a reaction, and shows the passage that matched. Copies you have opened can be read offline.
 - **Full text when you save:** Saving an article also fetches its page when the feed sent only part of it. Each saved article says what was kept: article text, feed text or a link only.

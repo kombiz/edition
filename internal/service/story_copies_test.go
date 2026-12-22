@@ -96,7 +96,7 @@ func TestStoryCopyVersions(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(kept.Sources, first.Sources) || !reflect.DeepEqual(kept.Reactions, first.Reactions) {
 		t.Fatalf("first copy changed: %+v, %v", kept, err)
 	}
-	if list, err := svc.List(context.Background(), ""); err != nil || len(list) != 3 || list[0].Version != 3 {
+	if list, err := svc.List(context.Background(), "", ""); err != nil || len(list) != 3 || list[0].Version != 3 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
 }
@@ -130,7 +130,7 @@ func TestStoryCopyOutlivesStory(t *testing.T) {
 	if _, _, err := svc.Save(ctx, "article", full); !errors.Is(err, service.ErrNotFound) {
 		t.Errorf("Save of a removed article = %v, want ErrNotFound", err)
 	}
-	if hits, err := svc.List(ctx, "second night"); err != nil || len(hits) != 1 {
+	if hits, err := svc.List(ctx, "second night", ""); err != nil || len(hits) != 1 {
 		t.Errorf("search after cleanup = %+v, %v", hits, err)
 	}
 }
@@ -145,7 +145,7 @@ func TestStoryCopySearchAndDelete(t *testing.T) {
 		"wrote this":    {"summary", "", "Edition wrote this"},
 		"county reacts": {"source", "https://example.com/excerpt", "County reacts"},
 	} {
-		hits, err := svc.List(ctx, query)
+		hits, err := svc.List(ctx, query, "")
 		if err != nil || len(hits) != 1 || hits[0].ID != saved.ID || hits[0].Match == nil {
 			t.Errorf("List(%q) = %+v, %v", query, hits, err)
 			continue
@@ -155,7 +155,7 @@ func TestStoryCopySearchAndDelete(t *testing.T) {
 		}
 	}
 	for _, query := range []string{"Muted voices", "%%%"} {
-		if hits, err := svc.List(ctx, query); err != nil || len(hits) != 0 {
+		if hits, err := svc.List(ctx, query, ""); err != nil || len(hits) != 0 {
 			t.Errorf("List(%q) = %+v, %v, want nothing", query, hits, err)
 		}
 	}
@@ -163,7 +163,7 @@ func TestStoryCopySearchAndDelete(t *testing.T) {
 	if err := svc.Delete(ctx, saved.ID); err != nil {
 		t.Fatal(err)
 	}
-	if hits, err := svc.List(ctx, "second night"); err != nil || len(hits) != 0 {
+	if hits, err := svc.List(ctx, "second night", ""); err != nil || len(hits) != 0 {
 		t.Errorf("deleted copy still found: %+v, %v", hits, err)
 	}
 	if _, err := svc.Get(ctx, saved.ID); !errors.Is(err, service.ErrNotFound) {
@@ -239,8 +239,49 @@ func TestStoryCopySearchFindsEveryCopy(t *testing.T) {
 		seedSocialShare(t, d, account, full, fmt.Sprintf("busy-%d", i), time.Now().UTC())
 	}
 	busy, _ := saveCopy(t, svc, "article", full)
-	hits, err := svc.List(context.Background(), "shared link")
+	hits, err := svc.List(context.Background(), "shared link", "")
 	if err != nil || len(hits) != 2 || hits[0].ID != busy.ID || hits[1].ID != quiet.ID {
 		t.Fatalf("search found %d copies, %v, want both", len(hits), err)
+	}
+}
+
+// A tag filters story copies the way it filters stories: renamed tags and
+// broader tags match too. Without AI tags there is no tag filter.
+func TestStoryCopyTagFilter(t *testing.T) {
+	d, _, clusterID, full := copiesFixture(t)
+	ctx := context.Background()
+	execSeed(t, d, `INSERT INTO story_ai_enrichment (kind, target_id, ai_tags_json) VALUES ('cluster', ?, '["grid-storage"]'), ('article', ?, '["ferries"]')`, clusterID, full)
+	svc := service.NewStoryCopyService(d, config.Features{AITags: true, TagTaxonomy: true})
+	grid, _ := saveCopy(t, svc, "cluster", clusterID)
+	ferries, _ := saveCopy(t, svc, "article", full)
+	execSeed(t, d, `INSERT INTO tag_rules (slug, alias_of, parent_slug) VALUES ('grid-storage', 'batteries', NULL), ('batteries', NULL, 'energy')`)
+
+	plain := service.NewStoryCopyService(d, config.Features{AITags: true})
+	off := service.NewStoryCopyService(d, config.Features{})
+	for _, tc := range []struct {
+		name       string
+		svc        *service.StoryCopyService
+		query, tag string
+		want       []int64
+	}{
+		{"exact", svc, "", "ferries", []int64{ferries.ID}},
+		{"renamed", svc, "", "batteries", []int64{grid.ID}},
+		{"old name", svc, "", "grid-storage", []int64{grid.ID}},
+		{"broader", svc, "", "energy", []int64{grid.ID}},
+		{"unknown", svc, "", "sports", []int64{}},
+		{"with words", svc, "second night", "ferries", []int64{ferries.ID}},
+		{"words elsewhere", svc, "county reacts", "ferries", []int64{}},
+		{"no rules", plain, "", "grid-storage", []int64{grid.ID}},
+		{"no rules, new name", plain, "", "batteries", []int64{}},
+		{"tags off", off, "", "ferries", []int64{ferries.ID, grid.ID}},
+	} {
+		hits, err := tc.svc.List(ctx, tc.query, tc.tag)
+		got := make([]int64, 0, len(hits))
+		for _, hit := range hits {
+			got = append(got, hit.ID)
+		}
+		if err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: List(%q, %q) = %v, %v, want %v", tc.name, tc.query, tc.tag, got, err, tc.want)
+		}
 	}
 }
