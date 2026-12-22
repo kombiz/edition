@@ -19,6 +19,7 @@ type Features struct {
 	StoryGraph           bool     `json:"story_graph"`
 	AIHeadlines          bool     `json:"ai_headlines"`
 	AITags               bool     `json:"ai_tags"`
+	PersonalTags         bool     `json:"personal_tags"`
 	SocialBrief          bool     `json:"social_brief"`
 	SocialMostShared     bool     `json:"social_most_shared"`
 	StoryArchive         bool     `json:"story_archive"`
@@ -56,6 +57,7 @@ func (c Config) Features() Features {
 	features.FollowedUpdates = c.FeatureFollowedUpdates && features.TrackedUpdates
 	features.SubjectFollows = c.FeatureSubjectFollows && features.FollowedUpdates
 	features.WeeklyBriefing = c.FeatureWeeklyBriefing && features.SubjectFollows
+	features.PersonalTags = c.FeaturePersonalTags && features.AITags
 	features.TagTaxonomy = c.FeatureTagTaxonomy && features.AITags
 	features.StoryArchiveFullText = features.StoryArchive && c.ArchiveFullText
 	return features
@@ -91,6 +93,9 @@ func (c *Config) loadFeatures() error {
 		return err
 	}
 	if c.FeatureAITags, err = boolEnv("EDITION_FEATURE_AI_TAGS", false); err != nil {
+		return err
+	}
+	if c.FeaturePersonalTags, err = boolEnv("EDITION_FEATURE_PERSONAL_TAGS", false); err != nil {
 		return err
 	}
 	if c.FeatureSocialBrief, err = boolEnv("EDITION_FEATURE_SOCIAL_BRIEF", false); err != nil {

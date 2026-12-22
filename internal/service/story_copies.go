@@ -149,7 +149,7 @@ func (s *StoryCopyService) collect(ctx context.Context, kind string, id int64) (
 		draft.Title = draft.Sources[0].Title
 	}
 
-	headline, tags, err := loadStoryEnrichment(ctx, s.db, s.features, kind, id)
+	headline, tags, err := loadStoryTags(ctx, s.db, s.features, kind, id)
 	if err != nil {
 		return nil, err
 	}

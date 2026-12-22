@@ -44,6 +44,7 @@ type Feed struct {
 type Article struct {
 	AIHeadline          string          `json:"ai_headline,omitempty"`
 	AITags              []string        `json:"ai_tags,omitempty"`
+	MyTags              []string        `json:"my_tags,omitempty"`
 	ID                  int64           `json:"id"`
 	FeedID              int64           `json:"feed_id"`
 	FeedTitle           string          `json:"feed_title,omitempty"`
@@ -146,6 +147,7 @@ type StreamItem struct {
 	Updates           *StoryUpdates       `json:"updates,omitempty"`
 	AIHeadline        string              `json:"ai_headline,omitempty"`
 	AITags            []string            `json:"ai_tags,omitempty"`
+	MyTags            []string            `json:"my_tags,omitempty"`
 	Kind              string              `json:"kind"`
 	ID                int64               `json:"id"`
 	Headline          string              `json:"headline"`
