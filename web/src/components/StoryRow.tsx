@@ -48,7 +48,7 @@ export function StoryRow({
   })
   const updates = features.tracked_updates && item.is_tracked ? item.updates : undefined
   const newCount = (updates?.article_ids?.length ?? 0) + (updates?.post_ids?.length ?? 0)
-  const tag = features.ai_tags && onTagSelect ? item.ai_tags?.[0] : undefined
+  const tag = features.ai_tags && onTagSelect ? (item.my_tags?.[0] ?? item.ai_tags?.[0]) : undefined
   const isSaved = isCluster
     ? item.is_saved || item.articles.some((article) => articlesById[article.id]?.is_saved ?? article.is_saved)
     : (articlesById[item.id]?.is_saved ?? item.is_saved)
@@ -108,7 +108,7 @@ export function StoryRow({
               <button
                 type="button"
                 onClick={() => onTagSelect?.(tag)}
-                className="relative z-10 hidden max-w-32 truncate rounded bg-surface px-1.5 py-0.5 text-[12px] text-muted hover:bg-surface-hover hover:text-ink lg:block"
+                className={`relative z-10 hidden max-w-32 truncate rounded px-1.5 py-0.5 text-[12px] lg:block ${item.my_tags?.includes(tag) ? 'bg-cobalt-soft font-medium text-cobalt' : 'bg-surface text-muted hover:bg-surface-hover hover:text-ink'}`}
               >
                 {tag}
               </button>

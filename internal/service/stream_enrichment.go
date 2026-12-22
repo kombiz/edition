@@ -12,8 +12,8 @@ func storyTagPredicate(kind, id, tag string, taxonomy bool) string {
 	if taxonomy {
 		return taxonomyStoryTagPredicate(kind, id, tag)
 	}
-	return `EXISTS (SELECT 1 FROM story_ai_enrichment e, json_each(e.ai_tags_json) t
-		WHERE e.kind = '` + kind + `' AND e.target_id = ` + id + ` AND t.value = ` + tag + `)`
+	return `EXISTS (SELECT 1 FROM story_tags t
+		WHERE t.kind = '` + kind + `' AND t.target_id = ` + id + ` AND t.tag = ` + tag + `)`
 }
 
 func (s *StreamService) hydrateStoryEnrichment(ctx context.Context, items []model.StreamItem) error {
@@ -66,5 +66,18 @@ func (s *StreamService) hydrateStoryEnrichment(ctx context.Context, items []mode
 			return err
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for kind, ids := range map[string][]int64{"cluster": clusters, "article": articles} {
+		mine, err := loadPersonalTags(ctx, s.db, s.features, kind, ids)
+		if err != nil {
+			return err
+		}
+		for id, tags := range mine {
+			item := index[key{kind, id}]
+			item.MyTags, item.AITags = tags, withoutTags(item.AITags, tags)
+		}
+	}
+	return nil
 }

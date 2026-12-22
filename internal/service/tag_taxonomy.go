@@ -52,6 +52,8 @@ func (s *StreamService) GetTagReview(ctx context.Context) (TagReview, error) {
 		), terms AS (
 			SELECT tag.value AS slug FROM recent JOIN json_each(recent.ai_tags_json) tag
 			UNION ALL
+			SELECT tag FROM personal_tags
+			UNION ALL
 			SELECT slug FROM topics WHERE status = 'active'
 		)
 		SELECT terms.slug FROM terms LEFT JOIN tag_rules r ON r.slug = terms.slug
@@ -153,20 +155,27 @@ func canonicalTags(tags []string, aliases map[string]string) []string {
 	return result
 }
 
-// Keep the prompt vocabulary bounded and choose terms from story evidence.
-func knownTagHint(ctx context.Context, d *db.DB, input string) (string, error) {
-	recent, err := queryAll(ctx, d, `
+// knownTags lists the reader's own tags, then the most used ones. With tag
+// rules on, it includes their tags and uses the current name of a renamed one.
+func knownTags(ctx context.Context, d *db.DB, rules bool) ([]string, error) {
+	return queryAll(ctx, d, `
 		WITH recent AS (SELECT ai_tags_json FROM story_ai_enrichment ORDER BY rowid DESC LIMIT 200)
-		SELECT COALESCE(a.canonical, terms.slug) AS slug FROM (
-			SELECT tag.value AS slug FROM recent JOIN json_each(recent.ai_tags_json) tag
-			UNION ALL SELECT slug FROM topics WHERE status = 'active'
-			UNION ALL SELECT slug FROM tag_rules WHERE alias_of IS NULL
+		SELECT CASE WHEN ? THEN COALESCE(a.canonical, terms.slug) ELSE terms.slug END AS slug FROM (
+			SELECT tag.value AS slug, 0 AS mine FROM recent JOIN json_each(recent.ai_tags_json) tag
+			UNION ALL SELECT tag, 1 FROM personal_tags
+			UNION ALL SELECT slug, 0 FROM topics WHERE status = 'active'
+			UNION ALL SELECT slug, 0 FROM tag_rules WHERE alias_of IS NULL AND ?
 		) terms LEFT JOIN tag_aliases a ON a.slug = terms.slug
-		GROUP BY 1 ORDER BY COUNT(*) DESC, 1 LIMIT 120`, func(row rowScanner) (string, error) {
+		GROUP BY 1 ORDER BY MAX(terms.mine) DESC, COUNT(*) DESC, 1 LIMIT 120`, func(row rowScanner) (string, error) {
 		var slug string
 		err := row.Scan(&slug)
 		return slug, err
-	})
+	}, rules, rules)
+}
+
+// Keep the prompt vocabulary bounded and choose terms from story evidence.
+func knownTagHint(ctx context.Context, d *db.DB, input string) (string, error) {
+	recent, err := knownTags(ctx, d, true)
 	if err != nil {
 		return "", err
 	}
@@ -201,8 +210,8 @@ func taxonomyStoryTagPredicate(kind, id, tag string) string {
 			JOIN topics t ON t.id = at.topic_id WHERE m.cluster_id = ` + id
 	}
 	return `EXISTS (SELECT 1 FROM (SELECT ` + tag + ` AS slug) requested WHERE
-		EXISTS (SELECT 1 FROM story_ai_enrichment e JOIN json_each(e.ai_tags_json) tag
-			WHERE e.kind = '` + kind + `' AND e.target_id = ` + id + ` AND ` + tagTaxonomyMatchSQL("tag.value", "requested.slug") + `)
+		EXISTS (SELECT 1 FROM story_tags st
+			WHERE st.kind = '` + kind + `' AND st.target_id = ` + id + ` AND ` + tagTaxonomyMatchSQL("st.tag", "requested.slug") + `)
 		OR EXISTS (SELECT 1 ` + topicSource + ` AND ` + tagTaxonomyMatchSQL("t.slug", "requested.slug") + `))`
 }
 
@@ -226,9 +235,8 @@ var followedSubjectTaxonomySQL = followedSubjectWindowSQL + `, terms AS (
 	JOIN recent r ON r.kind = CASE WHEN m.cluster_id IS NULL THEN 'article' ELSE 'cluster' END
 		AND r.id = COALESCE(m.cluster_id, at.article_id)
 	UNION
-	SELECT r.kind, r.id, r.published, tag.value
-	FROM recent r JOIN story_ai_enrichment e ON e.kind = r.kind AND e.target_id = r.id
-	JOIN json_each(e.ai_tags_json) tag WHERE ?
+	SELECT r.kind, r.id, r.published, st.tag
+	FROM recent r JOIN story_tags st ON st.kind = r.kind AND st.target_id = r.id WHERE ?
 ), followed AS (
 	SELECT sf.followed_at, COALESCE(sf.tag, t.slug) AS slug, COALESCE(t.name, ` + canonicalTagSQL("sf.tag") + `) AS label
 	FROM subject_follows sf LEFT JOIN topics t ON t.id = sf.topic_id

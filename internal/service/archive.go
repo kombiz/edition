@@ -214,7 +214,7 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 	}
 	filename := fmt.Sprintf("%s-%s-%s-%d.md", firstPublished.UTC().Format("2006-01-02"), slugifyArchiveTitle(headline), kind, id)
 
-	aiHeadline, aiTags, err := loadStoryEnrichment(ctx, s.db, s.cfg.Features, kind, id)
+	aiHeadline, aiTags, err := loadStoryTags(ctx, s.db, s.cfg.Features, kind, id)
 	if err != nil {
 		return nil, err
 	}

@@ -2,6 +2,7 @@
 export type * from './archive'
 export type * from './auth'
 export type * from './copies'
+export type * from './tags'
 export type * from './editions'
 export type * from './feeds'
 export type * from './saved'

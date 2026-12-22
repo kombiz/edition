@@ -54,7 +54,7 @@ export interface ReaderToast {
   undo?: () => void | Promise<void>
 }
 
-export type StoryPatch = Pick<StreamItem, 'is_tracked'> | Pick<StreamItem, 'updates'>
+export type StoryPatch = Pick<StreamItem, 'is_tracked'> | Pick<StreamItem, 'updates'> | Pick<StreamItem, 'my_tags'>
 
 export interface ReaderStore {
   auth: AuthStatus | null
@@ -78,7 +78,8 @@ export interface ReaderStore {
   query: string
   tag: string
   setTag: (tag: string) => void
-  selectScope: (scope: StreamScope, scopeId?: number | null) => void
+  /** With a tag, opens every story that has it, read or not. */
+  selectScope: (scope: StreamScope, scopeId?: number | null, tag?: string) => void
   setSort: (sort: StreamSort) => void
   setShareWindow: (window: ShareWindow) => void
   toggleSort: () => void
@@ -951,9 +952,11 @@ export function useReaderStore(
   clearLocalSessionRef.current = clearLocalSession
 
   const selectScope = useCallback(
-    (nextScope: StreamScope, nextScopeId: number | null = null) => {
+    (nextScope: StreamScope, nextScopeId: number | null = null, nextTag = '') => {
       const previousScope = scopeRef.current
-      if (nextScope !== previousScope && (nextScope === 'tracked' || previousScope === 'tracked')) {
+      const nextFilter = nextTag ? 'all' : defaultFilterForScope(nextScope)
+      const newTag = Boolean(nextTag) && nextTag !== streamQueryRef.current.tag
+      if (newTag || (nextScope !== previousScope && (nextScope === 'tracked' || previousScope === 'tracked'))) {
         refreshGenRef.current++
         itemsRef.current = []
         setItems([])
@@ -963,11 +966,11 @@ export function useReaderStore(
       }
       scopeRef.current = nextScope
       scopeIdRef.current = nextScopeId
-      filterRef.current = defaultFilterForScope(nextScope)
+      filterRef.current = nextFilter
       setScopeState(nextScope)
       setScopeIdState(nextScopeId)
-      setTagState('')
-      setFilterState(defaultFilterForScope(nextScope))
+      setTagState(nextTag)
+      setFilterState(nextFilter)
       const leavingSaved = streamQueryRef.current.scope === 'saved' &&
         (nextScope === 'all' || nextScope === 'topic' || nextScope === 'social')
       setSortState((prev) => {

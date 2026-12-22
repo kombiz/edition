@@ -20,6 +20,7 @@ import { PasskeyPromptModal } from './components/PasskeyPromptModal'
 import { QuickSwitcher } from './components/QuickSwitcher'
 import { SaveUrlBar } from './components/SaveUrlBar'
 import { StoryCopies } from './components/StoryCopies'
+import { PERSONAL_TAGS_CHANGED } from './components/StoryTags'
 import { SettingsModal, type SettingsTab } from './components/SettingsModal'
 import { SetupScreen } from './components/SetupScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
@@ -663,9 +664,9 @@ function Reader({
     setFocus(target)
   }
 
-  function selectScope(nextScope: StreamScope, nextScopeId?: number | null): void {
+  function selectScope(nextScope: StreamScope, nextScopeId?: number | null, tag?: string): void {
     pendingConnections.current = null
-    store.selectScope(nextScope, nextScopeId ?? null)
+    store.selectScope(nextScope, nextScopeId ?? null, tag)
     setMobileOpen(false)
   }
 
@@ -1309,7 +1310,7 @@ function Reader({
   function handleMobileStreamTab(): void {
     setMobileOpen(false)
     setMobileSearchOpen(false)
-    if (store.scope === 'all' && store.scopeId === null) {
+    if (store.scope === 'all' && store.scopeId === null && !activeTag) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
@@ -1428,6 +1429,11 @@ function Reader({
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         onSelectScope={selectScope}
+        activeTag={activeTag}
+        onSelectTag={(tag) => {
+          store.setQuery('')
+          selectScope('all', null, tag)
+        }}
         onTopicFeedback={(topicId, value) =>
           void store.setFeedback('topic', topicId, value)
         }
@@ -2360,6 +2366,7 @@ function Reader({
         initialTab={settingsInitialTab}
         onTagRuleSaved={() => {
           setTagRulesVersion((version) => version + 1)
+          window.dispatchEvent(new Event(PERSONAL_TAGS_CHANGED))
           void store.refresh()
         }}
         initialEditFeedId={settingsEditFeedId}

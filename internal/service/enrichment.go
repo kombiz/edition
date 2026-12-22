@@ -301,6 +301,17 @@ func loadStoryEnrichment(ctx context.Context, d *db.DB, features config.Features
 	return headline, canonicalTags(tags, aliases), err
 }
 
+// loadStoryTags returns the story's headline with the reader's tags first, for
+// copies and exports.
+func loadStoryTags(ctx context.Context, d *db.DB, features config.Features, kind string, id int64) (string, []string, error) {
+	headline, tags, err := loadStoryEnrichment(ctx, d, features, kind, id)
+	if err != nil || !features.AITags {
+		return headline, tags, err
+	}
+	mine, err := loadPersonalTags(ctx, d, features, kind, []int64{id})
+	return headline, append(mine[id], withoutTags(tags, mine[id])...), err
+}
+
 func visibleStoryEnrichment(features config.Features, headline, tagsJSON string) (string, []string, error) {
 	if !features.AIHeadlines {
 		headline = ""

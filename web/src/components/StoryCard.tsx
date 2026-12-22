@@ -23,6 +23,7 @@ import { safeExternalUrl } from '../lib/url'
 import { useFeatures } from '../state/features'
 import type { StoryPatch } from '../state/readerStore'
 import { CommentMatch } from './CommentMatch'
+import { StoryTags } from './StoryTags'
 import { CaptureToggle, CaptureTray, useCapture } from './CaptureTray'
 import { ExpandedArticle } from './ExpandedArticle'
 import {
@@ -640,20 +641,7 @@ export function StoryCard({
           <p className="mt-2 text-xs text-muted">New in {item.followed_subjects.join(' · ')}</p>
         ) : null}
 
-        {features.ai_tags && item.ai_tags?.length && onTagSelect ? (
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {item.ai_tags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => onTagSelect(tag)}
-                className="rounded-full border border-border px-2 py-0.5 text-xs text-muted hover:bg-surface-hover hover:text-ink"
-              >
-                {tag}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {features.ai_tags && onTagSelect ? <StoryTags item={item} onTagSelect={onTagSelect} onStoryPatch={onStoryPatch} /> : null}
 
         {item.match ? <CommentMatch match={item.match} className="mt-1" /> : null}
 
