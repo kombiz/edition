@@ -956,6 +956,11 @@ func assertMigratedSearch(t *testing.T, ctx context.Context, d *db.DB) {
 	if rowID != 1000 {
 		t.Fatalf("FTS rowid = %d, want 1000", rowID)
 	}
+	// Only the saved article is searchable by its source.
+	if err := d.QueryRow(ctx, `SELECT group_concat(rowid) FROM saved_articles_fts WHERE saved_articles_fts MATCH 'alpha'`).
+		Scan(&rowID); err != nil || rowID != 1001 {
+		t.Fatalf("saved source search = %d, %v, want 1001", rowID, err)
+	}
 }
 
 func assertMigratedVectors(t *testing.T, ctx context.Context, d *db.DB) {
