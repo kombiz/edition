@@ -63,9 +63,9 @@ test("J4 — Find more stories with an AI tag @smoke", async ({ page }) => {
   if (width < 768) {
     await page.getByRole("navigation", { name: "Mobile navigation" })
       .getByRole("button", { name: "Edition" }).click();
-    await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).first().click();
+    await page.getByTestId("mobile-header-row").getByRole("button", { name: "Settings" }).click();
   } else {
-    await page.getByRole("button", { name: "Settings", exact: true }).filter({ visible: true }).first().click();
+    await page.getByTestId("desktop-header").getByRole("button", { name: "Settings" }).click();
   }
   await page.getByRole("tab", { name: "Tag review" }).click();
   const review = page.getByRole("tabpanel", { name: "Tag review" });
