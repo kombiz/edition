@@ -50,8 +50,26 @@ describe('StoryCopies', () => {
     const api = mockApi([{ ...summary, match: { kind: 'reaction', title: 'Alice', author: '@alice', url: 'https://bsky.app/1', snippet: 'The second night' } }])
     render(<StoryCopies query=" second night " isOffline={false} />)
     expect(await screen.findByRole('heading', { name: 'Found in story copies' })).toBeInTheDocument()
-    expect(api.list).toHaveBeenCalledWith('second night', expect.any(AbortSignal))
+    expect(api.list).toHaveBeenCalledWith('second night', '', expect.any(AbortSignal))
     expect(screen.getByText('Reaction by @alice:')).toBeInTheDocument()
+  })
+
+  it('follows the tag filter and offers its own tags', async () => {
+    const api = mockApi([{ ...summary, tags: ['energy', 'grid'] }])
+    const onTagSelect = vi.fn()
+    const { rerender } = render(<StoryCopies query="" isOffline={false} onTagSelect={onTagSelect} />)
+    await userEvent.click(await screen.findByRole('button', { name: /Battery pilot/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'grid' }))
+    expect(onTagSelect).toHaveBeenCalledWith('grid')
+
+    // The unfiltered copy must not stay on screen as if it had the tag.
+    let answer: (items: StoryCopySummary[]) => void = () => {}
+    api.list.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    rerender(<StoryCopies query="" tag="ferries" isOffline={false} onTagSelect={onTagSelect} />)
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('', 'ferries', expect.any(AbortSignal)))
+    expect(screen.queryByRole('button', { name: /Battery pilot/ })).not.toBeInTheDocument()
+    answer([])
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Story copies' })).not.toBeInTheDocument())
   })
 
   it('checks the live story and opens the new version', async () => {
@@ -90,7 +108,7 @@ describe('StoryCopies', () => {
     rerender(<StoryCopies query="second" isOffline={false} />)
     expect(screen.queryByRole('button', { name: /Battery pilot/ })).not.toBeInTheDocument()
     expect(screen.getByText('Searching story copies…')).toBeInTheDocument()
-    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('second', expect.any(AbortSignal)))
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('second', '', expect.any(AbortSignal)))
     answer([])
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Found in story copies' })).not.toBeInTheDocument())
   })

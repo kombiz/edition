@@ -421,6 +421,19 @@ function seedFixtureDB() {
       `INSERT INTO social_post_attachments (social_post_id, article_id, canonical_url, match_kind)
        SELECT ?, id, url, 'link' FROM articles WHERE guid = 'e2e-ferry'`,
     ).run(dockPostID);
+    db.prepare(`INSERT INTO story_ai_enrichment (kind, target_id, ai_tags_json)
+      SELECT 'article', id, '["ferries"]' FROM articles WHERE guid = 'e2e-ferry'`).run();
+    // Two copies whose stories are gone. Only one has the article's tag.
+    for (const [target, title, tag] of [[9001, "Harbor plans a ferry charging pier", "ferries"], [9002, "Museum extends its winter hours", "museums"]]) {
+      const copyID = db.prepare(
+        `INSERT INTO story_copies (kind, target_id, version, title, tags, evidence_hash, created_at)
+         VALUES ('article', ?, 1, ?, ?, 'fixture', ?)`,
+      ).run(target, title, JSON.stringify([tag]), iso(5 * 24 * 60)).lastInsertRowid;
+      db.prepare(
+        `INSERT INTO story_copy_parts (copy_id, kind, title, url, publisher, body, kept)
+         VALUES (?, 'source', ?, 'https://fixture.invalid/harbor/copy', 'Harbor Ledger', 'Kept for the tag journey.', 'feed')`,
+      ).run(copyID, title);
+    }
 
     db.exec("COMMIT");
   } catch (err) {
