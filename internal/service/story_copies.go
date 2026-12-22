@@ -16,11 +16,6 @@ import (
 	"github.com/obra/edition/internal/db"
 )
 
-const (
-	storyCopySourceMaxRunes = 100_000
-	storyCopyMatchLimit     = 1000
-)
-
 // StoryCopyService keeps dated copies of stories. A copy owns its text, so it
 // stays readable and searchable after the story changes or is cleaned up.
 type StoryCopyService struct {
@@ -34,18 +29,17 @@ func NewStoryCopyService(d *db.DB, features config.Features) *StoryCopyService {
 
 // StoryCopySummary describes one copy in a list. Match is set on search results.
 type StoryCopySummary struct {
-	ID               int64           `json:"id"`
-	Kind             string          `json:"kind"`
-	TargetID         int64           `json:"target_id"`
-	Version          int             `json:"version"`
-	Title            string          `json:"title"`
-	Tags             []string        `json:"tags"`
-	SourceCount      int             `json:"source_count"`
-	ReactionCount    int             `json:"reaction_count"`
-	OmittedReactions int             `json:"omitted_reactions"`
-	Live             bool            `json:"live"`
-	CreatedAt        time.Time       `json:"created_at"`
-	Match            *StoryCopyMatch `json:"match,omitempty"`
+	ID            int64           `json:"id"`
+	Kind          string          `json:"kind"`
+	TargetID      int64           `json:"target_id"`
+	Version       int             `json:"version"`
+	Title         string          `json:"title"`
+	Tags          []string        `json:"tags"`
+	SourceCount   int             `json:"source_count"`
+	ReactionCount int             `json:"reaction_count"`
+	Live          bool            `json:"live"`
+	CreatedAt     time.Time       `json:"created_at"`
+	Match         *StoryCopyMatch `json:"match,omitempty"`
 }
 
 // StoryCopyMatch names the passage that matched a search.
@@ -76,7 +70,6 @@ type StoryCopyPart struct {
 	PublishedAt  *time.Time `json:"published_at,omitempty"`
 	Body         string     `json:"body"`
 	Kept         string     `json:"kept,omitempty"`
-	Shortened    bool       `json:"shortened,omitempty"`
 	QuotedAuthor string     `json:"quoted_author,omitempty"`
 	QuotedText   string     `json:"quoted_text,omitempty"`
 	QuotedURL    string     `json:"quoted_url,omitempty"`
@@ -140,9 +133,6 @@ func (s *StoryCopyService) collect(ctx context.Context, kind string, id int64) (
 		} else if text := strings.TrimSpace(feedText); text != "" {
 			part.Kept, part.Body = "feed", text
 		}
-		if runes := []rune(part.Body); len(runes) > storyCopySourceMaxRunes {
-			part.Body, part.Shortened = string(runes[:storyCopySourceMaxRunes]), true
-		}
 		draft.Sources = append(draft.Sources, part)
 	}
 	if err := rows.Err(); err != nil {
@@ -167,7 +157,7 @@ func (s *StoryCopyService) collect(ctx context.Context, kind string, id int64) (
 }
 
 func (s *StoryCopyService) collectReactions(ctx context.Context, draft *StoryCopy) error {
-	voices, err := (&ArchiveService{db: s.db}).loadAllVoices(ctx, draft.Kind, draft.TargetID)
+	voices, err := (&ArchiveService{db: s.db}).loadAllVoices(ctx, draft.Kind, draft.TargetID, -1)
 	if err != nil {
 		return err
 	}
@@ -179,18 +169,6 @@ func (s *StoryCopyService) collectReactions(ctx context.Context, draft *StoryCop
 			QuotedAuthor: voice.quotedAuthor, QuotedText: voice.quotedText, QuotedURL: voice.quotedURL,
 		})
 	}
-	attached := `spa.article_id = ?1`
-	if draft.Kind == "cluster" {
-		attached = `spa.cluster_id = ?1 OR spa.article_id IN (SELECT article_id FROM story_cluster_articles WHERE cluster_id = ?1)`
-	}
-	var total int
-	if err := s.db.QueryRow(ctx, `SELECT count(DISTINCT sp.id) FROM social_post_attachments spa
-		JOIN social_posts sp ON sp.id = spa.social_post_id
-		JOIN social_accounts sa ON sa.id = sp.author_id
-		WHERE sa.muted = 0 AND (`+attached+`)`, draft.TargetID).Scan(&total); err != nil {
-		return fmt.Errorf("count reactions: %w", err)
-	}
-	draft.OmittedReactions = max(0, total-len(draft.Reactions))
 	return nil
 }
 
@@ -234,9 +212,9 @@ func (s *StoryCopyService) store(ctx context.Context, draft *StoryCopy, hash str
 
 	var copyID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO story_copies
-		(kind, target_id, version, title, tags, evidence_hash, omitted_reactions, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		draft.Kind, draft.TargetID, lastVersion+1, draft.Title, db.JSONStrings(draft.Tags), hash, draft.OmittedReactions, db.Now()).
+		(kind, target_id, version, title, tags, evidence_hash, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		draft.Kind, draft.TargetID, lastVersion+1, draft.Title, db.JSONStrings(draft.Tags), hash, db.Now()).
 		Scan(&copyID); err != nil {
 		return 0, false, err
 	}
@@ -246,9 +224,9 @@ func (s *StoryCopyService) store(ctx context.Context, draft *StoryCopy, hash str
 			published = db.FormatTime(*part.PublishedAt)
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO story_copy_parts
-			(copy_id, kind, title, url, publisher, author, published_at, body, kept, shortened, quoted_author, quoted_text, quoted_url)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			copyID, kind, part.Title, part.URL, part.Publisher, part.Author, published, part.Body, part.Kept, part.Shortened,
+			(copy_id, kind, title, url, publisher, author, published_at, body, kept, quoted_author, quoted_text, quoted_url)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			copyID, kind, part.Title, part.URL, part.Publisher, part.Author, published, part.Body, part.Kept,
 			part.QuotedAuthor, part.QuotedText, part.QuotedURL)
 		return err
 	}
@@ -268,7 +246,7 @@ func (s *StoryCopyService) store(ctx context.Context, draft *StoryCopy, hash str
 	return copyID, true, tx.Commit()
 }
 
-const storyCopySummarySQL = `SELECT c.id, c.kind, c.target_id, c.version, c.title, c.tags, c.omitted_reactions, c.created_at,
+const storyCopySummarySQL = `SELECT c.id, c.kind, c.target_id, c.version, c.title, c.tags, c.created_at,
 	(SELECT count(*) FROM story_copy_parts p WHERE p.copy_id = c.id AND p.kind = 'source'),
 	(SELECT count(*) FROM story_copy_parts p WHERE p.copy_id = c.id AND p.kind = 'reaction'),
 	CASE c.kind WHEN 'cluster' THEN EXISTS (SELECT 1 FROM story_clusters WHERE id = c.target_id)
@@ -277,7 +255,7 @@ const storyCopySummarySQL = `SELECT c.id, c.kind, c.target_id, c.version, c.titl
 
 func scanStoryCopySummary(row interface{ Scan(...any) error }) (StoryCopySummary, error) {
 	var c StoryCopySummary
-	err := row.Scan(&c.ID, &c.Kind, &c.TargetID, &c.Version, &c.Title, db.ScanStringSlice(&c.Tags), &c.OmittedReactions,
+	err := row.Scan(&c.ID, &c.Kind, &c.TargetID, &c.Version, &c.Title, db.ScanStringSlice(&c.Tags),
 		db.ScanTime(&c.CreatedAt), &c.SourceCount, &c.ReactionCount, &c.Live)
 	return c, err
 }
@@ -292,7 +270,7 @@ func (s *StoryCopyService) Get(ctx context.Context, id int64) (*StoryCopy, error
 		return nil, fmt.Errorf("load story copy %d: %w", id, err)
 	}
 	out := &StoryCopy{StoryCopySummary: summary, Sources: []StoryCopyPart{}, Reactions: []StoryCopyPart{}}
-	rows, err := s.db.Query(ctx, `SELECT kind, title, url, publisher, author, published_at, body, kept, shortened,
+	rows, err := s.db.Query(ctx, `SELECT kind, title, url, publisher, author, published_at, body, kept,
 		quoted_author, quoted_text, quoted_url FROM story_copy_parts WHERE copy_id = ? ORDER BY id`, id)
 	if err != nil {
 		return nil, fmt.Errorf("load story copy %d parts: %w", id, err)
@@ -302,7 +280,7 @@ func (s *StoryCopyService) Get(ctx context.Context, id int64) (*StoryCopy, error
 		var kind string
 		var part StoryCopyPart
 		if err := rows.Scan(&kind, &part.Title, &part.URL, &part.Publisher, &part.Author, db.ScanNullTime(&part.PublishedAt),
-			&part.Body, &part.Kept, &part.Shortened, &part.QuotedAuthor, &part.QuotedText, &part.QuotedURL); err != nil {
+			&part.Body, &part.Kept, &part.QuotedAuthor, &part.QuotedText, &part.QuotedURL); err != nil {
 			return nil, err
 		}
 		switch kind {
@@ -348,12 +326,12 @@ func (s *StoryCopyService) List(ctx context.Context, query string) ([]StoryCopyS
 	}
 	matches, err := s.db.Query(ctx, `SELECT p.copy_id, p.kind, p.title, p.author, p.url, snippet(story_copy_fts, -1, '', '', '…', 24)
 		FROM story_copy_fts JOIN story_copy_parts p ON p.id = story_copy_fts.rowid
-		WHERE story_copy_fts MATCH ? ORDER BY bm25(story_copy_fts), p.copy_id DESC, p.id LIMIT ?`, fts, storyCopyMatchLimit)
+		WHERE story_copy_fts MATCH ? ORDER BY bm25(story_copy_fts), p.copy_id DESC, p.id`, fts)
 	if err != nil {
 		return nil, fmt.Errorf("search story copies: %w", err)
 	}
 	defer matches.Close()
-	for matches.Next() {
+	for len(byID) > 0 && matches.Next() {
 		var copyID int64
 		var match StoryCopyMatch
 		if err := matches.Scan(&copyID, &match.Kind, &match.Title, &match.Author, &match.URL, &match.Snippet); err != nil {

@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -191,23 +192,55 @@ func TestStoryCopySearchAndDelete(t *testing.T) {
 	}
 }
 
-func TestStoryCopySaysWhatIsMissing(t *testing.T) {
+// TestStoryCopyIsComplete goes past the limits the live dossier uses. A capped
+// copy could hide new material, or change version when only likes changed.
+func TestStoryCopyIsComplete(t *testing.T) {
 	d, svc, _, full := copiesFixture(t)
-	execSeed(t, d, `UPDATE articles SET extracted_text = ? WHERE id = ?`, strings.Repeat("é", 100_001), full)
+	long := strings.Repeat("é", 100_001)
+	execSeed(t, d, `UPDATE articles SET extracted_text = ? WHERE id = ?`, long, full)
 	account := seedSocialAccount(t, d, "busy.example", false, false)
 	for i := range 200 {
-		seedSocialShare(t, d, account, full, "busy-"+time.Duration(i).String(), time.Now().UTC())
+		seedSocialShare(t, d, account, full, fmt.Sprintf("busy-%d", i), time.Now().UTC())
 	}
-	got, _ := saveCopy(t, svc, "article", full)
-	if !got.Sources[0].Shortened || len([]rune(got.Sources[0].Body)) != 100_000 {
-		t.Errorf("long source shortened=%v runes=%d", got.Sources[0].Shortened, len([]rune(got.Sources[0].Body)))
+	first, _ := saveCopy(t, svc, "article", full)
+	if first.Sources[0].Body != long || first.ReactionCount != 201 || len(first.Reactions) != 201 {
+		t.Fatalf("copy kept %d runes and %d reactions, want %d and 201", len([]rune(first.Sources[0].Body)), first.ReactionCount, len([]rune(long)))
 	}
-	if got.ReactionCount != 200 || got.OmittedReactions != 1 {
-		t.Errorf("reactions = %d kept, %d omitted, want 200 and 1", got.ReactionCount, got.OmittedReactions)
+
+	execSeed(t, d, `UPDATE social_posts SET like_count = 5000 WHERE remote_id = 'busy-0'`)
+	if again, created := saveCopy(t, svc, "article", full); created || again.ID != first.ID {
+		t.Errorf("likes alone made version %d", again.Version)
+	}
+	execSeed(t, d, `UPDATE articles SET extracted_text = ? WHERE id = ?`, long+"!", full)
+	if second, created := saveCopy(t, svc, "article", full); !created || second.Version != 2 {
+		t.Errorf("text added at the end gave version %d, created=%v", second.Version, created)
+	}
+	seedSocialShare(t, d, account, full, "busy-last", time.Now().UTC())
+	if third, created := saveCopy(t, svc, "article", full); !created || third.ReactionCount != 202 {
+		t.Errorf("one more reaction gave %d reactions, created=%v", third.ReactionCount, created)
 	}
 
 	execSeed(t, d, `UPDATE articles SET extracted_text = '', content_text = ' ' WHERE id = ?`, full)
 	if link, _ := saveCopy(t, svc, "article", full); link.Sources[0].Kept != "link" || link.Sources[0].Body != "" {
 		t.Errorf("source without text = %+v", link.Sources[0])
+	}
+}
+
+// TestStoryCopySearchFindsEveryCopy guards against one busy discussion using up
+// the results.
+func TestStoryCopySearchFindsEveryCopy(t *testing.T) {
+	d, svc, _, full := copiesFixture(t)
+	other := insertID(t, d, `INSERT INTO articles (feed_id, guid, url, title, content_text, published_at)
+		SELECT feed_id, 'other', 'https://example.com/other', 'Other story', 'A long report that mentions a link shared once, among many other words about the county and its substations.', published_at
+		FROM articles WHERE id = ? RETURNING id`, full)
+	quiet, _ := saveCopy(t, svc, "article", other)
+	account := seedSocialAccount(t, d, "busy.example", false, false)
+	for i := range 1001 {
+		seedSocialShare(t, d, account, full, fmt.Sprintf("busy-%d", i), time.Now().UTC())
+	}
+	busy, _ := saveCopy(t, svc, "article", full)
+	hits, err := svc.List(context.Background(), "shared link")
+	if err != nil || len(hits) != 2 || hits[0].ID != busy.ID || hits[1].ID != quiet.ID {
+		t.Fatalf("search found %d copies, %v, want both", len(hits), err)
 	}
 }
