@@ -50,3 +50,45 @@ test("J6 — Scan a feed in List without losing your place @smoke", async ({ pag
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("edition.uxSettings.v1") ?? "{}"));
   expect(saved).toMatchObject({ streamLayout: "list", cardView: "full" });
 });
+
+test("J6 — Skim List without reading or fetching anything @smoke", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("edition.uxSettings.v1", JSON.stringify({ streamLayout: "list", autoMarkReadOnScroll: true }));
+  });
+  await openPagingReports(page);
+  const sideEffects: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (request.method() !== "GET" || /^\/api\/articles\/\d+$/.test(pathname)) {
+      sideEffects.push(`${request.method()} ${pathname}`);
+    }
+  });
+
+  const width = page.viewportSize()!.width;
+  const rows = page.locator(".edition-story-row");
+  await expect(rows).toHaveCount(50);
+  const height = (await rows.nth(3).boundingBox())!.height;
+  expect(height).toBeLessThan(width < 768 ? 80 : 48);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  const selected = page.locator('li[aria-selected="true"]');
+  for (let press = 0; press < 20; press++) await page.keyboard.press("j");
+  await expect(selected).toHaveAttribute("data-focus-index", "20");
+  await expect(selected).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("k");
+  await expect(selected).toHaveAttribute("data-focus-index", "19");
+
+  // A small scroll keeps the selection. Let the key press scroll lock expire first.
+  await page.waitForTimeout(400);
+  await page.mouse.move(width / 2, 400);
+  await page.mouse.wheel(0, 60);
+  await page.waitForTimeout(200);
+  await expect(selected).toHaveAttribute("data-focus-index", "19");
+  // Scrolling past the selected row moves the selection with the reader.
+  await page.mouse.wheel(0, 1200);
+  await expect.poll(async () => Number(await selected.getAttribute("data-focus-index"))).toBeGreaterThan(20);
+
+  // Auto-read would have fired by now.
+  await page.waitForTimeout(500);
+  expect(sideEffects).toEqual([]);
+});

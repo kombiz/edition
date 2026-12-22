@@ -94,6 +94,11 @@ of the list. Edition opens the first page of the same feed and filter.
   height. If its top was hidden, it returns just below the header. Reloading the
   page keeps the chosen layout. The card size preference does not change.
 
+Then skim the feed in **List** with J and K, and by scrolling. Each story is one
+short row with its source, headline, summary, age and bookmark. New activity on a
+tracked story shows as a count. The selection stays put until its row leaves the
+screen. Nothing is marked read, and no article is fetched, until the reader asks.
+
 With `EDITION_FEATURE_LIST_VIEW` off, there is no switch and streams show Cards.
 
 ## Social brief in J4

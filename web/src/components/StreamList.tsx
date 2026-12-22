@@ -11,6 +11,7 @@ import type {
 import type { FocusTarget } from '../hooks/useKeyboardNav'
 import type { SwipeAction } from '../lib/uxSettings'
 import { StoryCard } from './StoryCard'
+import { StoryRow } from './StoryRow'
 
 export interface SwipeRowHandlers {
   onPointerDown: PointerEventHandler<HTMLElement>
@@ -65,6 +66,8 @@ export interface StreamListProps {
     targetId: number,
     value: -1 | 0 | 1,
   ) => void
+  /** Dense rows instead of cards. Muted stories keep their existing strip. */
+  listView?: boolean
   compactCards?: boolean
   defaultSourcesCollapsed?: boolean
   expandedClusters?: ReadonlySet<number>
@@ -136,6 +139,7 @@ export function StreamList({
   onUpdateSavedNote,
   onDeleteSaved,
   onFeedback,
+  listView = false,
   compactCards,
   defaultSourcesCollapsed = false,
   expandedClusters,
@@ -174,7 +178,7 @@ export function StreamList({
     <ul
       role="list"
       data-testid="stream-list"
-      className="mx-auto max-w-[780px] divide-y divide-border bg-canvas safe-px-stream py-2"
+      className={`mx-auto divide-y divide-border bg-canvas py-2 ${listView ? 'max-w-[1180px] md:px-4' : 'max-w-[780px] safe-px-stream'}`}
     >
       {items.map((item, index) => (
         <Fragment key={itemKey(item)}>
@@ -186,6 +190,22 @@ export function StreamList({
               Muted
             </li>
           )}
+          {listView && !item.is_dimmed ? (
+            <StoryRow
+              item={item}
+              index={index}
+              focused={focus.itemIndex === index && focus.subIndex === null}
+              articlesById={articlesById}
+              swipeHandlers={swipe ? swipe.getRowHandlers(index) : undefined}
+              swipeOffsetX={swipe?.activeIndex === index ? swipe.offsetX : undefined}
+              swipeThreshold={swipe?.threshold}
+              swipeRightAction={swipeRightAction}
+              swipeLeftAction={swipeLeftAction}
+              onFocus={() => onSelect({ itemIndex: index, subIndex: null })}
+              onSave={onSave}
+              onTagSelect={onTagSelect}
+            />
+          ) : (
           <StoryCard
             item={item}
             index={index}
@@ -228,6 +248,7 @@ export function StreamList({
             onMuteSocialAccount={onMuteSocialAccount}
             onUnmuteSocialAccount={onUnmuteSocialAccount}
           />
+          )}
         </Fragment>
       ))}
     </ul>

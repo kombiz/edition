@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StreamItem } from '../api/types'
-import { captureStreamAnchor, restoreStreamAnchor } from './streamAnchor'
+import { captureStreamAnchor, restoreStreamAnchor, visibleStreamIndex } from './streamAnchor'
 
 const item = (kind: 'article' | 'cluster', id: number) => ({ kind, id }) as StreamItem
 const items = [item('article', 7), item('cluster', 7), item('article', 9)]
@@ -37,6 +37,13 @@ describe('stream anchor', () => {
     layout([{ top: -900, height: 300 }, { top: -600, height: 800 }, { top: 200, height: 300 }])
     // Row 1 starts far above the header. It returns just below it.
     expect(captureStreamAnchor(items, 0)).toEqual({ key: 'cluster:7', top: 64 })
+  })
+
+  it('moves the selection only when its row leaves the screen', () => {
+    layout([{ top: 20, height: 40 }, { top: 60, height: 40 }, { top: 100, height: 40 }])
+    expect(visibleStreamIndex(3, 2)).toBe(2)
+    expect(visibleStreamIndex(3, 0)).toBe(1)
+    expect(visibleStreamIndex(0, 0)).toBeNull()
   })
 
   it('keeps a half-scrolled tall card in view when it becomes a short row', () => {
