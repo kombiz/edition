@@ -32,6 +32,8 @@ func TestSocialBriefRanksRecentPostsAndResolvesCitations(t *testing.T) {
 	seed("first", time.Hour, 30, author)
 	seed("second", time.Minute, 12, author)
 	seed("muted", time.Minute, 100, muted)
+	seed("unfollowed-backlink", time.Minute, 100, author)
+	execSeed(t, d, `UPDATE social_posts SET ingest_origin = 'backlink' WHERE remote_id = 'unfollowed-backlink'`)
 	seed("old", 25*time.Hour, 100, author)
 	seed("unshared", time.Minute, 0, author)
 

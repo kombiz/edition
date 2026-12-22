@@ -59,6 +59,7 @@ func (s *SocialBriefService) Generate(ctx context.Context, window string) (Socia
 		FROM social_posts sp
 		JOIN social_accounts sa ON sa.id = sp.author_id
 		WHERE sa.muted = 0 AND sp.posted_at >= ? AND sp.repost_count > 0
+			AND (sa.is_followed = 1 OR sp.ingest_origin <> 'backlink')
 			AND sp.post_url <> '' AND (TRIM(sp.text) <> '' OR TRIM(sp.quoted_text) <> '')
 		ORDER BY sp.repost_count DESC, sp.posted_at DESC, sp.id DESC
 		LIMIT ?`, db.FormatTime(start), socialBriefPostLimit)
