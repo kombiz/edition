@@ -24,6 +24,7 @@ import { SetupScreen } from './components/SetupScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
 import { Sidebar } from './components/Sidebar'
 import { SocialBrief } from './components/SocialBrief'
+import { SubjectFollowButton } from './components/SubjectFollowButton'
 import { StreamList } from './components/StreamList'
 import { TopicManagerModal } from './components/TopicManagerModal'
 import { useDuoCoverGutter, type DuoGutterSide } from './hooks/useDuoCoverGutter'
@@ -477,15 +478,15 @@ function Reader({
       setPeekUnfolded((current) => addToSet(current, story.id))
       return
     }
-    const toggle = document.querySelector<HTMLButtonElement>(
-      `[data-focus-key="item-${index}"] [data-testid="story-context-toggle"]`,
-    )
-    if (!toggle) return
+    const card = document.querySelector<HTMLElement>(`[data-focus-key="item-${index}"]`)
+    if (!card) return
     pendingConnections.current = null
     setFocus({ itemIndex: index, subIndex: null })
-    if (toggle.getAttribute('aria-expanded') === 'false') toggle.click()
-    toggle.focus({ preventScroll: true })
-    toggle.scrollIntoView({ block: 'start' })
+    const toggle = card.querySelector<HTMLButtonElement>('[data-testid="story-context-toggle"]')
+    if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click()
+    toggle?.focus({ preventScroll: true })
+    const scrollTarget = toggle ?? card
+    scrollTarget.scrollIntoView({ block: 'start' })
   }, [scope, filter, items, peekUnfolded])
 
   useEffect(() => {
@@ -1955,8 +1956,15 @@ function Reader({
                   onSaveUrl={(input) => store.saveUrl(input)}
                 />
               ) : null}
+              {features.subject_follows && activeTopic ? (
+                <div className="safe-px-stream">
+                  <div className="mx-auto max-w-[780px] pt-3">
+                    <SubjectFollowButton key={activeTopic.id} kind="topic" subject={activeTopic.id} label={activeTopic.name} disabled={store.isOffline} />
+                  </div>
+                </div>
+              ) : null}
               {activeTag ? (
-                <div className="mx-auto max-w-4xl px-4 pt-3">
+                <div className={`mx-auto max-w-4xl px-4 pt-3 ${features.subject_follows ? 'flex flex-wrap items-center gap-2' : ''}`}>
                   <button
                     type="button"
                     aria-label={`Clear tag filter: ${activeTag}`}
@@ -1965,6 +1973,9 @@ function Reader({
                   >
                     {activeTag} <span aria-hidden="true">×</span>
                   </button>
+                  {features.subject_follows ? (
+                    <SubjectFollowButton key={activeTag} kind="tag" subject={activeTag} label={activeTag} disabled={store.isOffline} />
+                  ) : null}
                 </div>
               ) : null}
               {scope === 'social' && features.social_brief ? (

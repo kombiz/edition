@@ -127,11 +127,17 @@ func (s *ArchiveService) MarkUpdatesSeen(ctx context.Context, kind string, id in
 
 // followedUpdatesPage filters before paginating so an older story with a new
 // source can appear ahead of a recently published story with no changes.
-func (s *StreamService) followedUpdatesPage(ctx context.Context, entries []streamEntry, limit, offset int) (*model.StreamPage, error) {
+func (s *StreamService) followedUpdatesPage(ctx context.Context, entries []streamEntry, subjectMatches map[trackedStoryKey][]string, limit, offset int) (*model.StreamPage, error) {
 	items := make([]model.StreamItem, len(entries))
 	for i, entry := range entries {
 		items[i] = entry.item
-		items[i].IsTracked = true
+		items[i].FollowedSubjects = subjectMatches[trackedStoryKey{items[i].Kind, items[i].ID}]
+		items[i].IsTracked = len(subjectMatches) == 0
+	}
+	if len(subjectMatches) > 0 {
+		if err := s.hydrateTrackedFlags(ctx, items); err != nil {
+			return nil, err
+		}
 	}
 	if s.social != nil {
 		if err := s.social.LoadVoicesForStreamItems(ctx, items); err != nil {
@@ -141,9 +147,9 @@ func (s *StreamService) followedUpdatesPage(ctx context.Context, entries []strea
 	if err := s.hydrateTrackedUpdates(ctx, items); err != nil {
 		return nil, err
 	}
-	items = slices.DeleteFunc(items, func(item model.StreamItem) bool { return item.Updates == nil })
+	items = slices.DeleteFunc(items, func(item model.StreamItem) bool { return item.Updates == nil && len(item.FollowedSubjects) == 0 })
 	slices.SortFunc(items, func(a, b model.StreamItem) int {
-		if order := b.Updates.Through.Compare(a.Updates.Through); order != 0 {
+		if order := followedItemTime(b).Compare(followedItemTime(a)); order != 0 {
 			return order
 		}
 		if order := cmp.Compare(a.Kind, b.Kind); order != 0 {

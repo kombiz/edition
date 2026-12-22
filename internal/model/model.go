@@ -142,6 +142,7 @@ type Feedback struct {
 // StreamItem is one row in a reading stream: a story cluster or a standalone
 // article. Kind is "cluster" or "article".
 type StreamItem struct {
+	FollowedSubjects  []string            `json:"followed_subjects,omitempty"`
 	Updates           *StoryUpdates       `json:"updates,omitempty"`
 	AIHeadline        string              `json:"ai_headline,omitempty"`
 	AITags            []string            `json:"ai_tags,omitempty"`

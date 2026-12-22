@@ -9,6 +9,7 @@ import (
 
 // Features reports the optional capabilities available to an authenticated reader.
 type Features struct {
+	SubjectFollows       bool     `json:"subject_follows"`
 	FollowedUpdates      bool     `json:"followed_updates"`
 	TrackedUpdates       bool     `json:"tracked_updates"`
 	StoryGraph           bool     `json:"story_graph"`
@@ -47,12 +48,16 @@ func (c Config) Features() Features {
 	features.StoryArchive = c.FeatureStoryArchive || len(features.Exporters) > 0
 	features.TrackedUpdates = c.FeatureTrackedUpdates && features.StoryGraph && features.StoryArchive
 	features.FollowedUpdates = c.FeatureFollowedUpdates && features.TrackedUpdates
+	features.SubjectFollows = c.FeatureSubjectFollows && features.FollowedUpdates
 	features.StoryArchiveFullText = features.StoryArchive && c.ArchiveFullText
 	return features
 }
 
 func (c *Config) loadFeatures() error {
 	var err error
+	if c.FeatureSubjectFollows, err = boolEnv("EDITION_FEATURE_SUBJECT_FOLLOWS", false); err != nil {
+		return err
+	}
 	if c.FeatureFollowedUpdates, err = boolEnv("EDITION_FEATURE_FOLLOWED_UPDATES", false); err != nil {
 		return err
 	}

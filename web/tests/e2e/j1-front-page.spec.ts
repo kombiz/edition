@@ -20,7 +20,13 @@ test("J1 — Read the Front Page Top Stories @smoke", async ({ page }) => {
     }),
   ).toBeVisible();
 
+  await expect(page.getByRole("button", { name: "Follow topic: Technology" })).toHaveAttribute("aria-pressed", "true");
+
   const width = page.viewportSize()?.width ?? 1280;
+  const screenshots = process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1";
+  if (screenshots) {
+    await page.screenshot({ path: test.info().outputPath(`subject-topic-${width}.png`) });
+  }
   if (width < 768) {
     await page.getByRole("navigation", { name: "Mobile navigation" })
       .getByRole("button", { name: "Edition" }).click();
@@ -30,16 +36,20 @@ test("J1 — Read the Front Page Top Stories @smoke", async ({ page }) => {
   }
 
   const followed = page.getByRole("region", { name: "Updates you follow" });
+  const matchedStory = followed.getByRole("button", { name: /County to test batteries at two substations/ });
+  await expect(matchedStory).toHaveCount(1);
+  await expect(matchedStory).toContainText("New in Technology · grid-storage");
   const trackedStory = followed.getByRole("button", { name: /Regional battery pilots publish first results/ });
   await expect(trackedStory).toContainText("1 new source · 1 new discussion post");
-  const screenshots = process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1";
   if (screenshots) {
     await followed.scrollIntoViewIfNeeded();
     await page.screenshot({ path: test.info().outputPath(`followed-updates-${width}.png`) });
   }
 
   await trackedStory.click();
-  const connections = page.getByRole("region", { name: "Connections" });
+  const connections = page.getByRole("region", { name: "Connections" }).filter({
+    has: page.getByRole("button", { name: /^Connections/, expanded: true }),
+  });
   const toggle = connections.getByRole("button", { name: /^Connections/ });
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   const firstSource = connections.getByRole("list").first().getByRole("listitem").first();
@@ -49,4 +59,15 @@ test("J1 — Read the Front Page Top Stories @smoke", async ({ page }) => {
   if (screenshots) {
     await page.screenshot({ path: test.info().outputPath(`followed-connections-${width}.png`) });
   }
+
+  if (width < 768) {
+    await page.getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("button", { name: "Edition" }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Scopes" })
+      .getByRole("button", { name: "Front Page" }).click();
+  }
+  await matchedStory.click();
+  await expect(page.getByRole("heading", { name: "County to test batteries at two substations" }))
+    .toBeVisible();
 });

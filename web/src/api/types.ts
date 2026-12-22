@@ -53,6 +53,7 @@ export interface StoryUpdates {
 }
 
 export interface StreamItem {
+  followed_subjects?: string[]
   updates?: StoryUpdates
   ai_headline?: string
   ai_tags?: string[]
@@ -122,7 +123,13 @@ export interface SocialBriefResult {
   post_count: number
 }
 
+export interface SubjectFollows {
+  topics: number[]
+  tags: string[]
+}
+
 export interface Features {
+  subject_follows: boolean
   social_brief: boolean
   followed_updates: boolean
   story_graph: boolean

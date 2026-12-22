@@ -282,6 +282,7 @@ var derivedSQLiteTables = map[string]bool{
 	"social_backlink_cache":   true, // SQLite-only social cache; Postgres has no source rows
 	"social_post_embeddings":  true, // SQLite-only social embeddings; Postgres has no source rows
 	"social_post_topics":      true, // SQLite-only social topics; Postgres has no source rows
+	"subject_follows":         true, // SQLite-only reading preferences (migration 904)
 	"story_ai_enrichment":     true, // SQLite-only AI story metadata (migration 902)
 	"tracked_stories":         true, // SQLite-only living story and exporter state (migrations 900 and 901)
 }
