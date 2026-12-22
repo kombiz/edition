@@ -1,9 +1,10 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../api/client'
 import type { Features } from '../api/types'
 
 export const disabledFeatures: Features = {
   list_view: false,
+  story_copies: false,
   story_graph: false,
   tracked_updates: false,
   subject_follows: false,
@@ -20,23 +21,34 @@ export const disabledFeatures: Features = {
   karakeep_mode: '',
 }
 
-const LIST_VIEW_KEY = 'edition.listView.v1'
-const listViewOnly: Features = { ...disabledFeatures, list_view: true }
+// Features that still work without a network, and where each browser remembers
+// them. List must survive, because Cards would mark stories read on scroll.
+// Story copies are read from the service worker's cache.
+const offlineFeatures = {
+  list_view: 'edition.listView.v1',
+  story_copies: 'edition.storyCopies.v1',
+} as const
+const offlineFeatureNames = Object.keys(offlineFeatures) as (keyof typeof offlineFeatures)[]
 
-/** List must survive being offline. Cards would mark stories read on scroll. */
 function rememberedFeatures(): Features {
+  const remembered = { ...disabledFeatures }
   try {
-    return window.localStorage.getItem(LIST_VIEW_KEY) === 'true' ? listViewOnly : disabledFeatures
+    for (const name of offlineFeatureNames) {
+      remembered[name] = window.localStorage.getItem(offlineFeatures[name]) === 'true'
+    }
   } catch {
-    return disabledFeatures
+    // Without storage, being offline turns them off.
   }
+  return remembered
 }
 
-function rememberListView(enabled: boolean): void {
+function rememberFeatures(result: Features): void {
   try {
-    window.localStorage.setItem(LIST_VIEW_KEY, String(enabled))
+    for (const name of offlineFeatureNames) {
+      window.localStorage.setItem(offlineFeatures[name], String(result[name] === true))
+    }
   } catch {
-    // Without storage, being offline shows Cards.
+    // See rememberedFeatures.
   }
 }
 
@@ -48,6 +60,8 @@ export function useFeatures(): Features {
 
 export function useServerFeatures(enabled: boolean): Features {
   const [features, setFeatures] = useState(rememberedFeatures)
+  // Read again when the network drops, so the first offline render is right.
+  const remembered = useMemo(rememberedFeatures, [enabled])
   useEffect(() => {
     if (!enabled) {
       setFeatures(rememberedFeatures())
@@ -56,12 +70,12 @@ export function useServerFeatures(enabled: boolean): Features {
     const controller = new AbortController()
     apiClient.getFeatures(controller.signal).then((result) => {
       if (controller.signal.aborted) return
-      rememberListView(result.list_view === true)
+      rememberFeatures(result)
       setFeatures(result)
     }).catch(() => {
       // Older servers and offline boots leave other optional controls disabled.
     })
     return () => controller.abort()
   }, [enabled])
-  return enabled ? features : rememberedFeatures()
+  return enabled ? features : remembered
 }
