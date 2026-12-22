@@ -114,6 +114,11 @@ async function openAllUnreadInList(page: Page) {
   await expect(page.locator(".edition-story-row").first()).toBeVisible();
 }
 
+async function releaseScreenshot(page: Page, name: string) {
+  if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS !== "1") return;
+  await page.screenshot({ path: test.info().outputPath(`list-view-${name}-${page.viewportSize()!.width}.png`) });
+}
+
 const groupHeadline = "Grid battery deployments accelerate as pack costs fall";
 
 test("J6 — Open a story in place and return to its row @smoke", async ({ page }) => {
@@ -124,6 +129,7 @@ test("J6 — Open a story in place and return to its row @smoke", async ({ page 
   });
   const story = page.locator("li", { has: page.getByRole("heading", { name: groupHeadline }) });
   const before = (await story.boundingBox())!.y;
+  await releaseScreenshot(page, "rows");
 
   // Tap or click opens it. The original sources and discussion are inside.
   await story.getByRole("button", { name: groupHeadline }).click();
@@ -135,6 +141,7 @@ test("J6 — Open a story in place and return to its row @smoke", async ({ page 
     (await story.boundingBox())!.x).toBeGreaterThanOrEqual(12);
   expect(Math.abs((await story.boundingBox())!.y - before)).toBeLessThan(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await releaseScreenshot(page, "open");
 
   await page.keyboard.press("Escape");
   await expect(story).toHaveClass(/edition-story-row/);
@@ -164,6 +171,33 @@ test("J6 — A followed story from the Front Page opens in List @smoke", async (
   await expect(story.getByRole("heading", { name: "Regional battery pilots publish first results" })).toBeVisible();
   await expect(story.getByTestId("story-context-toggle")).toHaveAttribute("aria-expanded", "true");
   await expect(story.getByRole("button", { name: "Mark updates seen" })).toBeVisible();
+});
+
+test("J6 — List stays List offline @smoke", async ({ page, context }) => {
+  await openAllUnreadInList(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Top Stories" })).toBeVisible();
+  // Wait for the offline library before losing the network.
+  await expect(page.getByTestId("sidebar-sync-status")).toContainText(/\d+ offline/);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByTestId("offline-status-bar")).toContainText("stories ready");
+  await page.keyboard.press("g");
+  await page.keyboard.press("a");
+  const rows = page.locator(".edition-story-row");
+  await expect(rows.first()).toBeVisible();
+
+  await page.keyboard.press("Enter");
+  await expect(page.locator("li.edition-story-open")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.mouse.move(200, 400);
+  await page.mouse.wheel(0, 1500);
+  await page.waitForTimeout(500);
+  // A read made offline would show here as a change waiting to sync.
+  await expect(page.getByTestId("offline-status-bar")).toContainText("stories ready");
+  await context.setOffline(false);
 });
 
 test("J6 — Save one named source of a grouped story", async ({ page, baseURL }) => {

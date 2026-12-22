@@ -108,6 +108,9 @@ Press S on a grouped story. Edition opens it and asks which source to save.
 Choose one with J and K or its star, and only that source is saved. The row then
 shows that the story has a saved source.
 
+Go offline and reload. List is still selected, stories open from the offline
+library, and scrolling still marks nothing read.
+
 With `EDITION_FEATURE_LIST_VIEW` off, there is no switch and streams show Cards.
 
 ## Social brief in J4
