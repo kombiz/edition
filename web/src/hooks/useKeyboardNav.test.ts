@@ -543,4 +543,42 @@ describe('useKeyboardNav', () => {
     expect(callbacks.onFocusChange).not.toHaveBeenCalled()
     expect(callbacks.onToggleRead).not.toHaveBeenCalled()
   })
+
+  describe('with focus in a control outside the story list', () => {
+    function focusOutside(): HTMLButtonElement {
+      const region = document.createElement('section')
+      region.dataset.outsideStories = ''
+      const button = document.createElement('button')
+      region.append(button)
+      document.body.append(region)
+      mounted.push(region)
+      button.focus()
+      return button
+    }
+    const type = (target: Element, key: string): void => {
+      act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })) })
+    }
+
+    it('does not act on the selected story', () => {
+      const { callbacks } = setup()
+      const button = focusOutside()
+      for (const key of ['m', 's', '+', '=', '-', 'v', 'o', 'Enter', 'ArrowRight', 'ArrowLeft']) type(button, key)
+      for (const callback of Object.values(callbacks)) expect(callback).not.toHaveBeenCalled()
+      expect(button).toHaveFocus()
+    })
+
+    it('keeps page shortcuts, and returns to the stories when moving', () => {
+      const { callbacks } = setup()
+      const button = focusOutside()
+      type(button, 'g')
+      type(button, 's')
+      expect(callbacks.onJumpSaved).toHaveBeenCalledOnce()
+      expect(callbacks.onToggleSave).not.toHaveBeenCalled()
+      type(button, 'n')
+      expect(callbacks.onFocusChange).toHaveBeenCalledOnce()
+      expect(button).not.toHaveFocus()
+      type(document.body, 's')
+      expect(callbacks.onToggleSave).toHaveBeenCalledOnce()
+    })
+  })
 })

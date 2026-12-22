@@ -125,6 +125,13 @@ With `EDITION_FEATURE_LIST_VIEW` off, there is no switch and streams show Cards.
   feed, the label changes to **Article text kept** after the next refresh. If the
   page cannot be fetched, the feed text stays, with the reason and a way to retry.
 
+Then find a dated copy of a story in **Saved**. Each copy shows its date, its
+sources, what text each source had, and the reactions at that time. Search in
+Saved for words from an article or a reaction. The copy appears with the passage
+that matched. **Check for changes** makes a new version only when the live story
+has new material. Deleting a copy asks first. A copy stays after cleanup removes
+the live story, and a copy opened before can be read offline.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.

@@ -34,6 +34,8 @@ import type {
   SocialAccount,
   SocialSource,
   SocialSourcesResponse,
+  StoryCopy,
+  StoryCopySummary,
   StoryMarkdown,
   StoryVoicesSummary,
   StreamFilter,
@@ -652,4 +654,12 @@ export const apiClient = {
     request<TrackedStory>(`/api/stories/${kind}/${id}/track`, { method: 'POST' }),
   untrackStory: (kind: 'cluster' | 'article', id: number): Promise<{ tracked: boolean }> =>
     request<{ tracked: boolean }>(`/api/stories/${kind}/${id}/track`, { method: 'DELETE' }),
+  saveStoryCopy: (kind: 'cluster' | 'article', id: number): Promise<{ copy: StoryCopy; created: boolean }> =>
+    request(`/api/stories/${kind}/${id}/copies`, { method: 'POST' }),
+  listStoryCopies: async (query: string, signal: AbortSignal): Promise<StoryCopySummary[]> =>
+    (await request<{ items: StoryCopySummary[] }>(`/api/copies${query ? `?q=${encodeURIComponent(query)}` : ''}`, { signal })).items,
+  getStoryCopy: async (id: number, signal: AbortSignal): Promise<StoryCopy> =>
+    (await request<{ copy: StoryCopy }>(`/api/copies/${id}`, { signal })).copy,
+  deleteStoryCopy: (id: number): Promise<void> =>
+    request<void>(`/api/copies/${id}`, { method: 'DELETE' }),
 }
