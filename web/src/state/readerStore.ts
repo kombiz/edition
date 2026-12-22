@@ -2151,17 +2151,24 @@ export function useReaderStore(
             withArticleSaved(item, resultId, result.is_saved),
           ),
         )
-        if (!result.is_saved && current === true) {
-          if (removingManual) {
-            await offlineStore.removeArticle(resultId)
-          } else if (cached) {
+        if (!result.is_saved && removingManual) {
+          if (current === true) await offlineStore.removeArticle(resultId)
+        } else {
+          // Opening another list merges the offline library into this cache.
+          // An old copy there would undo the save on screen.
+          const known = cached ?? (await offlineStore.loadArticle(resultId))
+          if (known) {
             await offlineStore.saveArticles([
-              { ...cached, is_saved: false, saved_at: null },
+              {
+                ...known,
+                is_saved: result.is_saved,
+                saved_at: result.is_saved ? new Date().toISOString() : null,
+              },
             ])
           }
-          if (nextSidebar) {
-            await offlineStore.saveSidebar(nextSidebar)
-          }
+        }
+        if (!result.is_saved && current === true && nextSidebar) {
+          await offlineStore.saveSidebar(nextSidebar)
         }
         await offlineStore.removeMutation(`article_save:${resultId}`)
       } catch (err) {
