@@ -673,6 +673,9 @@ export function StoryCard({
         ) : null}
 
         {updatesLabel ? <p className="mt-2 text-xs font-medium text-cobalt">{updatesLabel}</p> : null}
+        {item.followed_subjects?.length ? (
+          <p className="mt-2 text-xs text-muted">New in {item.followed_subjects.join(' · ')}</p>
+        ) : null}
 
         {features.ai_tags && item.ai_tags?.length && onTagSelect ? (
           <div className="mt-1 flex flex-wrap gap-1.5">

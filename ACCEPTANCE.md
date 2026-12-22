@@ -84,3 +84,10 @@ Open **Social Links**, select a time window, and choose **Summarize shared posts
 Edition shows an AI summary of the posts with the highest reported repost counts
 in that window. Each takeaway links to the original posts. The existing smoke
 journey uses a seeded social post and a local fixture for the AI provider.
+
+## Following subjects in J1
+
+With a topic and tag already followed in the fixture, check the follow controls
+from their stream and filtered view. The Front Page shows new unread stories that match either one, including stories
+you have not tracked. If a story matches both, it appears once with both
+subjects. Open the matching story from Updates you follow.

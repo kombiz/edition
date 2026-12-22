@@ -54,6 +54,7 @@ type Config struct {
 	FeatureAIHeadlines      bool
 	FeatureAITags           bool
 	FeatureStoryGraph       bool
+	FeatureSubjectFollows   bool
 	FeatureFollowedUpdates  bool
 	FeatureTrackedUpdates   bool
 	ArchiveFullText         bool

@@ -524,14 +524,22 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 		return s.getMostSharedSocialPage(ctx, q, window, limit, offset)
 	}
 
-	entries := make([]streamEntry, 0)
-	switch q.Scope {
-	case "all", "topic", "social", "tracked":
-		clusterEntries, err := s.loadClusterEntries(ctx, q)
+	var subjectMatches map[trackedStoryKey][]string
+	if q.Filter == "updates" && s.features.SubjectFollows {
+		subjectMatches, err = s.followedSubjectMatches(ctx)
 		if err != nil {
 			return nil, err
 		}
-		articleEntries, err := s.loadArticleEntries(ctx, q, limit, offset, "")
+	}
+
+	entries := make([]streamEntry, 0)
+	switch q.Scope {
+	case "all", "topic", "social", "tracked":
+		clusterEntries, err := s.loadClusterEntries(ctx, q, subjectMatchIDs(subjectMatches, "cluster")...)
+		if err != nil {
+			return nil, err
+		}
+		articleEntries, err := s.loadArticleEntries(ctx, q, limit, offset, "", subjectMatchIDs(subjectMatches, "article")...)
 		if err != nil {
 			return nil, err
 		}
@@ -546,7 +554,7 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 	}
 
 	if q.Filter == "updates" {
-		return s.followedUpdatesPage(ctx, entries, limit, offset)
+		return s.followedUpdatesPage(ctx, entries, subjectMatches, limit, offset)
 	}
 
 	if err := s.scoreStreamEntries(ctx, entries); err != nil {
@@ -938,7 +946,7 @@ func (a *streamArticleScan) articleValue() model.Article {
 
 // articleConditions builds the WHERE conditions and arguments shared by the
 // flat-article stream queries.
-func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLinkPlat string) []string {
+func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLinkPlat string, subjectIDs ...int64) []string {
 	conditions := make([]string, 0, 5)
 	switch q.Scope {
 	case "all", "topic":
@@ -960,7 +968,7 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLin
 	case "saved":
 		conditions = append(conditions, "a.is_saved = true")
 	case "tracked":
-		conditions = append(conditions, `EXISTS (SELECT 1 FROM tracked_stories t WHERE t.kind = 'article' AND t.target_id = a.id)`)
+		conditions = append(conditions, trackedOrFollowedSubject(builder, "article", "a.id", subjectIDs))
 	}
 	if q.Scope == "topic" {
 		conditions = append(conditions,
@@ -987,9 +995,9 @@ func articleConditions(builder *statementBuilder, q model.StreamQuery, socialLin
 // articles in the all/topic scopes, and every article in the feed/saved
 // scopes. The scan is bounded by streamCandidateLimit so a large archive never
 // streams whole tables into memory.
-func (s *StreamService) loadArticleEntries(ctx context.Context, q model.StreamQuery, limit, offset int, socialLinkPlat string) ([]streamEntry, error) {
+func (s *StreamService) loadArticleEntries(ctx context.Context, q model.StreamQuery, limit, offset int, socialLinkPlat string, subjectIDs ...int64) ([]streamEntry, error) {
 	builder := &statementBuilder{}
-	conditions := articleConditions(builder, q, socialLinkPlat)
+	conditions := articleConditions(builder, q, socialLinkPlat, subjectIDs...)
 	sql := `SELECT ` + streamArticleColumns + articleJoins +
 		"\nWHERE " + strings.Join(conditions, "\n  AND ") +
 		"\nORDER BY a.published_at DESC, a.id DESC"
@@ -1323,16 +1331,16 @@ type clusterRow struct {
 
 // loadClusterEntries loads the cluster items matching a stream scope, with
 // every member article attached.
-func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQuery) ([]streamEntry, error) {
+func (s *StreamService) loadClusterEntries(ctx context.Context, q model.StreamQuery, subjectIDs ...int64) ([]streamEntry, error) {
 	builder := &statementBuilder{}
-	return s.scanStreamClusters(ctx, builder, clusterConditions(builder, q))
+	return s.scanStreamClusters(ctx, builder, clusterConditions(builder, q, subjectIDs...))
 }
 
-func clusterConditions(builder *statementBuilder, q model.StreamQuery) []string {
+func clusterConditions(builder *statementBuilder, q model.StreamQuery, subjectIDs ...int64) []string {
 	conditions := make([]string, 0, 3)
 	switch q.Scope {
 	case "tracked":
-		conditions = append(conditions, `EXISTS (SELECT 1 FROM tracked_stories t WHERE t.kind = 'cluster' AND t.target_id = sc.id)`)
+		conditions = append(conditions, trackedOrFollowedSubject(builder, "cluster", "sc.id", subjectIDs))
 		if q.Filter == "unread" {
 			conditions = append(conditions, clusterHasUnreadMemberSQL)
 		}

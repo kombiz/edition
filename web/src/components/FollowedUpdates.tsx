@@ -60,7 +60,12 @@ export function FollowedUpdates({ onOpenStory, onOpenAll }: FollowedUpdatesProps
                 <span className="block font-medium leading-snug text-ink">
                   {(showAIHeadlines && story.ai_headline) || story.headline}
                 </span>
-                <span className="mt-1 block text-xs text-cobalt">{storyUpdatesLabel(story.updates)}</span>
+                {story.updates ? (
+                  <span className="mt-1 block text-xs text-cobalt">{storyUpdatesLabel(story.updates)}</span>
+                ) : null}
+                {story.followed_subjects?.length ? (
+                  <span className="mt-1 block text-xs text-muted">New in {story.followed_subjects.join(' · ')}</span>
+                ) : null}
               </span>
               <IconChevron className="h-3 w-3 -rotate-90 shrink-0 text-subtle" />
             </button>

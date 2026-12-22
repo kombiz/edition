@@ -40,6 +40,7 @@ import type {
   StreamItem,
   StreamPage,
   StreamScope,
+  SubjectFollows,
   SocialBriefResult,
   StreamSort,
   SyncSnapshot,
@@ -379,6 +380,16 @@ export const apiClient = {
       next_cursor: page.next_cursor ?? undefined,
       has_more: Boolean(page.has_more),
     }
+  },
+
+  getSubjectFollows(signal: AbortSignal): Promise<SubjectFollows> {
+    return request<SubjectFollows>('/api/subject-follows', { signal })
+  },
+
+  setSubjectFollow(kind: 'topic' | 'tag', subject: number | string, following: boolean): Promise<void> {
+    return request<void>(`/api/subject-follows/${kind}/${encodeURIComponent(subject)}`, {
+      method: following ? 'PUT' : 'DELETE',
+    })
   },
 
   generateSocialBrief(window: ShareWindow, signal: AbortSignal): Promise<SocialBriefResult> {

@@ -80,6 +80,8 @@ jobs:
             web/test-results/**/followed-updates-*.png
             web/test-results/**/followed-connections-*.png
             web/test-results/**/social-brief-*.png
+            web/test-results/**/subject-topic-*.png
+            web/test-results/**/subject-tag-*.png
           if-no-files-found: error
           retention-days: 7
 

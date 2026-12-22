@@ -20,10 +20,15 @@ test("J4 — Find more stories with an AI tag @smoke", async ({ page }) => {
   await expect(article).toBeVisible();
   await expect(cluster).toBeVisible();
   await page.getByRole("button", { name: "grid-storage", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Unfollow tag: grid-storage" })).toHaveAttribute("aria-pressed", "true");
   const clear = page.getByRole("button", { name: "Clear tag filter: grid-storage" });
   await expect(clear).toBeVisible();
   await expect(article).toBeVisible();
   await expect(cluster).toHaveCount(0);
+  if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
+    const width = page.viewportSize()?.width ?? 1280;
+    await page.screenshot({ path: test.info().outputPath(`subject-tag-${width}.png`) });
+  }
 
   await clear.click();
   await expect(cluster).toBeVisible();

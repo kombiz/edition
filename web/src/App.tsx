@@ -24,6 +24,7 @@ import { SetupScreen } from './components/SetupScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
 import { Sidebar } from './components/Sidebar'
 import { SocialBrief } from './components/SocialBrief'
+import { SubjectFollowButton } from './components/SubjectFollowButton'
 import { StreamList } from './components/StreamList'
 import { TopicManagerModal } from './components/TopicManagerModal'
 import { useDuoCoverGutter, type DuoGutterSide } from './hooks/useDuoCoverGutter'
@@ -1955,8 +1956,15 @@ function Reader({
                   onSaveUrl={(input) => store.saveUrl(input)}
                 />
               ) : null}
+              {features.subject_follows && activeTopic ? (
+                <div className="safe-px-stream">
+                  <div className="mx-auto max-w-[780px] pt-3">
+                    <SubjectFollowButton key={activeTopic.id} kind="topic" subject={activeTopic.id} label={activeTopic.name} disabled={store.isOffline} />
+                  </div>
+                </div>
+              ) : null}
               {activeTag ? (
-                <div className="mx-auto max-w-4xl px-4 pt-3">
+                <div className={`mx-auto max-w-4xl px-4 pt-3 ${features.subject_follows ? 'flex flex-wrap items-center gap-2' : ''}`}>
                   <button
                     type="button"
                     aria-label={`Clear tag filter: ${activeTag}`}
@@ -1965,6 +1973,9 @@ function Reader({
                   >
                     {activeTag} <span aria-hidden="true">×</span>
                   </button>
+                  {features.subject_follows ? (
+                    <SubjectFollowButton key={activeTag} kind="tag" subject={activeTag} label={activeTag} disabled={store.isOffline} />
+                  ) : null}
                 </div>
               ) : null}
               {scope === 'social' && features.social_brief ? (

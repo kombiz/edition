@@ -84,6 +84,7 @@ function serverEnv(listenAddr, llmBaseURL) {
     EDITION_FEATURE_STORY_GRAPH: "true",
     EDITION_FEATURE_TRACKED_UPDATES: "true",
     EDITION_FEATURE_FOLLOWED_UPDATES: "true",
+    EDITION_FEATURE_SUBJECT_FOLLOWS: "true",
     EDITION_EMBED_MODEL: "fixture-embed",
     EDITION_ARCHIVE_FULL_TEXT: "true",
     EDITION_EXPORT_WEBHOOK_URL: "",
@@ -215,6 +216,9 @@ function seedFixtureDB() {
     );
     assignTopic.run(a1, topicID);
     assignTopic.run(a2, topicID);
+    assignTopic.run(standaloneID, topicID);
+    db.prepare("INSERT INTO subject_follows (topic_id, followed_at) VALUES (?, ?)").run(topicID, iso(300));
+    db.prepare("INSERT INTO subject_follows (tag, followed_at) VALUES ('grid-storage', ?)").run(iso(300));
 
     const clusterID = Number(
       db

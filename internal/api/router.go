@@ -156,6 +156,11 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("GET /api/feeds/opml", auth.RequireAuth(http.HandlerFunc(h.exportOPML)))
 	mux.Handle("PATCH /api/feeds/{id}", auth.RequireAuth(http.HandlerFunc(h.updateFeed)))
 	mux.Handle("DELETE /api/feeds/{id}", auth.RequireAuth(http.HandlerFunc(h.deleteFeed)))
+	if h.features.SubjectFollows {
+		mux.Handle("GET /api/subject-follows", auth.RequireAuth(http.HandlerFunc(h.listSubjectFollows)))
+		mux.Handle("PUT /api/subject-follows/{kind}/{key}", auth.RequireAuth(http.HandlerFunc(h.setSubjectFollow)))
+		mux.Handle("DELETE /api/subject-follows/{kind}/{key}", auth.RequireAuth(http.HandlerFunc(h.setSubjectFollow)))
+	}
 	mux.Handle("GET /api/topics", auth.RequireAuth(http.HandlerFunc(h.listTopics)))
 	mux.Handle("POST /api/topics", auth.RequireAuth(http.HandlerFunc(h.createTopic)))
 	mux.Handle("POST /api/topics/preview", auth.RequireAuth(http.HandlerFunc(h.previewTopic)))
