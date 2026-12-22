@@ -173,7 +173,8 @@ func (s *EnrichmentService) RunJob(ctx context.Context, payload []byte) error {
 			updated_at = excluded.updated_at
 		WHERE story_ai_enrichment.prompt_hash = ?`,
 		job.Kind, job.ID, headline, string(tagsJSON), s.model, hash, now, now, job.ID,
-		s.features.AIHeadlines, s.features.AITags, previousHash)
+		// A refresh with nothing usable keeps what the story had.
+		headline != "", string(tagsJSON) != "[]", previousHash)
 	if err != nil {
 		return err
 	}

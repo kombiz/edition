@@ -199,3 +199,31 @@ func TestEnrichmentAsksOnceMoreThenMovesOn(t *testing.T) {
 		})
 	}
 }
+
+// A refresh that gets nothing usable keeps the headline and tags the story had.
+func TestEnrichmentRefreshKeepsWhatItHad(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	id := seedArticle(t, d, seedFeed(t, d, "Utility News"), articleSpec{Title: "Battery article", PublishedAt: time.Now().UTC()})
+	flags := config.Features{AIHeadlines: true, AITags: true}
+	long := `{"headline":"` + strings.Repeat("x", 91) + `"}`
+	llm := &scriptedGenerator{
+		headlines: []string{`{"headline":"Good headline"}`, long, long},
+		tags:      []string{`{"tags":["grid","storage"]}`, `{"tags":[]}`, `{"tags":[]}`},
+	}
+	svc := service.NewEnrichmentService(d, jobs.NewQueue(d), llm, service.NewPromptService(d).WithFeatures(flags), "test-model", flags)
+	payload := []byte(fmt.Sprintf(`{"kind":"article","id":%d}`, id))
+	for _, title := range []string{"Battery article", "Battery article, updated", "Battery article, updated"} {
+		execSeed(t, d, `UPDATE articles SET title = ? WHERE id = ?`, title, id)
+		if err := svc.RunJob(ctx, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	article, err := service.NewStreamService(d).WithFeatures(flags).GetArticle(ctx, id)
+	if err != nil || article.AIHeadline != "Good headline" || !slices.Equal(article.AITags, []string{"grid", "storage"}) {
+		t.Errorf("article = %q %v, %v", article.AIHeadline, article.AITags, err)
+	}
+	if len(llm.headlines)+len(llm.tags) != 0 {
+		t.Errorf("unused answers: %+v", llm)
+	}
+}
