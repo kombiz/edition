@@ -31,7 +31,7 @@ interface StoryCopiesProps {
 }
 
 export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element | null {
-  const [copies, setCopies] = useState<StoryCopySummary[] | null>(null)
+  const [results, setResults] = useState<{ search: string; items: StoryCopySummary[] } | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [showAll, setShowAll] = useState(false)
@@ -44,12 +44,12 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
       apiClient.listStoryCopies(search, controller.signal)
         .then((items) => {
           if (controller.signal.aborted) return
-          setCopies(items)
+          setResults({ search, items })
           setFailed(false)
         })
         .catch(() => {
           if (controller.signal.aborted) return
-          setCopies(null)
+          setResults(null)
           setFailed(true)
         })
     }, search ? 200 : 0)
@@ -60,15 +60,18 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
   }, [search, attempt])
 
   const reload = (): void => setAttempt((value) => value + 1)
-  if (!failed && !copies?.length) return null
+  // Never show one search's copies under another.
+  const searching = Boolean(results?.items.length) && results?.search !== search
+  const copies = results?.search === search ? results.items : null
+  if (!failed && !searching && !copies?.length) return null
   const shown = showAll ? copies : copies?.slice(0, SHOWN_AT_FIRST)
 
   return (
     <section
       aria-labelledby="story-copies-heading"
       className="mx-auto w-full max-w-[780px] safe-px-stream"
-      // Enter belongs to the control in focus here, not to the selected story.
-      onKeyDown={(event) => { if (event.key === 'Enter') event.stopPropagation() }}
+      // The reader's shortcuts for the selected story do not apply in here.
+      data-outside-stories=""
     >
       <div className="border-b border-border py-3">
         <h2 id="story-copies-heading" className="font-serif text-xl text-ink">
@@ -82,6 +85,7 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
             {isOffline ? null : <button type="button" onClick={reload} className={buttonClass}>Try again</button>}
           </div>
         ) : null}
+        {searching ? <p role="status" className="mt-1 text-sm text-muted">Searching story copies…</p> : null}
         <ul className="mt-1 divide-y divide-border-subtle">
           {shown?.map((item) => (
             <li key={item.id} className="py-1">

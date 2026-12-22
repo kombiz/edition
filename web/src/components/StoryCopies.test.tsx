@@ -81,18 +81,27 @@ describe('StoryCopies', () => {
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Story copies' })).not.toBeInTheDocument())
   })
 
-  it('says when copies cannot load, and keeps Enter for its own controls', async () => {
+  it('never shows one search’s copies under another', async () => {
+    const api = mockApi([summary])
+    const { rerender } = render(<StoryCopies query="first" isOffline={false} />)
+    await screen.findByRole('button', { name: /Battery pilot/ })
+    let answer: (items: StoryCopySummary[]) => void = () => {}
+    api.list.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    rerender(<StoryCopies query="second" isOffline={false} />)
+    expect(screen.queryByRole('button', { name: /Battery pilot/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Searching story copies…')).toBeInTheDocument()
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('second', expect.any(AbortSignal)))
+    answer([])
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Found in story copies' })).not.toBeInTheDocument())
+  })
+
+  it('says when copies cannot load', async () => {
     const api = mockApi([])
     api.list.mockRejectedValueOnce(new Error('down'))
-    const onKey = vi.fn()
-    window.addEventListener('keydown', onKey)
     render(<StoryCopies query="" isOffline={false} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t load')
     api.list.mockResolvedValue([{ ...summary, live: false }])
-    screen.getByRole('button', { name: 'Try again' }).focus()
-    await userEvent.keyboard('{Enter}')
-    expect(onKey).not.toHaveBeenCalled()
-    window.removeEventListener('keydown', onKey)
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await userEvent.click(await screen.findByRole('button', { name: /Battery pilot/ }))
     expect(await screen.findByText(/has been cleaned up/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Check for changes' })).not.toBeInTheDocument()
