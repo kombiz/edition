@@ -3,6 +3,7 @@ import { apiClient } from '../api/client'
 import type { Features } from '../api/types'
 
 export const disabledFeatures: Features = {
+  list_view: false,
   story_graph: false,
   tracked_updates: false,
   subject_follows: false,
@@ -19,6 +20,26 @@ export const disabledFeatures: Features = {
   karakeep_mode: '',
 }
 
+const LIST_VIEW_KEY = 'edition.listView.v1'
+const listViewOnly: Features = { ...disabledFeatures, list_view: true }
+
+/** List must survive being offline. Cards would mark stories read on scroll. */
+function rememberedFeatures(): Features {
+  try {
+    return window.localStorage.getItem(LIST_VIEW_KEY) === 'true' ? listViewOnly : disabledFeatures
+  } catch {
+    return disabledFeatures
+  }
+}
+
+function rememberListView(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(LIST_VIEW_KEY, String(enabled))
+  } catch {
+    // Without storage, being offline shows Cards.
+  }
+}
+
 export const FeaturesContext = createContext(disabledFeatures)
 
 export function useFeatures(): Features {
@@ -26,19 +47,21 @@ export function useFeatures(): Features {
 }
 
 export function useServerFeatures(enabled: boolean): Features {
-  const [features, setFeatures] = useState(disabledFeatures)
+  const [features, setFeatures] = useState(rememberedFeatures)
   useEffect(() => {
     if (!enabled) {
-      setFeatures(disabledFeatures)
+      setFeatures(rememberedFeatures())
       return
     }
     const controller = new AbortController()
     apiClient.getFeatures(controller.signal).then((result) => {
-      if (!controller.signal.aborted) setFeatures(result)
+      if (controller.signal.aborted) return
+      rememberListView(result.list_view === true)
+      setFeatures(result)
     }).catch(() => {
-      // Older servers and offline boots leave optional controls disabled.
+      // Older servers and offline boots leave other optional controls disabled.
     })
     return () => controller.abort()
   }, [enabled])
-  return enabled ? features : disabledFeatures
+  return enabled ? features : rememberedFeatures()
 }

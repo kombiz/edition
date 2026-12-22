@@ -56,6 +56,7 @@ type Config struct {
 	FeatureStoryGraph       bool
 	FeatureTagTaxonomy      bool
 	FeatureWeeklyBriefing   bool
+	FeatureListView         bool
 	FeatureSubjectFollows   bool
 	FeatureFollowedUpdates  bool
 	FeatureTrackedUpdates   bool

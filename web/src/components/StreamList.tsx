@@ -10,7 +10,8 @@ import type {
 } from '../api/types'
 import type { FocusTarget } from '../hooks/useKeyboardNav'
 import type { SwipeAction } from '../lib/uxSettings'
-import { StoryCard } from './StoryCard'
+import { StoryCard, type StoryCardProps } from './StoryCard'
+import { StoryRow } from './StoryRow'
 
 export interface SwipeRowHandlers {
   onPointerDown: PointerEventHandler<HTMLElement>
@@ -48,6 +49,7 @@ export interface StreamListProps {
   emptyMessage?: string
   swipe?: StreamSwipe | null
   onTrackingChange?: () => void
+  onStoryPatch?: StoryCardProps['onStoryPatch']
   onTagSelect?: (tag: string) => void
   onSelect: (target: FocusTarget) => void
   onToggleSubArticles: (clusterId: number) => void
@@ -65,6 +67,11 @@ export interface StreamListProps {
     targetId: number,
     value: -1 | 0 | 1,
   ) => void
+  /** Dense rows instead of cards. Muted stories keep their existing strip. */
+  listView?: boolean
+  /** The itemKey of the List row opened in place. */
+  openStoryKey?: string | null
+  onToggleStory?: (index: number) => void
   compactCards?: boolean
   defaultSourcesCollapsed?: boolean
   expandedClusters?: ReadonlySet<number>
@@ -123,6 +130,7 @@ export function StreamList({
   emptyMessage,
   swipe,
   onTrackingChange,
+  onStoryPatch,
   onTagSelect,
   onSelect,
   onToggleSubArticles,
@@ -136,6 +144,9 @@ export function StreamList({
   onUpdateSavedNote,
   onDeleteSaved,
   onFeedback,
+  listView = false,
+  openStoryKey = null,
+  onToggleStory,
   compactCards,
   defaultSourcesCollapsed = false,
   expandedClusters,
@@ -174,9 +185,11 @@ export function StreamList({
     <ul
       role="list"
       data-testid="stream-list"
-      className="mx-auto max-w-[780px] divide-y divide-border bg-canvas safe-px-stream py-2"
+      className={`mx-auto divide-y divide-border bg-canvas py-2 ${listView ? 'edition-list-view max-w-[1180px] md:px-4' : 'max-w-[780px] safe-px-stream'}`}
     >
-      {items.map((item, index) => (
+      {items.map((item, index) => {
+        const isOpen = listView && itemKey(item) === openStoryKey
+        return (
         <Fragment key={itemKey(item)}>
           {index === firstDimmedIndex && (
             <li
@@ -186,12 +199,28 @@ export function StreamList({
               Muted
             </li>
           )}
+          {listView && !item.is_dimmed && !isOpen ? (
+            <StoryRow
+              item={item}
+              index={index}
+              focused={focus.itemIndex === index && focus.subIndex === null}
+              articlesById={articlesById}
+              swipeHandlers={swipe ? swipe.getRowHandlers(index) : undefined}
+              swipeOffsetX={swipe?.activeIndex === index ? swipe.offsetX : undefined}
+              swipeThreshold={swipe?.threshold}
+              swipeRightAction={swipeRightAction}
+              swipeLeftAction={swipeLeftAction}
+              onOpen={() => onToggleStory?.(index)}
+              onSave={onSave}
+              onTagSelect={onTagSelect}
+            />
+          ) : (
           <StoryCard
             item={item}
             index={index}
             focus={focus}
             openSubArticles={openSubArticles}
-            openArticles={openArticles}
+            openArticles={isOpen ? new Set([item.id]) : openArticles}
             foldedClusters={foldedClusters}
             peekUnfolded={peekUnfolded}
             articlesById={articlesById}
@@ -206,7 +235,9 @@ export function StreamList({
             }
             swipeThreshold={swipe?.threshold}
             onTrackingChange={onTrackingChange}
+            onStoryPatch={onStoryPatch}
             onTagSelect={onTagSelect}
+            onClose={isOpen ? () => onToggleStory?.(index) : undefined}
             onFocus={onSelect}
             onToggleSubArticles={onToggleSubArticles}
             onToggleSubArticle={onToggleSubArticle}
@@ -228,8 +259,10 @@ export function StreamList({
             onMuteSocialAccount={onMuteSocialAccount}
             onUnmuteSocialAccount={onUnmuteSocialAccount}
           />
+          )}
         </Fragment>
-      ))}
+        )
+      })}
     </ul>
   )
 }

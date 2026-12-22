@@ -18,7 +18,7 @@ const CUTOFF_SLACK_PX = 8
 const MIN_STICKY_CUTOFF_PX = 48
 const FALLBACK_CUTOFF_PX = 64
 
-function visibleStickyCutoff(): number {
+export function visibleStickyCutoff(): number {
   const headers = document.querySelectorAll<HTMLElement>(
     '.edition-mobile-chrome, .edition-desktop-header',
   )

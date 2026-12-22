@@ -83,6 +83,36 @@ older sources. The marker stays until acknowledged.
 If the reading session expires, the reader can select **Refresh** at the bottom
 of the list. Edition opens the first page of the same feed and filter.
 
+## J6 — Scan a feed in List without losing your place @smoke
+
+- **Who** A reader with many stories to get through.
+- **Start** Open the local fixture's **Paging reports** feed, with List enabled on
+  the server and Cards selected.
+- **Steps** Scroll partway down, select **List**, then select **Cards**. On a phone,
+  both choices are in **Stream options**.
+- **What they see** The same story stays in view after each switch, at the same
+  height. If its top was hidden, it returns just below the header. Reloading the
+  page keeps the chosen layout. The card size preference does not change.
+
+Then skim the feed in **List** with J and K, and by scrolling. Each story is one
+short row with its source, headline, summary, age and bookmark. New activity on a
+tracked story shows as a count. The selection stays put until its row leaves the
+screen. Nothing is marked read, and no article is fetched, until the reader asks.
+
+Select a headline, or press Enter, to open that story in place with its sources,
+discussion, tracking and read control. Opening another story closes the first.
+Select the headline or **Close story**, or press Escape, to return to the same
+row at the same height. Opening a story does not mark it read.
+
+Press S on a grouped story. Edition opens it and asks which source to save.
+Choose one with J and K or its star, and only that source is saved. The row then
+shows that the story has a saved source.
+
+Go offline and reload. List is still selected, stories open from the offline
+library, and scrolling still marks nothing read.
+
+With `EDITION_FEATURE_LIST_VIEW` off, there is no switch and streams show Cards.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.

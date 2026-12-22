@@ -21,10 +21,12 @@ import { connectionsSources, storyUpdatesLabel } from '../lib/storySources'
 import type { SwipeAction } from '../lib/uxSettings'
 import { safeExternalUrl } from '../lib/url'
 import { useFeatures } from '../state/features'
+import type { StoryPatch } from '../state/readerStore'
 import { ExpandedArticle } from './ExpandedArticle'
 import {
   IconBookmark,
   IconCheck,
+  IconClose,
   IconCopy,
   IconHistory,
   IconLayers,
@@ -61,7 +63,11 @@ export interface StoryCardProps {
   swipeOffsetX?: number
   swipeThreshold?: number
   onTrackingChange?: () => void
+  /** Share accepted changes, so they outlive this card. */
+  onStoryPatch?: (item: StreamItem, patch: StoryPatch) => void
   onTagSelect?: (tag: string) => void
+  /** Set when this card is a List row opened in place. */
+  onClose?: () => void
   onFocus: (target: FocusTarget) => void
   onToggleSubArticles: (clusterId: number) => void
   onToggleSubArticle: (articleId: number) => void
@@ -103,13 +109,13 @@ const tuneButtonQuietClass =
 const actionButtonClass =
   'edition-action-btn inline-flex items-center justify-center gap-1 whitespace-nowrap px-1 text-[11.5px] font-medium sm:gap-1.5 sm:px-2 sm:text-[13px]'
 
-function unreadDotClass(isRead: boolean): string {
+export function unreadDotClass(isRead: boolean): string {
   return isRead
     ? 'h-[6.5px] w-[6.5px] shrink-0 rounded-full border border-subtle/60'
     : 'h-[6.5px] w-[6.5px] shrink-0 rounded-full bg-cobalt'
 }
 
-function clusterSourceLabel(item: StreamItem): string {
+export function clusterSourceLabel(item: StreamItem): string {
   if (item.distinct_feed_count >= 2) return `${item.distinct_feed_count} sources`
   return `${item.article_count} ${item.article_count === 1 ? 'post' : 'posts'}`
 }
@@ -125,7 +131,7 @@ function mutedBadge(item: StreamItem): string {
   return `Muted · ${item.feed_title ?? 'Source'}`
 }
 
-function SwipeRowFrame({
+export function SwipeRowFrame({
   offsetX = 0,
   threshold = DEFAULT_SWIPE_THRESHOLD,
   isRead,
@@ -398,6 +404,8 @@ export function StoryCard({
   onLoadAllVoices,
   onMuteSocialAccount,
   onUnmuteSocialAccount,
+  onClose,
+  onStoryPatch,
 }: StoryCardProps): JSX.Element {
   const [overviewExpanded, setOverviewExpanded] = useState(false)
   const [coverageOpen, setCoverageOpen] = useState(false)
@@ -434,9 +442,11 @@ export function StoryCard({
       if (tracked) {
         await apiClient.untrackStory(item.kind, item.id)
         setTracked(false)
+        onStoryPatch?.(item, { is_tracked: false })
       } else {
         await apiClient.trackStory(item.kind, item.id)
         setTracked(true)
+        onStoryPatch?.(item, { is_tracked: true })
       }
       onTrackingChange?.()
     } catch {
@@ -453,6 +463,7 @@ export function StoryCard({
     try {
       await apiClient.markStoryUpdatesSeen(item.kind, item.id, updates.through)
       setSeenThrough(updates.through)
+      onStoryPatch?.(item, { updates: undefined })
     } catch {
       setSeenError(true)
     } finally {
@@ -573,7 +584,7 @@ export function StoryCard({
       aria-selected={topFocused}
       style={{ scrollMarginTop: 68, touchAction: 'pan-y' }}
       {...swipeHandlers}
-      className={`border-l-0 transition-colors duration-150 md:border-l-2 ${surfaceBg} ${
+      className={`${onClose ? 'edition-story-open ' : ''}border-l-0 transition-colors duration-150 md:border-l-2 ${surfaceBg} ${
         topFocused ? 'border-l-cobalt' : 'border-l-transparent'
       }`}
     >
@@ -648,6 +659,16 @@ export function StoryCard({
               </span>
             ))}
           </div>
+          {onClose ? (
+            <button
+              type="button"
+              aria-label="Close story"
+              onClick={onClose}
+              className="-my-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt sm:h-8 sm:w-8"
+            >
+              <IconClose className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
 
         {/* Editorial serif headline */}
@@ -656,7 +677,12 @@ export function StoryCard({
         >
           <button
             type="button"
+            aria-expanded={onClose ? true : undefined}
             onClick={() => {
+              if (onClose) {
+                onClose()
+                return
+              }
               focusCard()
               if (compactCards && item.kind === 'article')
                 onToggleStandalone(item.id)
@@ -696,7 +722,7 @@ export function StoryCard({
           <p data-card-note="true" title={item.note} className="mt-1 line-clamp-1 text-[13px] italic text-subtle">{item.note}</p>
         ) : null}
 
-        {standaloneOpen && item.kind === 'article' ? (
+        {standaloneOpen && item.kind === 'article' && !onClose ? (
           <button
             type="button"
             aria-label="Collapse article"
@@ -880,7 +906,8 @@ export function StoryCard({
             </span>
           </button>
 
-          {item.kind === 'article' || item.articles.length > 0 ? (
+          {/* In List, a grouped story is saved from one of its named sources. */}
+          {item.kind === 'article' || (item.articles.length > 0 && !onClose) ? (
             <button
               type="button"
               aria-pressed={isItemSaved}

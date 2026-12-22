@@ -60,6 +60,8 @@ export interface KeyboardNavOptions {
   onEscape: () => void
   navLock?: MutableRefObject<boolean>
   scroll?: ScrollAdapter
+  /** Leave Enter to a focused button or link instead of also toggling the story. */
+  enterActivatesControls?: boolean
   lockDurationMs?: number
 }
 
@@ -296,6 +298,11 @@ export function useKeyboardNav(options: KeyboardNavOptions): void {
           break
         case 'o':
         case 'Enter':
+          if (event.key === 'Enter' && opts.enterActivatesControls) {
+            if (event.target instanceof Element && event.target.closest('button, a')) break
+            // Opening a story focuses its headline. This Enter must not press it.
+            event.preventDefault()
+          }
           opts.onToggleOpen()
           break
         case 'm':

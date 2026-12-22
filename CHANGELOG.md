@@ -2,6 +2,15 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-22: List view
+
+### Added
+- **List view:** Switch any stream from Cards to List to scan one short row per story. Moving with J and K or scrolling marks nothing read. Select a headline or press Enter to open the story where it sits, and Escape to return to the same row. Enable it with `EDITION_FEATURE_LIST_VIEW`.
+- **Choose what you save in List:** Saving a grouped story asks which source to keep, so you know which article you saved.
+
+### Fixed
+- **Saved stories:** A story you just saved now shows as saved when you open Saved. Before, its button offered to save it again.
+
 ## 2026-12-21: Unread stories and homelab decision model
 
 ### Added

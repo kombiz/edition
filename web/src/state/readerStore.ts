@@ -51,6 +51,8 @@ export interface ReaderToast {
   undo?: () => void | Promise<void>
 }
 
+export type StoryPatch = Pick<StreamItem, 'is_tracked'> | Pick<StreamItem, 'updates'>
+
 export interface ReaderStore {
   auth: AuthStatus | null
   authLoading: boolean
@@ -94,6 +96,8 @@ export interface ReaderStore {
   refreshSidebar: () => Promise<void>
   loadMore: () => Promise<void>
   prefetchArticles: (fromIndex: number, count?: number) => Promise<void>
+  /** Record a change the server accepted, so every view of the story shows it. */
+  patchStory: (story: Pick<StreamItem, 'kind' | 'id'>, patch: StoryPatch) => void
   getCachedArticle: (articleId: number) => Article | undefined
   loadArticle: (articleId: number) => Promise<void>
 
@@ -1726,6 +1730,14 @@ export function useReaderStore(
     }
   }, [offlineStore])
 
+  const patchStory = useCallback(
+    (story: Pick<StreamItem, 'kind' | 'id'>, patch: StoryPatch) => {
+      setItems((prev) => prev.map((item) =>
+        item.kind === story.kind && item.id === story.id ? { ...item, ...patch } : item))
+    },
+    [],
+  )
+
   const getCachedArticle = useCallback(
     (articleId: number): Article | undefined => articles[articleId],
     [articles],
@@ -2151,17 +2163,24 @@ export function useReaderStore(
             withArticleSaved(item, resultId, result.is_saved),
           ),
         )
-        if (!result.is_saved && current === true) {
-          if (removingManual) {
-            await offlineStore.removeArticle(resultId)
-          } else if (cached) {
+        if (!result.is_saved && removingManual) {
+          if (current === true) await offlineStore.removeArticle(resultId)
+        } else {
+          // Opening another list merges the offline library into this cache.
+          // An old copy there would undo the save on screen.
+          const known = cached ?? (await offlineStore.loadArticle(resultId))
+          if (known) {
             await offlineStore.saveArticles([
-              { ...cached, is_saved: false, saved_at: null },
+              {
+                ...known,
+                is_saved: result.is_saved,
+                saved_at: result.is_saved ? new Date().toISOString() : null,
+              },
             ])
           }
-          if (nextSidebar) {
-            await offlineStore.saveSidebar(nextSidebar)
-          }
+        }
+        if (!result.is_saved && current === true && nextSidebar) {
+          await offlineStore.saveSidebar(nextSidebar)
         }
         await offlineStore.removeMutation(`article_save:${resultId}`)
       } catch (err) {
@@ -2706,6 +2725,7 @@ export function useReaderStore(
     refreshSidebar,
     loadMore,
     prefetchArticles,
+    patchStory,
     getCachedArticle,
     loadArticle,
 

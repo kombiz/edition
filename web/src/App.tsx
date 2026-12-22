@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { apiClient } from './api/client'
 import type { Article, StreamItem, StreamScope } from './api/types'
@@ -25,12 +25,12 @@ import { ShortcutsModal } from './components/ShortcutsModal'
 import { Sidebar } from './components/Sidebar'
 import { SocialBrief } from './components/SocialBrief'
 import { SubjectFollowButton } from './components/SubjectFollowButton'
-import { StreamList } from './components/StreamList'
+import { itemKey, StreamList } from './components/StreamList'
 import { TopicManagerModal } from './components/TopicManagerModal'
 import { useDuoCoverGutter, type DuoGutterSide } from './hooks/useDuoCoverGutter'
 import { useInfiniteScroll } from './hooks/useInfiniteScroll'
-import { focusKey, useKeyboardNav } from './hooks/useKeyboardNav'
-import type { FocusTarget } from './hooks/useKeyboardNav'
+import { defaultScrollAdapter, focusKey, useKeyboardNav } from './hooks/useKeyboardNav'
+import type { FocusTarget, ScrollAdapter } from './hooks/useKeyboardNav'
 import { usePullToRefresh } from './hooks/usePullToRefresh'
 import { useScrollAutoRead } from './hooks/useScrollAutoRead'
 import { useSwipeTriage } from './hooks/useSwipeTriage'
@@ -39,9 +39,12 @@ import {
   areSourcesCollapsedByDefault,
   isCompactCardView,
   useUxSettings,
+  type StreamLayoutPreference,
   type SwipeAction,
   type UxSettings,
 } from './lib/uxSettings'
+import { captureStreamAnchor, restoreStreamAnchor, visibleStreamIndex } from './lib/streamAnchor'
+import type { StreamAnchor } from './lib/streamAnchor'
 import { useThemeSync } from './lib/theme'
 import { safeExternalUrl } from './lib/url'
 import { connectionsSources } from './lib/storySources'
@@ -152,6 +155,19 @@ function StreamOptionButton({
     </button>
   )
 }
+
+/** List rows are short. Scroll only as far as needed to show the next one. */
+const listScrollAdapter: ScrollAdapter = {
+  ...defaultScrollAdapter,
+  scrollNodeIntoView: (node) => node.scrollIntoView?.({ block: 'nearest' }),
+}
+
+const CHOOSE_SOURCE_HINT = 'Choose a source to save'
+
+const STREAM_LAYOUT_OPTIONS: ReadonlyArray<{ value: StreamLayoutPreference; label: string }> = [
+  { value: 'list', label: 'List' },
+  { value: 'cards', label: 'Cards' },
+]
 
 function segmentClass(active: boolean): string {
   return `rounded-[6px] px-2.5 py-1 text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt ${
@@ -342,6 +358,9 @@ function Reader({
   const desktopMarkAllRef = useRef<HTMLDivElement>(null)
   const pendingConnections = useRef<Pick<StreamItem, 'kind' | 'id'> | null>(null)
   const navLockRef = useRef(false)
+  const layoutAnchorRef = useRef<StreamAnchor | null>(null)
+  const openedTargetRef = useRef<FocusTarget | null>(null)
+  const [openStoryKey, setOpenStoryKey] = useState<string | null>(null)
   const offlineShareNotice = pendingShareNotice(Boolean(store.isOffline))
   const shareHandledRef = useRef(false)
   const shareInFlightRef = useRef(false)
@@ -362,9 +381,12 @@ function Reader({
         : null
   const mobileTabPlacement =
     gutterSide === 'right' ? 'gutter-right' : gutterSide === 'left' ? 'gutter-left' : 'bottom'
+  const listView = features.list_view && settings.streamLayout === 'list'
   const compactCards = isCompactCardView(settings.cardView, isMobileViewport)
   const defaultSourcesCollapsed = features.story_graph || areSourcesCollapsedByDefault(settings.collapseSources, isMobileViewport)
+  // List never marks a story read from movement or scrolling.
   const autoReadEnabled =
+    !listView &&
     settings.autoMarkReadOnScroll &&
     (scope === 'all' || scope === 'topic' || scope === 'feed' || scope === 'social') &&
     !topicManagerOpen &&
@@ -419,8 +441,8 @@ function Reader({
   }, [mobileStreamMenuOpen, desktopMarkAllOpen])
 
   useEffect(() => {
-    void prefetchArticles(focus.itemIndex, 6)
-  }, [focus.itemIndex, items, prefetchArticles])
+    if (!listView) void prefetchArticles(focus.itemIndex, 6)
+  }, [focus.itemIndex, items, listView, prefetchArticles])
 
   useEffect(() => {
     setFocus({ itemIndex: 0, subIndex: null })
@@ -430,6 +452,7 @@ function Reader({
     setExpandedClusters(new Set())
     setPeekUnfolded(new Set())
     setManuallyUnreadKeys(new Set())
+    setOpenStoryKey(null)
   }, [scope, scopeId, sort, filter, query, activeTag])
 
   useEffect(() => {
@@ -479,6 +502,10 @@ function Reader({
       setPeekUnfolded((current) => addToSet(current, story.id))
       return
     }
+    if (listView && !items[index].is_dimmed && !isStoryOpen(items[index])) {
+      openStory(index)
+      return
+    }
     const card = document.querySelector<HTMLElement>(`[data-focus-key="item-${index}"]`)
     if (!card) return
     pendingConnections.current = null
@@ -488,10 +515,26 @@ function Reader({
     toggle?.focus({ preventScroll: true })
     const scrollTarget = toggle ?? card
     scrollTarget.scrollIntoView({ block: 'start' })
-  }, [scope, filter, items, peekUnfolded])
+  }, [scope, filter, items, peekUnfolded, listView, openStoryKey])
+
+  // In List the selection stays put until its row scrolls off screen.
+  useEffect(() => {
+    if (!listView) return
+    const handleScroll = (): void => {
+      if (navLockRef.current) return
+      const itemIndex = visibleStreamIndex(items.length, focus.itemIndex)
+      if (itemIndex === null || itemIndex === focus.itemIndex) return
+      // A control left focused in the story above would take the next Enter.
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.closest('[data-focus-key]')) active.blur()
+      setFocus({ itemIndex, subIndex: null })
+    }
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [listView, items.length, focus.itemIndex])
 
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return
+    if (listView || typeof IntersectionObserver === 'undefined') return
     const nodes = Array.from(
       document.querySelectorAll<HTMLElement>('[data-focus-key^="item-"]'),
     )
@@ -518,7 +561,106 @@ function Reader({
       observer.observe(node)
     }
     return () => observer.disconnect()
-  }, [items])
+  }, [items, listView])
+
+  useLayoutEffect(() => {
+    const anchor = layoutAnchorRef.current
+    layoutAnchorRef.current = null
+    const itemIndex = anchor && restoreStreamAnchor(anchor, items)
+    if (itemIndex !== null) {
+      setFocus((current) => current.itemIndex === itemIndex ? current : { itemIndex, subIndex: null })
+    }
+    const target = openedTargetRef.current
+    openedTargetRef.current = null
+    // Closing from far below keeps the reader there instead of on that row.
+    if (target && (itemIndex === null || itemIndex === target.itemIndex)) focusTargetControl(target)
+  }, [listView, openStoryKey])
+
+  function setStreamLayout(streamLayout: StreamLayoutPreference): void {
+    if (streamLayout === settings.streamLayout) return
+    holdPlace(focus.itemIndex)
+    setFocus({ itemIndex: focus.itemIndex, subIndex: null })
+    setOpenStoryKey(null)
+    updateSettings({ streamLayout })
+  }
+
+  /** Keep a story at the same height while rows around it change size. */
+  function holdPlace(index: number): void {
+    // Hold scroll-driven focus and auto-read until the page settles.
+    navLockRef.current = true
+    window.setTimeout(() => {
+      navLockRef.current = false
+    }, 350)
+    layoutAnchorRef.current = captureStreamAnchor(items, index)
+  }
+
+  /** Move DOM focus with the reader, so Tab and Enter act on the open story. */
+  function focusTargetControl(target: FocusTarget): void {
+    const node = document.querySelector<HTMLElement>(`[data-focus-key="${focusKey(target)}"]`)
+    const control = node?.querySelector<HTMLElement>('h2 button') ?? node?.querySelector<HTMLElement>('button')
+    control?.focus({ preventScroll: true })
+    if (target.subIndex !== null) node?.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  function isStoryOpen(item: StreamItem): boolean {
+    return listView && itemKey(item) === openStoryKey
+  }
+
+  function openStory(index: number, subIndex: number | null = null): void {
+    const item = items[index]
+    if (!item) return
+    if (item.kind === 'article') {
+      ensureArticle(item.id)
+    } else if (defaultSourcesCollapsed) {
+      setExpandedClusters((current) => addToSet(current, item.id))
+    } else {
+      setFoldedClusters((current) => removeFromSet(current, item.id))
+    }
+    const target: FocusTarget = { itemIndex: index, subIndex }
+    setFocus(target)
+    if (isStoryOpen(item)) {
+      window.setTimeout(() => focusTargetControl(target), 0)
+      return
+    }
+    holdPlace(index)
+    openedTargetRef.current = target
+    setOpenStoryKey(itemKey(item))
+  }
+
+  function closeStory(): void {
+    const index = items.findIndex(isStoryOpen)
+    clearSourceHint()
+    setOpenStoryKey(null)
+    if (index < 0) return
+    holdPlace(index)
+    const target: FocusTarget = { itemIndex: index, subIndex: null }
+    openedTargetRef.current = target
+    setFocus(target)
+  }
+
+  function toggleStory(index: number): void {
+    if (items[index] && isStoryOpen(items[index])) closeStory()
+    else openStory(index)
+  }
+
+  /** Saving a grouped story needs one named source. */
+  function chooseSourceToSave(index: number): void {
+    // A muted story shows only its strip until it is unfolded.
+    if (items[index]?.is_dimmed) peekItem(items[index].id)
+    openStory(index, 0)
+    store.showToast({ message: CHOOSE_SOURCE_HINT })
+  }
+
+  /** The hint has done its job once a source is saved or the story closes. */
+  function clearSourceHint(): void {
+    if (store.toast?.message === CHOOSE_SOURCE_HINT) store.dismissToast()
+  }
+
+  function moveListSelection(target: FocusTarget): void {
+    // A control left focused would take the next Enter.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setFocus(target)
+  }
 
   function selectScope(nextScope: StreamScope, nextScopeId?: number | null): void {
     pendingConnections.current = null
@@ -581,6 +723,7 @@ function Reader({
   function subCount(index: number): number {
     const item = items[index]
     if (!item || item.kind !== 'cluster') return 0
+    if (listView && !isStoryOpen(item)) return 0
     if (item.is_dimmed && !peekUnfolded.has(item.id)) return 0
     const sourcesOpen = defaultSourcesCollapsed
       ? expandedClusters.has(item.id)
@@ -706,6 +849,11 @@ function Reader({
       return
     }
 
+    if (listView && !item.is_dimmed && !isStoryOpen(item)) {
+      openStory(focus.itemIndex)
+      return
+    }
+
     if (item.kind === 'cluster') {
       const sourcesOpen = defaultSourcesCollapsed
         ? expandedClusters.has(item.id)
@@ -760,6 +908,11 @@ function Reader({
       return
     }
 
+    if (listView && !item.is_dimmed) {
+      if (isStoryOpen(item)) closeStory()
+      return
+    }
+
     if (item.kind === 'cluster') {
       const sourcesOpen = defaultSourcesCollapsed
         ? expandedClusters.has(item.id)
@@ -797,6 +950,11 @@ function Reader({
       return
     }
 
+    if (listView && !item.is_dimmed) {
+      toggleStory(focus.itemIndex)
+      return
+    }
+
     if (item.kind === 'cluster') {
       toggleClusterSources(item.id)
       return
@@ -824,9 +982,14 @@ function Reader({
   function toggleSaveFocused(): void {
     const item = items[focus.itemIndex]
     if (!item) return
+    if (listView && item.kind === 'cluster' && focus.subIndex === null) {
+      chooseSourceToSave(focus.itemIndex)
+      return
+    }
     const article = articleForFocus()
     const articleId = article?.id ?? item.id
     const isSaved = article?.is_saved ?? item.is_saved
+    clearSourceHint()
     void store.toggleSave(articleId, !isSaved)
   }
 
@@ -866,6 +1029,10 @@ function Reader({
     }
 
     if (action === 'save') {
+      if (listView && item.kind === 'cluster') {
+        chooseSourceToSave(index)
+        return
+      }
       if (item.kind === 'cluster') {
         const savedIds = item.articles
           .filter((article) => articles[article.id]?.is_saved ?? article.is_saved)
@@ -973,6 +1140,10 @@ function Reader({
         return
       }
     }
+    if (listView && openStoryKey) {
+      closeStory()
+      return
+    }
     if (item?.kind === 'article' && openArticles.has(item.id)) {
       setOpenArticles((current) => removeFromSet(current, item.id))
       return
@@ -1008,8 +1179,8 @@ function Reader({
     focus,
     itemCount: items.length,
     getSubCount: subCount,
-    onFocusChange: setFocus,
-    onAdvancePast: markAdvancedPast,
+    onFocusChange: listView ? moveListSelection : setFocus,
+    onAdvancePast: listView ? () => {} : markAdvancedPast,
     onExpand: expandFocused,
     onCollapse: collapseFocused,
     onToggleOpen: toggleOpenFocused,
@@ -1030,6 +1201,8 @@ function Reader({
     onToggleShortcuts: () => setShortcutsOpen((open) => !open),
     onEscape: handleEscape,
     navLock: navLockRef,
+    scroll: listView ? listScrollAdapter : undefined,
+    enterActivatesControls: listView,
   })
 
   const swipe = useSwipeTriage({
@@ -1366,6 +1539,25 @@ function Reader({
                     </button>
                   ) : null}
                 </div>
+                {features.list_view ? (
+                  <div
+                    role="group"
+                    aria-label="Layout"
+                    className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
+                  >
+                    {STREAM_LAYOUT_OPTIONS.map(({ value, label }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={settings.streamLayout === value}
+                        onClick={() => setStreamLayout(value)}
+                        className={segmentClass(settings.streamLayout === value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </>
             ) : null}
           </div>
@@ -1709,6 +1901,22 @@ function Reader({
                           ))}
                         </>
                       ) : null}
+                      {features.list_view ? (
+                        <>
+                          <div className="my-1 h-px bg-border/70" />
+                          {STREAM_LAYOUT_OPTIONS.map(({ value, label }) => (
+                            <StreamOptionButton
+                              key={value}
+                              label={label}
+                              selected={settings.streamLayout === value}
+                              onClick={() => {
+                                setStreamLayout(value)
+                                setMobileStreamMenuOpen(false)
+                              }}
+                            />
+                          ))}
+                        </>
+                      ) : null}
                       <div className="my-1 h-px bg-border/70" />
                       {store.scope === 'all' ||
                       store.scope === 'topic' ||
@@ -1991,12 +2199,16 @@ function Reader({
                     ? 'Follow a story from its Capture menu to find it here.'
                     : undefined}
                 onTrackingChange={scope === 'tracked' ? () => void store.refresh() : undefined}
+                onStoryPatch={store.patchStory}
                 onTagSelect={features.ai_tags ? store.setTag : undefined}
                 sort={store.sort}
                 focus={focus}
                 openSubArticles={openSubArticles}
                 openArticles={openArticles}
                 foldedClusters={foldedClusters}
+                listView={listView}
+                openStoryKey={openStoryKey}
+                onToggleStory={toggleStory}
                 compactCards={compactCards}
                 defaultSourcesCollapsed={defaultSourcesCollapsed}
                 expandedClusters={expandedClusters}
@@ -2021,9 +2233,10 @@ function Reader({
                 onLoadPreviousCoverage={store.loadPreviousCoverage}
                 onArticleRead={handleArticleRead}
                 onClusterRead={handleClusterRead}
-                onSave={(articleId, isSaved) =>
+                onSave={(articleId, isSaved) => {
+                  clearSourceHint()
                   void store.toggleSave(articleId, isSaved)
-                }
+                }}
                 onRefetchSaved={async (articleId) => {
                   await store.refetchSaved(articleId)
                 }}

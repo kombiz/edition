@@ -992,3 +992,24 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* List rows stop clear of the sticky header and the phone tab bar. */
+.edition-story-row {
+  scroll-margin-top: calc(68px + var(--safe-top));
+  scroll-margin-bottom: 24px;
+}
+@media (max-width: 767px) {
+  .edition-story-row {
+    scroll-margin-bottom: calc(5.25rem + var(--safe-bottom));
+  }
+}
+
+/* A card inside List keeps its reading width, and its own margin on a phone. */
+.edition-list-view [data-swipe-surface]:has(> [data-card-meta]) > * {
+  max-width: 780px;
+}
+@media (max-width: 639px) {
+  .edition-list-view [data-swipe-surface]:has(> [data-card-meta]) {
+    padding-inline: 1rem;
+  }
+}
