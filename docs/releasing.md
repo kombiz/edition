@@ -86,12 +86,54 @@ if the repo needs it regularly.
 4. Run `[production].ref_cmd` and match the result to the planned merge
    SHA. Run `[stabilize].health_cmd` and `[stabilize].smoke_cmd`. Check that
    the affected flow works in production. For UI changes, use an authorized
-   signed-in read-only check if the page requires it. If access is unavailable,
+   signed-in read-only check if the page requires it. For Weekly briefing, use
+   the [signed-in API check](#signed-in-api-check). If access is unavailable,
    record which live behavior remains unverified. The pre-deploy browser
    smoke run uses the seeded fixture on the CI runner.
 5. Record the PR head, merge SHA, deployed SHA, check results, and the
    screenshot locations. Follow the CI run on the merge commit. Remove the
    merged task branch after CI and the required verification pass.
+
+### Signed-in API check
+
+This check asks production for `GET /api/weekly-briefing` as an approved
+client. Run it from the repo root when the owner is available to approve it:
+
+```sh
+go run ./cmd/edition-check
+```
+
+1. The command prints an approval link. The owner opens it in a browser that
+   is signed in to Edition, matches the code, and selects **Approve device**.
+   The link expires after 10 minutes.
+2. The command makes one read and prints the report. It exits `0` when every
+   line passes and `1` on any failure. An empty briefing passes.
+3. The owner revokes **Weekly briefing check (one-off)** in
+   **Settings → Capture → API tokens**.
+
+```text
+request: ok (HTTP 200)
+shape: ok
+stories: 12
+repeated IDs: none
+```
+
+The report can be shared. It holds the status, field names, the story count,
+and any repeated `kind id` pair. It never holds story content or the token.
+The same ID under `article` and `cluster` is two different stories.
+
+**What the approval grants.** Edition has no read-only or expiring token. An
+approved device gets a normal API token. It can read and change reader data,
+including feeds, topics, follows, prompts, read state, and saved stories. It
+cannot reach passwords, passkeys, other tokens, or social source settings, and
+it cannot revoke itself. The command keeps the token in memory, sends it only
+to the briefing route, and drops it on exit. Do not use `edition auth login`
+for this check, because that command saves the token to a file.
+
+**What it covers.** The check covers the authenticated API. It does not load
+the web app or use a browser session. Report the signed-in browser flow as
+unverified unless someone opens **Weekly briefing** in production. Use `-url`
+to check another Edition server.
 
 ## 4. Recover from a failed release
 
