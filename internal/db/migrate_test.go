@@ -223,7 +223,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"004_prompt_settings.sql", "005_read_it_later.sql", "006_feed_unsubscribe.sql",
 		"007_auth_passkeys_device_codes.sql", "008_social_voices_and_links.sql",
 		"009_feedback_social_integration.sql", "900_tracked_stories.sql",
-		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql",
+		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql",
 	}
 	if len(versions) != len(wantVersions) {
 		t.Fatalf("applied migrations = %v, want %v", versions, wantVersions)
@@ -1758,5 +1758,29 @@ func TestMigrate009FeedbackIntegration(t *testing.T) {
 	// db.Migrate remains idempotent after 009.
 	if err := db.Migrate(ctx, d); err != nil {
 		t.Fatalf("re-run db.Migrate after 009: %v", err)
+	}
+}
+
+// Only AI headline and tag jobs that gave up get another try.
+func TestMigrate909RetriesStoryEnrichment(t *testing.T) {
+	ctx, cancel := testContext(t)
+	defer cancel()
+	d := db.NewTestDB(t)
+	for _, sql := range []string{
+		`INSERT INTO jobs (id, kind, payload, status, attempts, run_after) VALUES
+			(1, 'enrich_story', '{}', 'failed', 5, '2099-01-01T00:00:00.000000000Z'),
+			(2, 'enrich_story', '{}', 'done', 1, '2099-01-01T00:00:00.000000000Z'),
+			(3, 'embed', '{}', 'failed', 5, '2099-01-01T00:00:00.000000000Z')`,
+		`DELETE FROM schema_migrations WHERE version = '909_retry_story_enrichment.sql'`,
+	} {
+		if _, err := d.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if got := queryString(t, ctx, d, `SELECT group_concat(id || ':' || status || ':' || attempts || ':' || (run_after < '2099'), ' ') FROM (SELECT * FROM jobs ORDER BY id)`); got != "1:pending:0:1 2:done:1:0 3:failed:5:0" {
+		t.Errorf("jobs = %s", got)
 	}
 }
