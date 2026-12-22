@@ -144,6 +144,9 @@ func (h *handlers) articleSave(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
+	if *body.IsSaved && h.features.StoryCopies && h.saved != nil {
+		h.saved.QueueText(r.Context(), id)
+	}
 	WriteJSON(w, http.StatusOK, struct {
 		ArticleID int64 `json:"article_id"`
 		IsSaved   bool  `json:"is_saved"`

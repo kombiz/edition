@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SyncSnapshot } from '../api/types'
 import { createMemoryOfflineStore } from './offlineStore'
-import { createSyncClient } from './syncClient'
+import { createSyncClient, forgetStoryCopies } from './syncClient'
 import type { SyncStatus } from './syncEngine'
 
 function makeSnapshot(serverTime: string, articleID: number): SyncSnapshot {
@@ -270,5 +270,25 @@ describe('createSyncClient', () => {
     expect(client.getStatus().dataChanged).toBe(false)
     expect(observed.filter((status) => status.dataChanged)).toEqual([])
     client.stop()
+  })
+})
+
+describe('forgetStoryCopies', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('drops the deleted copy and every list, and keeps other copies readable offline', async () => {
+    const stored = new Set([
+      '/api/copies', '/api/copies?q=second%20night', '/api/copies/7', '/api/copies/8', '/api/copies/70', '/api/stream?scope=saved',
+    ].map((path) => `https://edition.example${path}`))
+    const open = vi.fn().mockResolvedValue({
+      keys: () => Promise.resolve([...stored].map((url) => ({ url }))),
+      delete: (request: { url: string }) => Promise.resolve(stored.delete(request.url)),
+    })
+    vi.stubGlobal('caches', { open })
+    await forgetStoryCopies(7)
+    expect(open).toHaveBeenCalledWith('edition-api-v4')
+    expect([...stored]).toEqual([
+      'https://edition.example/api/copies/8', 'https://edition.example/api/copies/70', 'https://edition.example/api/stream?scope=saved',
+    ])
   })
 })

@@ -6,6 +6,7 @@ import { useFeatures } from '../state/features'
 import type { StoryPatch } from '../state/readerStore'
 import { IconCopy, IconLayers } from './Icons'
 import { pillBaseClass, pillQuietClass } from './pillClasses'
+import { SaveCopyButton } from './SaveCopyButton'
 
 const exporterNames = { markdown: 'Markdown', karakeep: 'Karakeep', webhook: 'Webhook' }
 
@@ -78,6 +79,8 @@ export function useCapture({ item, onTrackingChange, onStoryPatch }: CaptureOpti
   }
 
   return {
+    item,
+    storyCopies: features.story_copies,
     open,
     toggleOpen: () => setOpen((value) => !value),
     tracked,
@@ -137,6 +140,7 @@ export function CaptureTray({ capture }: { capture: Capture }): JSX.Element {
         reactions in one place.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
+        {capture.storyCopies ? <SaveCopyButton item={capture.item} className={`${pillBaseClass} ${pillQuietClass}`} /> : null}
         <button
           type="button"
           aria-pressed={tracked}

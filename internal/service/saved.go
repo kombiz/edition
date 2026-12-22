@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,9 @@ const (
 	manualFeedURL       = "edition://saved-urls"
 	manualFeedTitle     = "Saved URLs"
 )
+
+// JobKindSavedText fetches the page behind an article the reader just saved.
+const JobKindSavedText = "saved_text"
 
 // allowedSavedVia lists the client identifiers accepted in saved_via.
 var allowedSavedVia = map[string]struct{}{
@@ -190,6 +194,65 @@ func (s *SavedService) RefetchSaved(ctx context.Context, id int64) (model.Articl
 		s.enqueueArticleJobFresh(ctx, jobs.KindEmbed, id)
 	}
 	return s.loadArticle(ctx, id)
+}
+
+// QueueText schedules FillText, so saving stays immediate.
+func (s *SavedService) QueueText(ctx context.Context, id int64) {
+	s.enqueueArticleJobFresh(ctx, JobKindSavedText, id)
+}
+
+// FillText fetches the readable page behind a saved article that has only its
+// feed's text. It reads the article's own URL. The hydrate job follows the
+// first link in the text, which can be another publisher's page. A page with no
+// more text than the feed, such as a paywall notice, leaves the article as is.
+func (s *SavedService) FillText(ctx context.Context, id int64) error {
+	target, err := s.loadSavedTarget(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// The text can change while the page loads, so this runs again before the
+	// write. A failed refetch keeps the earlier page text, which counts too.
+	needsText := func(row *sql.Row) (bool, string, error) {
+		var isSaved bool
+		var status, feedText, pageText string
+		err := row.Scan(&isSaved, &status, &feedText, &pageText)
+		return isSaved && status != "ok" && strings.TrimSpace(pageText) == "", strings.TrimSpace(feedText), err
+	}
+	const textSQL = `SELECT is_saved, extraction_status, COALESCE(content_text, ''), COALESCE(extracted_text, '') FROM articles WHERE id = ?`
+	if needed, _, err := needsText(s.db.QueryRow(ctx, textSQL, id)); err != nil || !needed {
+		return err
+	}
+
+	extractCtx, cancel := context.WithTimeout(ctx, savedExtractTimeout)
+	page := feeds.ExtractFromURL(extractCtx, s.httpClient, target.URL)
+	cancel()
+
+	filled := false
+	err = s.withSavedTx(ctx, id, true, func(tx *db.Tx, meta map[string]any) error {
+		needed, feedText, err := needsText(tx.QueryRow(ctx, textSQL, id))
+		if err != nil || !needed || (page.Status == "ok" && len(strings.TrimSpace(page.ExtractedText)) <= len(feedText)) {
+			return err
+		}
+		if err := s.applyExtractedPage(ctx, tx, target, page, meta); err != nil {
+			return err
+		}
+		filled = page.Status == "ok"
+		_, err = tx.Exec(ctx, `UPDATE articles SET source_meta = ? WHERE id = ?`, encodeSavedMeta(meta), id)
+		return err
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil // Unsaved during the fetch.
+	}
+	if err != nil {
+		return fmt.Errorf("fill saved text %d: %w", id, err)
+	}
+	if filled && s.aiReady {
+		s.enqueueArticleJobFresh(ctx, jobs.KindEmbed, id)
+	}
+	return nil
 }
 
 // withSavedTx runs fn in a short write transaction after re-reading the

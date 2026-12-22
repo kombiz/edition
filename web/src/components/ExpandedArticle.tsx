@@ -3,6 +3,7 @@ import { ImageViewer } from './ImageViewer'
 import type { Article, StoryVoicesSummary } from '../api/types'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { safeExternalUrl } from '../lib/url'
+import { useFeatures } from '../state/features'
 import { StoryContextPanel } from './StoryContextPanel'
 
 export interface ExpandedArticleProps {
@@ -121,6 +122,7 @@ export function ExpandedArticle({
   onMuteSocialAccount,
   onUnmuteSocialAccount,
 }: ExpandedArticleProps): JSX.Element {
+  const features = useFeatures()
   const [showExtracted, setShowExtracted] = useState(true)
   const [busy, setBusy] = useState<'' | 'refetch' | 'note' | 'delete'>('')
   const [refetchError, setRefetchError] = useState('')
@@ -142,9 +144,8 @@ export function ExpandedArticle({
     setViewerImage(null)
   }, [article.id])
 
-  const canShowExtracted =
-    article.extraction_status === 'ok' &&
-    Boolean(article.extracted_html?.trim())
+  // A later failed fetch keeps the earlier page text, so judge by the text.
+  const canShowExtracted = Boolean(article.extracted_html?.trim())
   const hasFeedContent = Boolean(article.content_html?.trim())
   const showingExtracted =
     canShowExtracted && (showExtracted || !hasFeedContent)
@@ -154,6 +155,11 @@ export function ExpandedArticle({
       : (article.content_html ?? ''),
   )
   const hasContent = html.trim().length > 0
+  const keptText = canShowExtracted
+    ? 'Article text kept'
+    : hasFeedContent
+      ? 'Feed text kept'
+      : 'Link only'
   useEffect(() => {
     const container = proseRef.current
     if (!container) return
@@ -280,10 +286,22 @@ export function ExpandedArticle({
               </button>
             </>
           )}
+          {features.story_copies && article.is_saved && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span data-testid="saved-text-kept">{keptText}</span>
+            </>
+          )}
         </div>
 
         {extractionIssue ? (
           <div role="status" data-testid="extraction-status-banner" className="mt-4 rounded-lg border border-border bg-surface px-4 py-3 text-[13px] text-prose">
+            {features.story_copies ? (
+              <p className="font-medium text-ink">
+                Edition could not fetch the full page
+                {canShowExtracted ? ', so it kept the earlier text' : hasFeedContent ? ', so it kept the feed text' : ''}.
+              </p>
+            ) : null}
             <p>{extractionMessage}</p>
             <div className="mt-2 flex flex-wrap items-center gap-3">
               {externalUrl ? (
