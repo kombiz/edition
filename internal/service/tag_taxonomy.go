@@ -155,26 +155,27 @@ func canonicalTags(tags []string, aliases map[string]string) []string {
 	return result
 }
 
-// knownTags lists the reader's own tags, then the most used ones.
-func knownTags(ctx context.Context, d *db.DB) ([]string, error) {
+// knownTags lists the reader's own tags, then the most used ones. With tag
+// rules on, it includes their tags and uses the current name of a renamed one.
+func knownTags(ctx context.Context, d *db.DB, rules bool) ([]string, error) {
 	return queryAll(ctx, d, `
 		WITH recent AS (SELECT ai_tags_json FROM story_ai_enrichment ORDER BY rowid DESC LIMIT 200)
-		SELECT COALESCE(a.canonical, terms.slug) AS slug FROM (
+		SELECT CASE WHEN ? THEN COALESCE(a.canonical, terms.slug) ELSE terms.slug END AS slug FROM (
 			SELECT tag.value AS slug, 0 AS mine FROM recent JOIN json_each(recent.ai_tags_json) tag
 			UNION ALL SELECT tag, 1 FROM personal_tags
 			UNION ALL SELECT slug, 0 FROM topics WHERE status = 'active'
-			UNION ALL SELECT slug, 0 FROM tag_rules WHERE alias_of IS NULL
+			UNION ALL SELECT slug, 0 FROM tag_rules WHERE alias_of IS NULL AND ?
 		) terms LEFT JOIN tag_aliases a ON a.slug = terms.slug
 		GROUP BY 1 ORDER BY MAX(terms.mine) DESC, COUNT(*) DESC, 1 LIMIT 120`, func(row rowScanner) (string, error) {
 		var slug string
 		err := row.Scan(&slug)
 		return slug, err
-	})
+	}, rules, rules)
 }
 
 // Keep the prompt vocabulary bounded and choose terms from story evidence.
 func knownTagHint(ctx context.Context, d *db.DB, input string) (string, error) {
-	recent, err := knownTags(ctx, d)
+	recent, err := knownTags(ctx, d, true)
 	if err != nil {
 		return "", err
 	}

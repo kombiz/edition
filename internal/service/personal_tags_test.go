@@ -181,3 +181,23 @@ func TestPersonalTagsReachFollowsCopiesAndCleanup(t *testing.T) {
 		}
 	}
 }
+
+// With AI tags off no tags show anywhere. With tag rules off, suggestions use
+// the names as they are.
+func TestPersonalTagsRespectFeatures(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	id := seedArticle(t, d, seedFeed(t, d, "Harbor Ledger"), articleSpec{Title: "One", PublishedAt: time.Now().UTC()})
+	plain := service.NewStreamService(d).WithFeatures(config.Features{AITags: true, PersonalTags: true})
+	setTag(t, plain, "article", id, "ai-safety-lawsuits", true, "ai-safety-lawsuits") // seeded as another tag's old name
+	if list, err := plain.ListPersonalTags(ctx); err != nil || !slices.Equal(list.Suggestions, []string{"ai-safety-lawsuits"}) {
+		t.Errorf("suggestions without tag rules = %+v, %v", list, err)
+	}
+
+	headlines := service.NewStreamService(d).WithFeatures(config.Features{AIHeadlines: true})
+	item := streamItem(t, mustStream(t, headlines, model.StreamQuery{Scope: "all", Filter: "all"}), "article", id)
+	article, err := headlines.GetArticle(ctx, id)
+	if err != nil || len(item.MyTags) != 0 || len(article.MyTags) != 0 {
+		t.Errorf("tags shown with AI tags off: %v and %v, %v", item.MyTags, article.MyTags, err)
+	}
+}

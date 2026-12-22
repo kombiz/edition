@@ -82,13 +82,13 @@ func (s *StreamService) ListPersonalTags(ctx context.Context) (PersonalTagList, 
 		return list, err
 	}
 	list.Mine = append(list.Mine, mine...)
-	list.Suggestions, err = knownTags(ctx, s.db)
+	list.Suggestions, err = knownTags(ctx, s.db, s.features.TagTaxonomy)
 	return list, err
 }
 
 func loadPersonalTags(ctx context.Context, d *db.DB, features config.Features, kind string, ids []int64) (map[int64][]string, error) {
 	tags := make(map[int64][]string)
-	if len(ids) == 0 {
+	if len(ids) == 0 || !features.AITags {
 		return tags, nil
 	}
 	source := `SELECT article_id AS target_id, tag FROM personal_tags WHERE article_id IN (SELECT value FROM json_each(?))`
