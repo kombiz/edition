@@ -41,3 +41,7 @@ export function jsonRequest<T>(path: string, method: string, body: unknown): Pro
     body: JSON.stringify(body),
   })
 }
+
+export function arrayOrEmpty<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : []
+}
