@@ -11,7 +11,13 @@ function rowAt(index: number): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-focus-key="item-${index}"]`)
 }
 
-/** Prefer the focused story. Use the first visible one if it is off screen. */
+/**
+ * Prefer the focused story. Use the first visible one if it is off screen.
+ *
+ * A story whose top is hidden returns just below the sticky header. Its old
+ * offset could be hundreds of pixels up a tall card, where a short row would
+ * be out of sight.
+ */
 export function captureStreamAnchor(
   items: readonly StreamItem[],
   focusIndex: number,

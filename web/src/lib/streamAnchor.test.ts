@@ -39,6 +39,17 @@ describe('stream anchor', () => {
     expect(captureStreamAnchor(items, 0)).toEqual({ key: 'cluster:7', top: 64 })
   })
 
+  it('keeps a half-scrolled tall card in view when it becomes a short row', () => {
+    layout([{ top: -600, height: 800 }, { top: 200, height: 300 }, { top: 500, height: 300 }])
+    const anchor = captureStreamAnchor(items, 0)!
+
+    layout([{ top: -600, height: 45 }, { top: -555, height: 45 }, { top: -510, height: 45 }])
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    expect(restoreStreamAnchor(anchor, items)).toBe(0)
+    // The row lands at 64, below the header. Its old offset would hide it.
+    expect(scrollBy).toHaveBeenCalledWith({ top: -664, behavior: 'instant' })
+  })
+
   it('finds the story by identity after the list changes', () => {
     layout([{ top: 100, height: 300 }, { top: 400, height: 300 }, { top: 700, height: 60 }])
     const anchor = captureStreamAnchor(items, 1)!
