@@ -77,6 +77,7 @@ jobs:
           name: tracked-stories-preview
           path: |
             web/test-results/**/tracked-stories-*.png
+            web/test-results/**/weekly-briefing-*.png
             web/test-results/**/followed-updates-*.png
             web/test-results/**/followed-connections-*.png
             web/test-results/**/social-brief-*.png

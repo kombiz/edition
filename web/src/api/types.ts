@@ -141,7 +141,21 @@ export interface TagReview {
   due: boolean
 }
 
+export interface WeeklyBriefing {
+  stories: {
+    kind: 'article' | 'cluster'
+    id: number
+    subjects: string[]
+    headline: string
+    excerpt?: string
+    source_url: string
+    source_name: string
+    discussion?: { url: string; handle: string }[]
+  }[]
+}
+
 export interface Features {
+  weekly_briefing: boolean
   tag_taxonomy: boolean
   subject_follows: boolean
   social_brief: boolean

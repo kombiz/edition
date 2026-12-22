@@ -41,6 +41,7 @@ import type {
   StreamPage,
   StreamScope,
   SubjectFollows,
+  WeeklyBriefing,
   TagReview,
   TagRule,
   SocialBriefResult,
@@ -394,6 +395,10 @@ export const apiClient = {
 
   finishTagReview(): Promise<void> {
     return request<void>('/api/settings/tag-review/finish', { method: 'POST' })
+  },
+
+  getWeeklyBriefing(signal: AbortSignal): Promise<WeeklyBriefing> {
+    return request<WeeklyBriefing>('/api/weekly-briefing', { signal })
   },
 
   getSubjectFollows(signal: AbortSignal): Promise<SubjectFollows> {

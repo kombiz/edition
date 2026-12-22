@@ -26,6 +26,9 @@ func TestOptionalRoutesAndSort(t *testing.T) {
 		return call(http.MethodPost, "/api/stories/cluster/1/updates/seen", `{"through":"2026-01-01T00:00:00Z"}`)
 	}
 
+	if got := get("/api/weekly-briefing"); got.Code != http.StatusNotFound {
+		t.Fatalf("disabled weekly briefing status = %d", got.Code)
+	}
 	if got := get("/api/subject-follows"); got.Code != http.StatusNotFound {
 		t.Fatalf("disabled subject follows route status = %d", got.Code)
 	}
@@ -33,7 +36,7 @@ func TestOptionalRoutesAndSort(t *testing.T) {
 		t.Fatalf("disabled archive status = %d", got.Code)
 	}
 	if got := get("/api/features"); got.Code != http.StatusOK ||
-		got.Body.String() != "{\"tag_taxonomy\":false,\"subject_follows\":false,\"followed_updates\":false,\"tracked_updates\":false,\"story_graph\":false,\"ai_headlines\":false,\"ai_tags\":false,\"social_brief\":false,\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\"}\n" {
+		got.Body.String() != "{\"weekly_briefing\":false,\"tag_taxonomy\":false,\"subject_follows\":false,\"followed_updates\":false,\"tracked_updates\":false,\"story_graph\":false,\"ai_headlines\":false,\"ai_tags\":false,\"social_brief\":false,\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\"}\n" {
 		t.Fatalf("disabled features = %d %s", got.Code, got.Body)
 	}
 	if fallback, normal := get("/api/stream?scope=social&sort=shares&window=invalid"), get("/api/stream?scope=social"); fallback.Code != http.StatusOK || fallback.Body.String() != normal.Body.String() {
@@ -63,10 +66,17 @@ func TestOptionalRoutesAndSort(t *testing.T) {
 		got.Body.String() != "{\"topics\":[],\"tags\":[\"grid-storage\"]}\n" {
 		t.Fatalf("subject follows = %d %s", got.Code, got.Body)
 	}
+	deps.Features.WeeklyBriefing = true
+	if got := get("/api/weekly-briefing"); got.Code != http.StatusOK || got.Body.String() != "{\"stories\":[]}\n" {
+		t.Fatalf("empty weekly briefing = %d %s", got.Code, got.Body)
+	}
 	var err error
 	deps.Auth, err = api.NewAuthManager("test-password", "", "test-secret")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := get("/api/weekly-briefing"); got.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated weekly briefing status = %d", got.Code)
 	}
 	if got := get("/api/features"); got.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated features status = %d", got.Code)

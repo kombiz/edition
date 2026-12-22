@@ -4,6 +4,9 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 
 ## 2026-12-21: Unread stories and homelab decision model
 
+### Added
+- **Weekly briefing:** Open Updates you follow on the Front Page to catch up on the past seven days. Stories are grouped by followed subject and link to their sources and discussion.
+
 ### Changed
 - **AI decisions:** Homelab Edition now uses Qwen 3.8 27B for story and topic decisions.
 

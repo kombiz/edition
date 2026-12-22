@@ -9,6 +9,7 @@ import (
 
 // Features reports the optional capabilities available to an authenticated reader.
 type Features struct {
+	WeeklyBriefing       bool     `json:"weekly_briefing"`
 	TagTaxonomy          bool     `json:"tag_taxonomy"`
 	SubjectFollows       bool     `json:"subject_follows"`
 	FollowedUpdates      bool     `json:"followed_updates"`
@@ -50,6 +51,7 @@ func (c Config) Features() Features {
 	features.TrackedUpdates = c.FeatureTrackedUpdates && features.StoryGraph && features.StoryArchive
 	features.FollowedUpdates = c.FeatureFollowedUpdates && features.TrackedUpdates
 	features.SubjectFollows = c.FeatureSubjectFollows && features.FollowedUpdates
+	features.WeeklyBriefing = c.FeatureWeeklyBriefing && features.SubjectFollows
 	features.TagTaxonomy = c.FeatureTagTaxonomy && features.AITags
 	features.StoryArchiveFullText = features.StoryArchive && c.ArchiveFullText
 	return features
@@ -57,6 +59,9 @@ func (c Config) Features() Features {
 
 func (c *Config) loadFeatures() error {
 	var err error
+	if c.FeatureWeeklyBriefing, err = boolEnv("EDITION_FEATURE_WEEKLY_BRIEFING", false); err != nil {
+		return err
+	}
 	if c.FeatureTagTaxonomy, err = boolEnv("EDITION_FEATURE_TAG_TAXONOMY", false); err != nil {
 		return err
 	}

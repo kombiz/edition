@@ -46,6 +46,23 @@ test("J1 — Read the Front Page Top Stories @smoke", async ({ page }) => {
     await page.screenshot({ path: test.info().outputPath(`followed-updates-${width}.png`) });
   }
 
+  const briefingToggle = followed.getByRole("button", { name: "Weekly briefing" });
+  await briefingToggle.click();
+  const briefing = followed.getByRole("region", { name: "Weekly briefing" });
+  await expect(briefing.getByRole("heading", { name: "Technology" })).toBeVisible();
+  await expect(briefing.getByText("Regional battery pilots publish first results")).toBeVisible();
+  await expect(briefing.getByText("County to test batteries at two substations")).toHaveCount(1);
+  await expect(briefing.getByText("Also in grid-storage")).toBeVisible();
+  await expect(briefing.getByRole("link", { name: "Source · Ars Technica" }).first())
+    .toHaveAttribute("href", /^https:\/\/fixture\.invalid\/ars\//);
+  await expect(briefing.getByRole("link", { name: /Discussion · gridwatcher/ }).first())
+    .toHaveAttribute("href", /bsky\.app/);
+  if (screenshots) {
+    await briefing.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath(`weekly-briefing-${width}.png`) });
+  }
+  await briefingToggle.click();
+
   await trackedStory.click();
   const connections = page.getByRole("region", { name: "Connections" }).filter({
     has: page.getByRole("button", { name: /^Connections/, expanded: true }),

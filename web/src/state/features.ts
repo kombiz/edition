@@ -7,6 +7,7 @@ export const disabledFeatures: Features = {
   tracked_updates: false,
   subject_follows: false,
   tag_taxonomy: false,
+  weekly_briefing: false,
   followed_updates: false,
   ai_headlines: false,
   ai_tags: false,

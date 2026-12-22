@@ -161,6 +161,9 @@ func NewRouter(deps RouterDeps) http.Handler {
 		mux.Handle("PUT /api/subject-follows/{kind}/{key}", auth.RequireAuth(http.HandlerFunc(h.setSubjectFollow)))
 		mux.Handle("DELETE /api/subject-follows/{kind}/{key}", auth.RequireAuth(http.HandlerFunc(h.setSubjectFollow)))
 	}
+	if h.features.WeeklyBriefing {
+		mux.Handle("GET /api/weekly-briefing", auth.RequireAuth(http.HandlerFunc(h.weeklyBriefing)))
+	}
 	mux.Handle("GET /api/topics", auth.RequireAuth(http.HandlerFunc(h.listTopics)))
 	mux.Handle("POST /api/topics", auth.RequireAuth(http.HandlerFunc(h.createTopic)))
 	mux.Handle("POST /api/topics/preview", auth.RequireAuth(http.HandlerFunc(h.previewTopic)))

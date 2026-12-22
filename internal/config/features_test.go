@@ -17,9 +17,26 @@ func TestFeatureDefaults(t *testing.T) {
 	}
 	features := cfg.Features()
 	if cfg.LunaRouteAPIKey != "" || cfg.ArchiveDir != "" || cfg.KarakeepURL != "" ||
-		features.StoryGraph || features.SocialMostShared || features.StoryArchive || features.StoryArchiveFullText ||
+		features.WeeklyBriefing || features.StoryGraph || features.SocialMostShared || features.StoryArchive || features.StoryArchiveFullText ||
 		features.Exporters == nil || len(features.Exporters) != 0 || features.KarakeepMode != "" {
 		t.Fatal("optional features must be disabled on a stock install")
+	}
+}
+
+func TestWeeklyBriefingRequiresSubjectFollows(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("EDITION_FEATURE_WEEKLY_BRIEFING", "true")
+	cfg, err := config.Load()
+	if err != nil || cfg.Features().WeeklyBriefing {
+		t.Fatalf("briefing without subject follows: %v, %v", cfg.Features().WeeklyBriefing, err)
+	}
+	cfg.FeatureSubjectFollows = true
+	cfg.FeatureFollowedUpdates = true
+	cfg.FeatureTrackedUpdates = true
+	cfg.FeatureStoryGraph = true
+	cfg.FeatureStoryArchive = true
+	if !cfg.Features().WeeklyBriefing {
+		t.Fatal("briefing disabled with prerequisites enabled")
 	}
 }
 
