@@ -15,6 +15,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Choose what you save in List:** Saving a grouped story asks which source to keep, so you know which article you saved.
 
 ### Fixed
+- **Missing AI headlines and tags:** When the AI wrote a headline that was too long, the story got no AI headline and no tags. Edition now asks for a shorter one. If that fails too, you see the publisher's headline and still get the tags. Stories that missed out are tried again.
 - **Kept article text:** If fetching a saved page again fails, the text Edition already had stays visible. Before, it was hidden.
 - **Saved stories:** A story you just saved now shows as saved when you open Saved. Before, its button offered to save it again.
 - **Failed exports:** If a story is tracked but its export fails, Capture now says so and shows why.

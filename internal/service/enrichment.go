@@ -128,17 +128,12 @@ func (s *EnrichmentService) RunJob(ctx context.Context, payload []byte) error {
 	var headline string
 	tagsJSON := []byte("[]")
 	if s.features.AIHeadlines {
-		var result struct{ Headline string }
-		if err := s.llm.GenerateJSON(ctx, s.model, headlinePrompt, input, &result); err != nil {
+		headline, err = s.generateHeadline(ctx, headlinePrompt, input)
+		if err != nil {
 			return fmt.Errorf("generate AI headline: %w", err)
-		}
-		headline = strings.Join(strings.Fields(result.Headline), " ")
-		if headline == "" || utf8.RuneCountInString(headline) > 90 {
-			return errors.New("AI headline must contain 1 to 90 characters")
 		}
 	}
 	if s.features.AITags {
-		var result struct{ Tags []string }
 		if s.features.TagTaxonomy {
 			hint, err := knownTagHint(ctx, s.db, input)
 			if err != nil {
@@ -148,12 +143,9 @@ func (s *EnrichmentService) RunJob(ctx context.Context, payload []byte) error {
 				tagsPrompt += "\nPrefer these established tags when they fit. Introduce a new tag when needed. Existing tags: " + hint
 			}
 		}
-		if err := s.llm.GenerateJSON(ctx, s.model, tagsPrompt, input, &result); err != nil {
+		tags, err := s.generateTags(ctx, tagsPrompt, input)
+		if err != nil {
 			return fmt.Errorf("generate AI tags: %w", err)
-		}
-		tags := normalizeAITags(result.Tags)
-		if len(tags) < 2 {
-			return errors.New("AI tags must contain at least two distinct topic labels")
 		}
 		if s.features.TagTaxonomy {
 			aliases, err := loadTagAliases(ctx, s.db)
@@ -181,7 +173,8 @@ func (s *EnrichmentService) RunJob(ctx context.Context, payload []byte) error {
 			updated_at = excluded.updated_at
 		WHERE story_ai_enrichment.prompt_hash = ?`,
 		job.Kind, job.ID, headline, string(tagsJSON), s.model, hash, now, now, job.ID,
-		s.features.AIHeadlines, s.features.AITags, previousHash)
+		// A refresh with nothing usable keeps what the story had.
+		headline != "", string(tagsJSON) != "[]", previousHash)
 	if err != nil {
 		return err
 	}
@@ -193,6 +186,48 @@ func (s *EnrichmentService) RunJob(ctx context.Context, payload []byte) error {
 		return errors.New("AI enrichment target changed during generation")
 	}
 	return nil
+}
+
+const maxAIHeadlineLength = 90
+
+// generateHeadline asks once more when the model misses the length limit. After
+// that it returns no headline, so readers see the publisher's own.
+func (s *EnrichmentService) generateHeadline(ctx context.Context, prompt, input string) (string, error) {
+	ask := prompt
+	for range 2 {
+		var result struct{ Headline string }
+		if err := s.llm.GenerateJSON(ctx, s.model, ask, input, &result); err != nil {
+			return "", err
+		}
+		headline := strings.Join(strings.Fields(result.Headline), " ")
+		length := utf8.RuneCountInString(headline)
+		if length > 0 && length <= maxAIHeadlineLength {
+			return headline, nil
+		}
+		if length > 0 {
+			ask = fmt.Sprintf("%s\nThis headline is too long at %d characters: %q\nRewrite it in at most 12 words and 80 characters.", prompt, length, headline)
+		}
+	}
+	return "", nil
+}
+
+// generateTags asks once more when it gets fewer than two usable tags, then
+// keeps what there is.
+func (s *EnrichmentService) generateTags(ctx context.Context, prompt, input string) ([]string, error) {
+	tags := []string{}
+	for range 2 {
+		var result struct{ Tags []string }
+		if err := s.llm.GenerateJSON(ctx, s.model, prompt, input, &result); err != nil {
+			return nil, err
+		}
+		if next := normalizeAITags(result.Tags); len(next) > len(tags) {
+			tags = next
+		}
+		if len(tags) >= 2 {
+			break
+		}
+	}
+	return tags, nil
 }
 
 func (s *EnrichmentService) sourceInput(ctx context.Context, job enrichmentJob, target string) (string, error) {

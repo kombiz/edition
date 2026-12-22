@@ -3,6 +3,8 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -118,5 +120,110 @@ func TestEnrichmentRefreshStreamAndArchive(t *testing.T) {
 	var count int
 	if err := d.QueryRow(ctx, `SELECT count(*) FROM story_ai_enrichment`).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("enrichment rows = %d, %v", count, err)
+	}
+}
+
+// scriptedGenerator answers each kind of prompt from its own list, in order.
+type scriptedGenerator struct {
+	headlines, tags []string
+	prompts         []string
+}
+
+func (g *scriptedGenerator) GenerateJSON(_ context.Context, _ string, prompt string, _ string, out any) error {
+	g.prompts = append(g.prompts, prompt)
+	answers := &g.tags
+	if strings.Contains(prompt, "news headline") {
+		answers = &g.headlines
+	}
+	if len(*answers) == 0 {
+		return errors.New("unexpected extra call")
+	}
+	answer := (*answers)[0]
+	*answers = (*answers)[1:]
+	return json.Unmarshal([]byte(answer), out)
+}
+
+// A headline or tag list the model gets wrong costs one more question. It never
+// fails the story or takes the other half down with it.
+func TestEnrichmentAsksOnceMoreThenMovesOn(t *testing.T) {
+	long := strings.Repeat("é", 91)
+	limit := strings.Repeat("é", 90)
+	for _, tc := range []struct {
+		name            string
+		headlines, tags []string
+		wantHeadline    string
+		wantTags        []string
+	}{
+		{"fits at the limit", []string{limit}, []string{`["grid","storage"]`}, limit, []string{"grid", "storage"}},
+		{"shortened", []string{long, "Short and clear"}, []string{`["grid","storage"]`}, "Short and clear", []string{"grid", "storage"}},
+		{"still too long", []string{long, long}, []string{`["grid","storage"]`}, "", []string{"grid", "storage"}},
+		{"empty twice", []string{"", " "}, []string{`["grid","storage"]`}, "", []string{"grid", "storage"}},
+		{"one tag, then two", []string{"Fine"}, []string{`["grid"]`, `["grid","storage"]`}, "Fine", []string{"grid", "storage"}},
+		{"one tag twice", []string{"Fine"}, []string{`["grid"]`, `["grid"]`}, "Fine", []string{"grid"}},
+		{"no tags", []string{"Fine"}, []string{`[]`, `null`}, "Fine", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			d := db.NewTestDB(t)
+			id := seedArticle(t, d, seedFeed(t, d, "Utility News"), articleSpec{Title: "Battery article", PublishedAt: time.Now().UTC()})
+			flags := config.Features{AIHeadlines: true, AITags: true}
+			llm := &scriptedGenerator{}
+			for _, headline := range tc.headlines {
+				body, _ := json.Marshal(map[string]string{"headline": headline})
+				llm.headlines = append(llm.headlines, string(body))
+			}
+			for _, tags := range tc.tags {
+				llm.tags = append(llm.tags, `{"tags":`+tags+`}`)
+			}
+			svc := service.NewEnrichmentService(d, jobs.NewQueue(d), llm, service.NewPromptService(d).WithFeatures(flags), "test-model", flags)
+			payload := []byte(fmt.Sprintf(`{"kind":"article","id":%d}`, id))
+			for range 2 { // the second run finds nothing new to do
+				if err := svc.RunJob(ctx, payload); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(llm.headlines)+len(llm.tags) != 0 {
+				t.Errorf("unused answers: %+v", llm)
+			}
+			article, err := service.NewStreamService(d).WithFeatures(flags).GetArticle(ctx, id)
+			if err != nil || article.AIHeadline != tc.wantHeadline || !slices.Equal(article.AITags, tc.wantTags) {
+				t.Errorf("article = %q %v, %v", article.AIHeadline, article.AITags, err)
+			}
+			// Tag review reads this list too, so "no tags" must be an empty list.
+			if review, err := service.NewStreamService(d).GetTagReview(ctx); err != nil || len(review.Candidates) != len(tc.wantTags) {
+				t.Errorf("tag review = %v, %v", review.Candidates, err)
+			}
+			if tc.name == "shortened" && !strings.Contains(llm.prompts[1], "91 characters") {
+				t.Errorf("follow-up does not say what was wrong: %q", llm.prompts[1])
+			}
+		})
+	}
+}
+
+// A refresh that gets nothing usable keeps the headline and tags the story had.
+func TestEnrichmentRefreshKeepsWhatItHad(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	id := seedArticle(t, d, seedFeed(t, d, "Utility News"), articleSpec{Title: "Battery article", PublishedAt: time.Now().UTC()})
+	flags := config.Features{AIHeadlines: true, AITags: true}
+	long := `{"headline":"` + strings.Repeat("x", 91) + `"}`
+	llm := &scriptedGenerator{
+		headlines: []string{`{"headline":"Good headline"}`, long, long},
+		tags:      []string{`{"tags":["grid","storage"]}`, `{"tags":[]}`, `{"tags":[]}`},
+	}
+	svc := service.NewEnrichmentService(d, jobs.NewQueue(d), llm, service.NewPromptService(d).WithFeatures(flags), "test-model", flags)
+	payload := []byte(fmt.Sprintf(`{"kind":"article","id":%d}`, id))
+	for _, title := range []string{"Battery article", "Battery article, updated", "Battery article, updated"} {
+		execSeed(t, d, `UPDATE articles SET title = ? WHERE id = ?`, title, id)
+		if err := svc.RunJob(ctx, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	article, err := service.NewStreamService(d).WithFeatures(flags).GetArticle(ctx, id)
+	if err != nil || article.AIHeadline != "Good headline" || !slices.Equal(article.AITags, []string{"grid", "storage"}) {
+		t.Errorf("article = %q %v, %v", article.AIHeadline, article.AITags, err)
+	}
+	if len(llm.headlines)+len(llm.tags) != 0 {
+		t.Errorf("unused answers: %+v", llm)
 	}
 }
