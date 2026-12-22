@@ -36,6 +36,8 @@ import type {
   SocialAccount,
   SocialSource,
   SocialSourcesResponse,
+  StoryCopy,
+  StoryCopySummary,
   StoryVoicesSummary,
   StreamFilter,
   StreamItem,
@@ -604,4 +606,12 @@ export const apiClient = {
   getStoryVoices: async (kind: 'cluster' | 'article', id: number, refresh = false): Promise<StoryVoicesSummary> =>
     normalizeStoryVoices(await request<StoryVoicesSummary>(`/api/stories/${kind}/${id}/voices?refresh=${refresh ? '1' : '0'}`)),
   ...archiveApi,
+  saveStoryCopy: (kind: 'cluster' | 'article', id: number): Promise<{ copy: StoryCopy; created: boolean }> =>
+    request(`/api/stories/${kind}/${id}/copies`, { method: 'POST' }),
+  listStoryCopies: async (query: string, signal: AbortSignal): Promise<StoryCopySummary[]> =>
+    (await request<{ items: StoryCopySummary[] }>(`/api/copies${query ? `?q=${encodeURIComponent(query)}` : ''}`, { signal })).items,
+  getStoryCopy: async (id: number, signal: AbortSignal): Promise<StoryCopy> =>
+    (await request<{ copy: StoryCopy }>(`/api/copies/${id}`, { signal })).copy,
+  deleteStoryCopy: (id: number): Promise<void> =>
+    request<void>(`/api/copies/${id}`, { method: 'DELETE' }),
 }

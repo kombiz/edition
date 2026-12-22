@@ -78,6 +78,7 @@ function serverEnv(listenAddr, llmBaseURL) {
     EDITION_DB_PATH: dbPath,
     EDITION_ARCHIVE_DIR: archiveDir,
     EDITION_FEATURE_LIST_VIEW: "true",
+    EDITION_FEATURE_STORY_COPIES: "true",
     EDITION_FEATURE_SOCIAL_MOST_SHARED: "true",
     EDITION_FEATURE_SOCIAL_BRIEF: "true",
     EDITION_FEATURE_AI_HEADLINES: "true",

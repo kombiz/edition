@@ -113,6 +113,27 @@ library, and scrolling still marks nothing read.
 
 With `EDITION_FEATURE_LIST_VIEW` off, there is no switch and streams show Cards.
 
+## J7 — Keep a story for later
+
+- **Who** A reader who wants to find an article again.
+- **Start** Open a story that Edition has only as a feed excerpt, with
+  `EDITION_FEATURE_STORY_COPIES` enabled on the server.
+- **Steps** Select **Save**.
+- **What they see** The article is saved at once. A label says what Edition kept:
+  **Article text kept**, **Feed text kept** or **Link only**. Edition then fetches
+  the article's own page in the background. If the page has more text than the
+  feed, the label changes to **Article text kept** after the next refresh. If the
+  page cannot be fetched, the feed text stays, with the reason and a way to retry.
+
+Then open **Capture** on a story and select **Save story copy**. Edition says how
+many sources and reactions it kept, and which sources lack the full article. Find
+the copy in **Saved**. Each copy shows its date, its
+sources, what text each source had, and the reactions at that time. Search in
+Saved for words from an article or a reaction. The copy appears with the passage
+that matched. **Check for changes** makes a new version only when the live story
+has new material. Deleting a copy asks first. A copy stays after cleanup removes
+the live story, and a copy opened before can be read offline.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.
