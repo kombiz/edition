@@ -85,6 +85,8 @@ export interface StreamItem {
   topics: TopicBadge[]
   articles: Article[]
   voices?: StoryVoicesSummary
+  /** On a Saved search result: the comment that matched. */
+  match?: { author: string; url: string; snippet: string }
 }
 
 export type StreamScope = 'frontpage' | 'all' | 'topic' | 'feed' | 'saved' | 'social' | 'tracked'

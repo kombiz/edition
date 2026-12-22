@@ -408,6 +408,19 @@ function seedFixtureDB() {
       iso(6 * 24 * 60),
       iso(5 * 24 * 60),
     );
+    const dockID = db.prepare(
+      `INSERT INTO social_accounts (platform, remote_id, handle, display_name, is_followed, muted)
+       VALUES ('bluesky', 'did:plc:e2efixture2', 'dockside.bsky.social', 'Dockside', 1, 0)`,
+    ).run().lastInsertRowid;
+    const dockPostID = db.prepare(
+      `INSERT INTO social_posts (platform, remote_id, author_id, post_url, text, posted_at)
+       VALUES ('bluesky', 'at://did:plc:e2efixture2/app.bsky.feed.post/1', ?, 'https://bsky.app/profile/dockside.bsky.social/post/1',
+         'The night crossings were so quiet you could hear the gulls.', ?)`,
+    ).run(dockID, iso(6 * 24 * 60)).lastInsertRowid;
+    db.prepare(
+      `INSERT INTO social_post_attachments (social_post_id, article_id, canonical_url, match_kind)
+       SELECT ?, id, url, 'link' FROM articles WHERE guid = 'e2e-ferry'`,
+    ).run(dockPostID);
 
     db.exec("COMMIT");
   } catch (err) {

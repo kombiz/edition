@@ -175,6 +175,14 @@ type StreamItem struct {
 	Topics            []TopicBadge        `json:"topics,omitempty"`
 	Articles          []Article           `json:"articles,omitempty"`
 	Voices            *StoryVoicesSummary `json:"voices,omitempty"`
+	Match             *CommentMatch       `json:"match,omitempty"`
+}
+
+// CommentMatch is the comment that put a saved article in the search results.
+type CommentMatch struct {
+	Author  string `json:"author"`
+	URL     string `json:"url"`
+	Snippet string `json:"snippet"`
 }
 
 // StoryUpdates identifies new attachments and the latest time the reader can acknowledge.

@@ -314,6 +314,7 @@ func sqliteUserTables(t *testing.T, ctx context.Context, d *db.DB) []string {
 		}
 		if strings.HasPrefix(name, "sqlite_") || strings.HasPrefix(name, "articles_fts") ||
 			strings.HasPrefix(name, "story_copy_fts") || strings.HasPrefix(name, "saved_articles_fts") ||
+			strings.HasPrefix(name, "social_posts_fts") ||
 			derivedSQLiteTables[name] {
 			continue
 		}

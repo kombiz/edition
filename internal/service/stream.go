@@ -463,6 +463,17 @@ const streamMaxLimit = 200
 
 // GetStream returns one cursor-paginated page of a reading stream.
 func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*model.StreamPage, error) {
+	page, err := s.streamPage(ctx, q)
+	if err == nil && q.Scope == "saved" && q.Query != "" {
+		err = s.attachCommentMatches(ctx, page.Items, q.Query)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return page, nil
+}
+
+func (s *StreamService) streamPage(ctx context.Context, q model.StreamQuery) (*model.StreamPage, error) {
 	q.TagTaxonomy = s.features.TagTaxonomy
 	if !s.features.AITags {
 		q.Tag = ""
