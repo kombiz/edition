@@ -14,6 +14,9 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ### Fixed
 - **Kept article text:** If fetching a saved page again fails, the text Edition already had stays visible. Before, it was hidden.
 - **Saved stories:** A story you just saved now shows as saved when you open Saved. Before, its button offered to save it again.
+- **Failed exports:** If a story is tracked but its export fails, Capture now says so and shows why.
+- **Prompt edits:** A prompt is locked while it saves or resets, so text you type then is no longer lost.
+- **Revoked tokens:** Revoking a new API token also removes its copy box.
 
 ## 2026-12-21: Unread stories and homelab decision model
 
