@@ -368,6 +368,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 			WebhookSecret:     cfg.ExportWebhookSecret,
 			AllowPrivateFeeds: cfg.AllowPrivateFeeds,
 		})
+		stream.WithEnricher(archiveService)
 	}
 
 	handler := api.NewRouter(api.RouterDeps{

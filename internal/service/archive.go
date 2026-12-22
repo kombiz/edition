@@ -556,6 +556,36 @@ func (s *ArchiveService) ListTracked(ctx context.Context) ([]model.TrackedStory,
 	return out, rows.Err()
 }
 
+// Enrich implements StreamEnricher by marking the items that are tracked.
+func (s *ArchiveService) Enrich(ctx context.Context, items []model.StreamItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT kind, target_id FROM tracked_stories`)
+	if err != nil {
+		return fmt.Errorf("load tracked flags: %w", err)
+	}
+	defer rows.Close()
+	tracked := make(map[string]struct{})
+	for rows.Next() {
+		var kind string
+		var id int64
+		if err := rows.Scan(&kind, &id); err != nil {
+			return err
+		}
+		tracked[fmt.Sprintf("%s:%d", kind, id)] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range items {
+		if _, ok := tracked[fmt.Sprintf("%s:%d", items[i].Kind, items[i].ID)]; ok {
+			items[i].IsTracked = true
+		}
+	}
+	return nil
+}
+
 // SyncAll refreshes tracked stories and retries incomplete exports.
 func (s *ArchiveService) SyncAll(ctx context.Context) (int, error) {
 	items, err := s.ListTracked(ctx)

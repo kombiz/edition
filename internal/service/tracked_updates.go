@@ -134,8 +134,8 @@ func (s *StreamService) followedUpdatesPage(ctx context.Context, entries []strea
 		items[i].FollowedSubjects = subjectMatches[trackedStoryKey{items[i].Kind, items[i].ID}]
 		items[i].IsTracked = len(subjectMatches) == 0
 	}
-	if len(subjectMatches) > 0 {
-		if err := s.hydrateTrackedFlags(ctx, items); err != nil {
+	if len(subjectMatches) > 0 && s.enricher != nil {
+		if err := s.enricher.Enrich(ctx, items); err != nil {
 			return nil, err
 		}
 	}

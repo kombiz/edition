@@ -1,3 +1,5 @@
+import { archiveApi } from './archive'
+import { ApiError, jsonRequest, request } from './http'
 import type {
   APIToken,
   Article,
@@ -34,7 +36,6 @@ import type {
   SocialAccount,
   SocialSource,
   SocialSourcesResponse,
-  StoryMarkdown,
   StoryVoicesSummary,
   StreamFilter,
   StreamItem,
@@ -49,55 +50,13 @@ import type {
   SyncSnapshot,
   TopicPreview,
   TopicRecord,
-  TrackedStory,
   Features,
   UpdateSavedInput,
   UpdateSocialSourceInput,
 } from './types'
 
-export class ApiError extends Error {
-  readonly status: number
-
-  constructor(status: number, message: string) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-  }
-}
-
-async function errorMessage(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json()
-    if (body !== null && typeof body === 'object' && 'error' in body) {
-      const value = (body as { error: unknown }).error
-      if (typeof value === 'string' && value.length > 0) {
-        return value
-      }
-    }
-  } catch {
-    // Body was not JSON; fall through to the status fallback.
-  }
-  return `HTTP ${response.status}`
-}
-
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, { credentials: 'same-origin', ...init })
-  if (!response.ok) {
-    throw new ApiError(response.status, await errorMessage(response))
-  }
-  if (response.status === 204) {
-    return undefined as T
-  }
-  return (await response.json()) as T
-}
-
-function jsonRequest<T>(path: string, method: string, body: unknown): Promise<T> {
-  return request<T>(path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-}
+export { ApiError } from './http'
+export * from './archive'
 
 function arrayOrEmpty<T>(value: T[] | null | undefined): T[] {
   return Array.isArray(value) ? value : []
@@ -644,12 +603,5 @@ export const apiClient = {
     (await jsonRequest<{ account: SocialAccount }>(`/api/social/accounts/${id}/mute`, 'POST', { muted })).account,
   getStoryVoices: async (kind: 'cluster' | 'article', id: number, refresh = false): Promise<StoryVoicesSummary> =>
     normalizeStoryVoices(await request<StoryVoicesSummary>(`/api/stories/${kind}/${id}/voices?refresh=${refresh ? '1' : '0'}`)),
-  getStoryMarkdown: (kind: 'cluster' | 'article', id: number): Promise<StoryMarkdown> =>
-    request<StoryMarkdown>(`/api/stories/${kind}/${id}/markdown`),
-  markStoryUpdatesSeen: (kind: 'cluster' | 'article', id: number, through: string): Promise<void> =>
-    jsonRequest<void>(`/api/stories/${kind}/${id}/updates/seen`, 'POST', { through }),
-  trackStory: (kind: 'cluster' | 'article', id: number): Promise<TrackedStory> =>
-    request<TrackedStory>(`/api/stories/${kind}/${id}/track`, { method: 'POST' }),
-  untrackStory: (kind: 'cluster' | 'article', id: number): Promise<{ tracked: boolean }> =>
-    request<{ tracked: boolean }>(`/api/stories/${kind}/${id}/track`, { method: 'DELETE' }),
+  ...archiveApi,
 }

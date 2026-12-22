@@ -22,20 +22,20 @@ import type { SwipeAction } from '../lib/uxSettings'
 import { safeExternalUrl } from '../lib/url'
 import { useFeatures } from '../state/features'
 import type { StoryPatch } from '../state/readerStore'
+import { CaptureToggle, CaptureTray, useCapture } from './CaptureTray'
 import { ExpandedArticle } from './ExpandedArticle'
 import {
   IconBookmark,
   IconCheck,
   IconClose,
-  IconCopy,
   IconHistory,
-  IconLayers,
   IconMinus,
   IconSliders,
   IconThumbDown,
   IconThumbUp,
 } from './Icons'
 import { PreviousCoveragePanel } from './PreviousCoveragePanel'
+import { pillBaseClass, pillQuietClass } from './pillClasses'
 import { StoryContextPanel } from './StoryContextPanel'
 import { StoryConnections } from './StoryConnections'
 import { SubArticleRow } from './SubArticleRow'
@@ -93,12 +93,6 @@ export interface StoryCardProps {
   onMuteSocialAccount?: (accountId: number) => Promise<boolean | void> | boolean | void
   onUnmuteSocialAccount?: (accountId: number) => Promise<boolean | void> | boolean | void
 }
-
-const pillBaseClass =
-  'inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt sm:min-h-[32px] sm:px-3 sm:text-[13px]'
-
-const pillQuietClass =
-  'border-border bg-canvas text-muted hover:bg-surface-hover hover:text-ink'
 
 const tuneButtonClass =
   'inline-flex min-h-[32px] items-center gap-1 rounded-full px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt'
@@ -411,50 +405,18 @@ export function StoryCard({
   const [coverageOpen, setCoverageOpen] = useState(false)
   const features = useFeatures()
   const aiHeadline = features.ai_headlines ? item.ai_headline : undefined
-  const exporterNames = { markdown: 'Markdown', karakeep: 'Karakeep', webhook: 'Webhook' }
-  const exporters = features.exporters.map((name) => exporterNames[name]).join(' + ')
-  const exportLabel = exporters ? ` (${exporters})` : ''
-  const [captureOpen, setCaptureOpen] = useState(false)
   const [tuneOpen, setTuneOpen] = useState(false)
-  const [tracked, setTracked] = useState(Boolean(item.is_tracked))
+  const capture = useCapture({ item, onTrackingChange, onStoryPatch })
   const [seenThrough, setSeenThrough] = useState('')
   const [markingSeen, setMarkingSeen] = useState(false)
   const [seenError, setSeenError] = useState(false)
   // The UTC timestamp's trailing Z sorts after fractional seconds.
-  const updates = features.tracked_updates && tracked && item.updates &&
+  const updates = features.tracked_updates && capture.tracked && item.updates &&
     item.updates.through.slice(0, -1) > seenThrough.slice(0, -1) ? item.updates : undefined
   const updatesLabel = storyUpdatesLabel(updates)
 
-  const [trackingBusy, setTrackingBusy] = useState(false)
-  const [copiedMd, setCopiedMd] = useState<'idle' | 'copied' | 'downloaded'>('idle')
   const coveragePanelId = useId()
-  const capturePanelId = useId()
   const originalHeadlineId = useId()
-
-  useEffect(() => {
-    setTracked(Boolean(item.is_tracked))
-  }, [item.is_tracked, item.kind, item.id])
-
-  const handleToggleTrack = async (): Promise<void> => {
-    if (trackingBusy) return
-    setTrackingBusy(true)
-    try {
-      if (tracked) {
-        await apiClient.untrackStory(item.kind, item.id)
-        setTracked(false)
-        onStoryPatch?.(item, { is_tracked: false })
-      } else {
-        await apiClient.trackStory(item.kind, item.id)
-        setTracked(true)
-        onStoryPatch?.(item, { is_tracked: true })
-      }
-      onTrackingChange?.()
-    } catch {
-      // Keep previous state on transient network errors.
-    } finally {
-      setTrackingBusy(false)
-    }
-  }
 
   const markUpdatesSeen = async (): Promise<void> => {
     if (!updates || markingSeen) return
@@ -468,32 +430,6 @@ export function StoryCard({
       setSeenError(true)
     } finally {
       setMarkingSeen(false)
-    }
-  }
-
-  const handleCopyMarkdown = async (): Promise<void> => {
-    try {
-      const doc = await apiClient.getStoryMarkdown(item.kind, item.id)
-      try {
-        if (!navigator.clipboard?.writeText) {
-          throw new Error('clipboard unavailable')
-        }
-        await navigator.clipboard.writeText(doc.markdown)
-        setCopiedMd('copied')
-      } catch {
-        // Fallback when clipboard access is unavailable (e.g., plain HTTP or Safari gesture timeout).
-        const blob = new Blob([doc.markdown], { type: 'text/markdown;charset=utf-8' })
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = doc.filename || `edition-${item.kind}-${item.id}.md`
-        link.click()
-        URL.revokeObjectURL(url)
-        setCopiedMd('downloaded')
-      }
-      window.setTimeout(() => setCopiedMd('idle'), 2000)
-    } catch {
-      // Ignore fetch errors.
     }
   }
 
@@ -954,28 +890,7 @@ export function StoryCard({
           ) : null}
 
           {features.story_archive ? (
-            <button
-              type="button"
-              aria-expanded={captureOpen}
-              aria-controls={capturePanelId}
-              aria-label={
-                tracked
-                  ? 'Captured story dossier options'
-                  : 'Capture story, articles, and social reactions'
-              }
-              title={
-                tracked
-                  ? `Tracking live dossier${exportLabel}. Open capture options.`
-                  : 'Capture full story, linked articles, and social reactions together.'
-              }
-              onClick={() => setCaptureOpen((open) => !open)}
-              className={`${actionButtonClass} ${
-                tracked || captureOpen ? 'edition-action-btn-active-blue' : ''
-              }`}
-            >
-              <IconLayers className="h-3.5 w-3.5 shrink-0" />
-              <span>{tracked ? 'Captured' : 'Capture'}</span>
-            </button>
+            <CaptureToggle capture={capture} className={actionButtonClass} />
           ) : null}
 
           {showRankFeedback ? (
@@ -1039,58 +954,7 @@ export function StoryCard({
           ) : null}
         </footer>
 
-        {features.story_archive && captureOpen ? (
-          <div
-            id={capturePanelId}
-            data-testid="story-capture-panel"
-            className="mt-2 rounded-lg border border-border-subtle bg-surface/60 px-3 py-2.5"
-          >
-            <p className="text-[12.5px] leading-[1.45] text-muted">
-              Capture this story&apos;s summary, all linked articles, and social
-              reactions in one place.
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={tracked}
-                disabled={trackingBusy}
-                onClick={() => void handleToggleTrack()}
-                className={`${pillBaseClass} ${
-                  tracked
-                    ? 'border-cobalt/30 bg-cobalt-soft text-cobalt hover:bg-cobalt-soft/80'
-                    : pillQuietClass
-                }`}
-              >
-                <IconLayers className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {trackingBusy
-                    ? 'Updating...'
-                    : tracked
-                      ? `Tracking live${exportLabel} · Stop`
-                      : `Track live dossier${exportLabel}`}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopyMarkdown()}
-                className={`${pillBaseClass} ${
-                  copiedMd !== 'idle'
-                    ? 'border-cobalt/30 bg-cobalt-soft text-cobalt'
-                    : pillQuietClass
-                }`}
-              >
-                <IconCopy className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {copiedMd === 'copied'
-                    ? 'Copied Markdown'
-                    : copiedMd === 'downloaded'
-                      ? 'Downloaded MD'
-                      : 'Copy Markdown'}
-                </span>
-              </button>
-            </div>
-          </div>
-        ) : null}
+        {features.story_archive && capture.open ? <CaptureTray capture={capture} /> : null}
 
         {showRankFeedback && tuneOpen ? (
           <div className="mt-2 flex items-center gap-2 sm:hidden">

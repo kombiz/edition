@@ -57,7 +57,7 @@ func TestTrackedStoryUpdates(t *testing.T) {
 	attach(post("unfollowed", unfollowedAccount), nil, cluster, firstUpdate, true)
 	attach(post("corroborating", corroboratingAccount), nil, cluster, firstUpdate, false)
 
-	stream := service.NewStreamService(d).WithSocial(service.NewSocialService(d, nil, nil, false)).WithFeatures(config.Features{StoryArchive: true, TrackedUpdates: true, FollowedUpdates: true})
+	stream := service.NewStreamService(d).WithSocial(service.NewSocialService(d, nil, nil, false)).WithFeatures(config.Features{StoryArchive: true, TrackedUpdates: true, FollowedUpdates: true}).WithEnricher(service.NewArchiveService(d, service.ArchiveConfig{}))
 	getPage := func(s *service.StreamService, query model.StreamQuery) *model.StreamPage {
 		t.Helper()
 		page, err := s.GetStream(ctx, query)
