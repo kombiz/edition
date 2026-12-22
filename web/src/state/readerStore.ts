@@ -7,7 +7,6 @@ import type {
   CoverageKind,
   Edition,
   EditionSummary,
-  LatestEditionResponse,
   PasskeyRecord,
   PreviousCoverage,
   ReadStateResult,
@@ -15,8 +14,6 @@ import type {
   SaveUrlResult,
   ShareWindow,
   SidebarData,
-  SocialVoice,
-  SocialVoiceRef,
   StoryVoicesSummary,
   StreamFilter,
   StreamItem,
@@ -26,7 +23,6 @@ import type {
   UpdateSavedInput,
 } from '../api/types'
 import {
-  articleToStreamItem,
   isSocialArticle,
   queryLocalStream,
   socialLinkPlatformFromFeedURL,
@@ -40,11 +36,18 @@ import {
 } from '../lib/offlineStore'
 import { createSyncClient } from '../lib/syncClient'
 import type { SyncPhase } from '../lib/syncEngine'
+import { useAuthSlice } from './authSlice'
+import { useEditionsSlice } from './editionsSlice'
 import {
-  isPasskeySupported,
-  startPasskeyLogin,
-  startPasskeyRegistration,
-} from '../lib/webauthn'
+  adjustSavedCounts,
+  clampZero,
+  describeError,
+  isBrowserOffline,
+  withArticleSaved,
+} from './readerShared'
+import type { StoreSnapshot, StreamAccess } from './readerShared'
+import { useSavedSlice } from './savedSlice'
+import { useSocialSlice } from './socialSlice'
 
 export interface ReaderToast {
   message: string
@@ -155,32 +158,11 @@ export interface ReaderStore {
   syncNow: () => Promise<void>
 }
 
-interface StoreSnapshot {
-  items: StreamItem[]
-  articles: Record<number, Article>
-  sidebar: SidebarData | null
-}
-
 interface MarkAllSnapshot {
   items: Array<{ kind: StreamItem['kind']; id: number; is_read: boolean }>
   articles: Array<{ id: number; is_read: boolean }>
   sidebar: SidebarData | null
 }
-
-function clampZero(value: number): number {
-  return value < 0 ? 0 : value
-}
-
-function describeError(error: unknown, action: string): string {
-  if (error instanceof ApiError && error.message.length > 0 && !/^HTTP \d+$/.test(error.message)) {
-    return error.message
-  }
-  return `Couldn't ${action}. Please try again.`
-}
-
-const EDITION_POLL_INTERVAL_MS = 4000
-const LOCAL_SIGNOUT_WARNING =
-  'Signed out on this device. Could not reach server to end the remote session.'
 
 function defaultFilterForScope(scope: StreamScope): StreamFilter {
   return scope === 'feed' || scope === 'frontpage' || scope === 'saved' || scope === 'tracked'
@@ -219,64 +201,6 @@ function applyArticlesRead(
     next[id] = { ...article, is_read: isRead }
   }
   return next
-}
-
-function applyArticlesSaved(
-  cache: Record<number, Article>,
-  articleIds: number[],
-  isSaved: boolean,
-): Record<number, Article> {
-  let next = cache
-  for (const id of articleIds) {
-    const article = next[id]
-    if (!article || article.is_saved === isSaved) {
-      continue
-    }
-    if (next === cache) {
-      next = { ...cache }
-    }
-    next[id] = { ...article, is_saved: isSaved }
-  }
-  return next
-}
-
-function withArticleSaved(
-  item: StreamItem,
-  articleId: number,
-  isSaved: boolean,
-): StreamItem {
-  if (item.kind === 'article' && item.id === articleId) {
-    return { ...item, is_saved: isSaved }
-  }
-  if (!item.articles.some((article) => article.id === articleId)) {
-    return item
-  }
-  const articles = item.articles.map((article) =>
-    article.id === articleId ? { ...article, is_saved: isSaved } : article,
-  )
-  if (item.kind === 'cluster') {
-    return {
-      ...item,
-      is_saved: articles.some((article) => article.is_saved),
-      articles,
-    }
-  }
-  return { ...item, articles }
-}
-
-function adjustSavedCounts(
-  sidebar: SidebarData | null,
-  countDelta: number,
-  totalDelta: number,
-): SidebarData | null {
-  if (!sidebar) return sidebar
-  return {
-    ...sidebar,
-    saved_count: clampZero(sidebar.saved_count + countDelta),
-    ...(sidebar.saved_total === undefined ? {} : {
-      saved_total: clampZero(sidebar.saved_total + totalDelta),
-    }),
-  }
 }
 
 function withFeedback<
@@ -445,10 +369,6 @@ function zeroScopeUnread(
   return sidebar
 }
 
-function isBrowserOffline(): boolean {
-  return typeof navigator !== 'undefined' && navigator.onLine === false
-}
-
 function applyQueuedMutationsToItems(
   items: StreamItem[],
   mutations: OfflineMutation[],
@@ -596,10 +516,6 @@ export function useReaderStore(
   offlineStore: OfflineStore = defaultOfflineStore,
   options?: { initialScope?: StreamScope },
 ): ReaderStore {
-  const [auth, setAuth] = useState<AuthStatus | null>(null)
-  const [authLoading, setAuthLoading] = useState(true)
-  const [authVerified, setAuthVerified] = useState(false)
-  const [offerPasskeyEnrollment, setOfferPasskeyEnrollment] = useState(false)
 
   const initialScope = options?.initialScope ?? 'frontpage'
   const [scope, setScopeState] = useState<StreamScope>(initialScope)
@@ -642,12 +558,6 @@ export function useReaderStore(
   )
   const [syncMeta, setSyncMeta] = useState<SyncMeta | null>(null)
 
-  const [edition, setEdition] = useState<Edition | null>(null)
-  const [editionList, setEditionList] = useState<EditionSummary[]>([])
-  const [selectedEditionId, setSelectedEditionId] = useState<number | null>(null)
-  const [editionLoading, setEditionLoading] = useState(false)
-  const [editionGenerating, setEditionGenerating] = useState(false)
-  const [aiEnabled, setAiEnabled] = useState(false)
   const [previousCoverageByKey, setPreviousCoverageByKey] = useState<
     Record<string, PreviousCoverage>
   >({})
@@ -657,6 +567,24 @@ export function useReaderStore(
   const [coverageErrorsByKey, setCoverageErrorsByKey] = useState<
     Record<string, string>
   >({})
+
+  const clearLocalSessionRef = useRef<() => Promise<void>>(async () => {})
+  const {
+    auth,
+    setAuth,
+    authLoading,
+    authVerified,
+    offerPasskeyEnrollment,
+    isAuthenticated,
+    refreshAuth,
+    setup,
+    login,
+    loginWithPasskey,
+    registerPasskey,
+    dismissPasskeyPrompt,
+    logout,
+    logoutAll,
+  } = useAuthSlice({ offlineStore, setError, setIsOffline, clearLocalSessionRef })
 
   const syncClient = useMemo(
     () => createSyncClient({ store: offlineStore }),
@@ -684,18 +612,13 @@ export function useReaderStore(
     tag: tag || undefined,
   })
   const refreshRef = useRef<(() => Promise<void>) | null>(null)
-  const editionRef = useRef<Edition | null>(edition)
-  const latestEditionRef = useRef<Edition | null>(null)
-  const selectedEditionIdRef = useRef<number | null>(selectedEditionId)
   const previousCoverageRef = useRef(previousCoverageByKey)
   const loadingCoverageRef = useRef(new Set<string>())
-  const mutedAccountVoicesRef = useRef(new Map<number, Map<string, { inline: SocialVoice[]; also: SocialVoiceRef[]; inlineIndex: number; alsoIndex: number; followedDelta: number }>>())
 
   itemsRef.current = items
   articlesRef.current = articles
   sidebarRef.current = sidebar
   undoIdsRef.current = undoIds
-  editionRef.current = edition
   previousCoverageRef.current = previousCoverageByKey
   scopeRef.current = scope
   filterRef.current = filter
@@ -884,54 +807,6 @@ export function useReaderStore(
     setError(null)
   }, [])
 
-  const refreshAuth = useCallback(async () => {
-    const cachedAuth = await offlineStore.loadAuth()
-    const hydratedFromCache = Boolean(
-      cachedAuth &&
-        !cachedAuth.setup_required &&
-        (!cachedAuth.auth_enabled || cachedAuth.authenticated),
-    )
-    if (hydratedFromCache && cachedAuth) {
-      setAuth(cachedAuth)
-      setAuthLoading(false)
-    } else {
-      setAuthLoading(true)
-    }
-
-    if (isBrowserOffline() && cachedAuth) {
-      setAuth(cachedAuth)
-      setIsOffline(true)
-      setAuthLoading(false)
-      setAuthVerified(true)
-      return
-    }
-
-    try {
-      const status = await apiClient.getAuthStatus()
-      setAuth(status)
-      setIsOffline(false)
-      void offlineStore.saveAuth(status)
-    } catch (err) {
-      if (cachedAuth && !(err instanceof ApiError)) {
-        setAuth(cachedAuth)
-        setIsOffline(true)
-      } else {
-        setError(describeError(err, 'check sign-in status'))
-      }
-    } finally {
-      setAuthLoading(false)
-      setAuthVerified(true)
-    }
-  }, [offlineStore])
-
-  useEffect(() => {
-    void refreshAuth()
-  }, [refreshAuth])
-
-  const isAuthenticated = Boolean(
-    auth && !auth.setup_required && (!auth.auth_enabled || auth.authenticated),
-  )
-
   useEffect(() => {
     if (isAuthenticated) {
       syncClient.start()
@@ -940,147 +815,20 @@ export function useReaderStore(
     syncClient.stop()
   }, [isAuthenticated, syncClient])
 
-  const applyLatestEdition = useCallback(
-    (latest: LatestEditionResponse) => {
-      setAiEnabled(latest.ai_enabled)
-      if (latest.edition) {
-        latestEditionRef.current = latest.edition
-        if (selectedEditionIdRef.current === null) {
-          setEdition(latest.edition)
-        }
-        void offlineStore.saveLatestEdition(latest.edition)
-      }
-      setEditionGenerating(latest.generating)
-    },
-    [offlineStore],
-  )
-
-  const loadEditionDirectory = useCallback(async () => {
-    if (isBrowserOffline()) {
-      return
-    }
-    setEditionLoading(true)
-    try {
-      const [latestResult, listResult] = await Promise.allSettled([
-        apiClient.getLatestEdition(),
-        apiClient.listEditions(),
-      ])
-      if (latestResult.status === 'fulfilled') {
-        applyLatestEdition(latestResult.value)
-      }
-      if (listResult.status === 'fulfilled') {
-        setEditionList(listResult.value)
-      }
-    } finally {
-      setEditionLoading(false)
-    }
-  }, [applyLatestEdition])
-
-  // Render the cached edition immediately so an offline cold boot never
-  // flashes the building state while IndexedDB is still opening.
-  useEffect(() => {
-    let cancelled = false
-    void offlineStore.loadLatestEdition().then((cached) => {
-      if (cancelled || !cached) {
-        return
-      }
-      latestEditionRef.current = cached
-      setEdition((current) => current ?? cached)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [offlineStore])
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      return
-    }
-    void loadEditionDirectory()
-  }, [isAuthenticated, loadEditionDirectory])
-
-  useEffect(() => {
-    if (!editionGenerating) {
-      return
-    }
-    const baselineId = latestEditionRef.current?.id ?? null
-    let cancelled = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-
-    const poll = async () => {
-      try {
-        const latest = await apiClient.getLatestEdition()
-        if (cancelled) {
-          return
-        }
-        applyLatestEdition(latest)
-        const advanced =
-          latest.edition !== null && latest.edition.id !== baselineId
-        if (advanced || !latest.generating) {
-          setEditionGenerating(false)
-          return
-        }
-        timer = setTimeout(() => {
-          void poll()
-        }, EDITION_POLL_INTERVAL_MS)
-      } catch {
-        if (!cancelled) {
-          timer = setTimeout(() => {
-            void poll()
-          }, EDITION_POLL_INTERVAL_MS)
-        }
-      }
-    }
-
-    timer = setTimeout(() => {
-      void poll()
-    }, EDITION_POLL_INTERVAL_MS)
-    return () => {
-      cancelled = true
-      if (timer !== null) {
-        clearTimeout(timer)
-      }
-    }
-  }, [applyLatestEdition, editionGenerating])
-
-  const selectEdition = useCallback(async (id: number | null) => {
-    selectedEditionIdRef.current = id
-    setSelectedEditionId(id)
-    if (id === null) {
-      const latest = latestEditionRef.current
-      if (latest) {
-        setEdition(latest)
-      }
-      return
-    }
-    if (editionRef.current?.id === id) {
-      return
-    }
-    setEditionLoading(true)
-    try {
-      const chosen = await apiClient.getEdition(id)
-      if (selectedEditionIdRef.current === id) {
-        setEdition(chosen)
-        editionRef.current = chosen
-      }
-    } catch (err) {
-      setError(describeError(err, 'load the edition'))
-    } finally {
-      setEditionLoading(false)
-    }
-  }, [])
-
-  const refreshEdition = useCallback(async () => {
-    if (isBrowserOffline()) {
-      return
-    }
-    try {
-      await apiClient.refreshEdition()
-      setEditionGenerating(true)
-    } catch (err) {
-      setError(describeError(err, 'refresh the edition'))
-    }
-  }, [])
+  const {
+    edition,
+    setEdition,
+    editionRef,
+    editionList,
+    selectedEditionId,
+    editionLoading,
+    editionGenerating,
+    aiEnabled,
+    applyLatestEdition,
+    selectEdition,
+    refreshEdition,
+    resetEditions,
+  } = useEditionsSlice({ offlineStore, isAuthenticated, setError })
 
   const loadPreviousCoverage = useCallback(
     async (kind: CoverageKind, id: number, refresh = false) => {
@@ -1156,85 +904,23 @@ export function useReaderStore(
     [offlineStore],
   )
 
-  const loadStoryVoices = useCallback(
-    async (kind: 'cluster' | 'article', id: number, refresh = false): Promise<StoryVoicesSummary> => {
-      const summary = await apiClient.getStoryVoices(kind, id, refresh)
-      setItems((prev) => prev.map((item) => (item.kind === kind && item.id === id ? { ...item, voices: summary } : item)))
-      return summary
-    },
-    [],
-  )
-
-  const muteSocialAccount = useCallback(
-    async (accountId: number): Promise<boolean> => {
-      const snapshot = captureSnapshot()
-      setError(null)
-      const perItem = new Map<string, { inline: SocialVoice[]; also: SocialVoiceRef[]; inlineIndex: number; alsoIndex: number; followedDelta: number }>()
-      const nextItems = itemsRef.current.map((item) => {
-        const { voices } = item
-        if (!voices) return item
-        const inline = voices.inline_voices ?? []
-        const also = voices.also_voices ?? []
-        const removedInline = inline.filter((v) => v.account_id === accountId)
-        const removedAlso = also.filter((v) => v.account_id === accountId)
-        if (removedInline.length === 0 && removedAlso.length === 0) return item
-        const followedDelta = [...removedInline, ...removedAlso].some((v) => v.is_followed) ? 1 : 0
-        perItem.set(`${item.kind}:${item.id}`, { inline: removedInline, also: removedAlso, inlineIndex: inline.findIndex((v) => v.account_id === accountId), alsoIndex: also.findIndex((v) => v.account_id === accountId), followedDelta })
-        return { ...item, voices: { ...voices, total_voices: clampZero(voices.total_voices - 1), followed_count: clampZero(voices.followed_count - followedDelta), inline_voices: inline.filter((v) => v.account_id !== accountId), also_voices: also.filter((v) => v.account_id !== accountId) } }
-      })
-      if (perItem.size > 0) mutedAccountVoicesRef.current.set(accountId, perItem)
-      itemsRef.current = nextItems
-      setItems(nextItems)
-      try {
-        await apiClient.setSocialAccountMuted(accountId, true)
-        return true
-      } catch (err) {
-        mutedAccountVoicesRef.current.delete(accountId)
-        restoreSnapshot(snapshot)
-        setError(describeError(err, 'mute Bluesky account'))
-        return false
-      }
-    },
-    [captureSnapshot, restoreSnapshot],
-  )
-
-  const unmuteSocialAccount = useCallback(
-    async (accountId: number): Promise<boolean> => {
-      const snapshot = captureSnapshot()
-      const savedByKey = mutedAccountVoicesRef.current.get(accountId)
-      setError(null)
-      let restoredAny = false
-      if (savedByKey && savedByKey.size > 0) {
-        const nextItems = itemsRef.current.map((item) => {
-          const backup = savedByKey.get(`${item.kind}:${item.id}`)
-          if (!backup || !item.voices) return item
-          restoredAny = true
-          const inline = [...(item.voices.inline_voices ?? [])], also = [...(item.voices.also_voices ?? [])]
-          const seenInline = new Set(inline.map((v) => v.post_id)), seenAlso = new Set(also.map((v) => v.account_id))
-          inline.splice(backup.inlineIndex >= 0 ? Math.min(backup.inlineIndex, inline.length) : inline.length, 0, ...backup.inline.filter((v) => !seenInline.has(v.post_id)))
-          also.splice(backup.alsoIndex >= 0 ? Math.min(backup.alsoIndex, also.length) : also.length, 0, ...backup.also.filter((v) => !seenAlso.has(v.account_id)))
-          return { ...item, voices: { ...item.voices, total_voices: item.voices.total_voices + 1, followed_count: item.voices.followed_count + backup.followedDelta, inline_voices: inline, also_voices: also } }
-        })
-        if (restoredAny) {
-          mutedAccountVoicesRef.current.delete(accountId)
-          itemsRef.current = nextItems
-          setItems(nextItems)
-        }
-      }
-      try {
-        await apiClient.setSocialAccountMuted(accountId, false)
-        mutedAccountVoicesRef.current.delete(accountId)
-        if (!restoredAny) await refreshRef.current?.()
-        return true
-      } catch (err) {
-        if (restoredAny && savedByKey) mutedAccountVoicesRef.current.set(accountId, savedByKey)
-        restoreSnapshot(snapshot)
-        setError(describeError(err, 'unmute social account'))
-        return false
-      }
-    },
-    [captureSnapshot, restoreSnapshot],
-  )
+  const stream: StreamAccess = {
+    itemsRef,
+    articlesRef,
+    sidebarRef,
+    setItems,
+    setArticles,
+    setSidebar,
+    captureSnapshot,
+    restoreSnapshot,
+  }
+  const {
+    loadStoryVoices,
+    muteSocialAccount,
+    unmuteSocialAccount,
+    forgetVisibleMutes,
+    resetSocial,
+  } = useSocialSlice({ stream, setError, refreshRef })
 
   const clearLocalSession = useCallback(async () => {
     sessionGenRef.current += 1
@@ -1252,134 +938,17 @@ export function useReaderStore(
       setTagState('')
       setArticles({})
       setSidebar(null)
-      latestEditionRef.current = null
-      selectedEditionIdRef.current = null
       previousCoverageRef.current = {}
       loadingCoverageRef.current.clear()
-      mutedAccountVoicesRef.current.clear()
-      setEdition(null)
-      setEditionList([])
-      setSelectedEditionId(null)
-      setEditionGenerating(false)
-      setEditionLoading(false)
-      setAiEnabled(false)
+      resetSocial()
+      resetEditions()
       setPreviousCoverageByKey({})
       setLoadingCoverageKeys({})
       setCoverageErrorsByKey({})
     }
-  }, [syncClient])
+  }, [syncClient, resetSocial, resetEditions])
 
-  const applyAuth = useCallback(
-    (status: AuthStatus, offerPasskey: boolean) => {
-      setAuth(status)
-      setError(null)
-      setAuthVerified(true)
-      void offlineStore.saveAuth(status)
-      setOfferPasskeyEnrollment(offerPasskey)
-    },
-    [offlineStore],
-  )
-
-  const setup = useCallback(async (username: string, password: string) => {
-    const status = await apiClient.setupOwner(username, password)
-    applyAuth(
-      status,
-      isPasskeySupported() && Boolean(status.passkeys_enabled),
-    )
-  }, [applyAuth])
-
-  const login = useCallback(
-    async (password: string, username?: string): Promise<boolean> => {
-      setError(null)
-      try {
-        const status = await apiClient.login(password, username)
-        applyAuth(
-          status,
-          Boolean(status.authenticated) &&
-            status.auth_method !== 'passkey' &&
-            isPasskeySupported() &&
-            Boolean(status.passkeys_enabled),
-        )
-        return true
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          return false
-        }
-        setError(
-          err instanceof Error && err.message.length > 0
-            ? err.message
-            : 'Could not sign in.',
-        )
-        return false
-      }
-    },
-    [applyAuth],
-  )
-
-  const loginWithPasskey = useCallback(async (username?: string) => {
-    const challenge = await apiClient.beginPasskeyLogin(username)
-    const credential = await startPasskeyLogin(challenge.options)
-    const status = await apiClient.finishPasskeyLogin(
-      challenge.challenge_id,
-      credential,
-    )
-    applyAuth(status, false)
-  }, [applyAuth])
-
-  const registerPasskey = useCallback(
-    async (name: string): Promise<PasskeyRecord> => {
-      const challenge = await apiClient.beginPasskeyRegistration()
-      const credential = await startPasskeyRegistration(challenge.options)
-      const result = await apiClient.finishPasskeyRegistration(
-        challenge.challenge_id,
-        name,
-        credential,
-      )
-      applyAuth(result.auth, false)
-      return result.passkey
-    },
-    [applyAuth],
-  )
-
-  const dismissPasskeyPrompt = useCallback(() => {
-    setOfferPasskeyEnrollment(false)
-  }, [])
-
-  const finishLocalSignOut = useCallback(async (failure: unknown) => {
-    try {
-      await clearLocalSession()
-    } finally {
-      setAuth((prev) => {
-        const next = prev ? { ...prev, authenticated: false, auth_method: undefined } : { auth_enabled: true, authenticated: false }
-        void offlineStore.saveAuth(next).catch(() => {})
-        return next
-      })
-      setOfferPasskeyEnrollment(false)
-      setError(failure ? LOCAL_SIGNOUT_WARNING : null)
-    }
-  }, [clearLocalSession, offlineStore])
-
-  const logout = useCallback(async () => {
-    let failure: unknown = null
-    try {
-      await apiClient.logout()
-    } catch (err) {
-      failure = err
-    } finally {
-      await finishLocalSignOut(failure)
-    }
-  }, [finishLocalSignOut])
-
-  const logoutAll = useCallback(async () => {
-    let failure: unknown = null
-    try {
-      await apiClient.logoutAll()
-    } catch (err) {
-      failure = err
-    } finally {
-      await finishLocalSignOut(failure)
-    }
-  }, [finishLocalSignOut])
+  clearLocalSessionRef.current = clearLocalSession
 
   const selectScope = useCallback(
     (nextScope: StreamScope, nextScopeId: number | null = null) => {
@@ -1533,13 +1102,7 @@ export function useReaderStore(
     }
     if (streamResult.status === 'fulfilled' && streamResult.value !== null) {
       const reconciled = applyQueuedMutationsToItems(streamResult.value.items, queued)
-      if (mutedAccountVoicesRef.current.size > 0) {
-        for (const item of reconciled) {
-          for (const v of [...(item.voices?.inline_voices ?? []), ...(item.voices?.also_voices ?? [])]) {
-            mutedAccountVoicesRef.current.delete(v.account_id)
-          }
-        }
-      }
+      forgetVisibleMutes(reconciled)
       itemsRef.current = reconciled
       setItems(reconciled)
       cursorRef.current = streamResult.value.next_cursor ?? null
@@ -1583,6 +1146,7 @@ export function useReaderStore(
     offlineStore,
     hydrateFromLocalCorpus,
     applyLatestEdition,
+    forgetVisibleMutes,
   ])
 
   refreshRef.current = refresh
@@ -2097,222 +1661,19 @@ export function useReaderStore(
     [captureSnapshot, queueOfflineMutation, restoreSnapshot],
   )
 
-  const toggleSave = useCallback(
-    async (articleId: number, isSaved?: boolean) => {
-      const snapshot = captureSnapshot()
-      const cached = articlesRef.current[articleId]
-      const directItem = itemsRef.current.find(
-        (item) => item.kind === 'article' && item.id === articleId,
-      )
-      const clusterMember = itemsRef.current
-        .find(
-          (item) =>
-            item.kind === 'cluster' &&
-            item.articles.some((article) => article.id === articleId),
-        )
-        ?.articles.find((article) => article.id === articleId)
-      const current =
-        cached?.is_saved ?? directItem?.is_saved ?? clusterMember?.is_saved
-      const nextSaved = isSaved ?? !(current ?? false)
-      const articleIsRead =
-        cached?.is_read ?? directItem?.is_read ?? clusterMember?.is_read ?? false
-      const feedKind = cached?.feed_kind ?? directItem?.feed_kind
-      const removingManual = feedKind === 'manual' && !nextSaved
-      setError(null)
-      setArticles((prev) => applyArticlesSaved(prev, [articleId], nextSaved))
-      setItems((prev) => prev
-        .map((item) => withArticleSaved(item, articleId, nextSaved))
-        .filter((item) =>
-          !(removingManual && item.kind === 'article' && item.id === articleId)))
-      if (removingManual) {
-        setArticles((prev) => {
-          const next = { ...prev }
-          delete next[articleId]
-          return next
-        })
-      }
-      const totalDelta = nextSaved ? 1 : -1
-      const nextSidebar =
-        current !== undefined && current !== nextSaved
-          ? adjustSavedCounts(
-              sidebarRef.current,
-              articleIsRead ? 0 : totalDelta,
-              totalDelta,
-            )
-          : null
-      if (nextSidebar) {
-        setSidebar(nextSidebar)
-      }
-      if (isBrowserOffline()) {
-        setIsOffline(true)
-        await queueOfflineMutation({
-          kind: 'article_save',
-          articleId,
-          isSaved: nextSaved,
-        })
-        return
-      }
-      try {
-        const result = await apiClient.setArticleSaved(articleId, nextSaved)
-        const resultId = result.article_id ?? articleId
-        setArticles((prev) =>
-          applyArticlesSaved(prev, [resultId], result.is_saved),
-        )
-        setItems((prev) =>
-          prev.map((item) =>
-            withArticleSaved(item, resultId, result.is_saved),
-          ),
-        )
-        if (!result.is_saved && removingManual) {
-          if (current === true) await offlineStore.removeArticle(resultId)
-        } else {
-          // Opening another list merges the offline library into this cache.
-          // An old copy there would undo the save on screen.
-          const known = cached ?? (await offlineStore.loadArticle(resultId))
-          if (known) {
-            await offlineStore.saveArticles([
-              {
-                ...known,
-                is_saved: result.is_saved,
-                saved_at: result.is_saved ? new Date().toISOString() : null,
-              },
-            ])
-          }
-        }
-        if (!result.is_saved && current === true && nextSidebar) {
-          await offlineStore.saveSidebar(nextSidebar)
-        }
-        await offlineStore.removeMutation(`article_save:${resultId}`)
-      } catch (err) {
-        restoreSnapshot(snapshot)
-        setError(describeError(err, 'save article'))
-      }
-    },
-    [captureSnapshot, offlineStore, queueOfflineMutation, restoreSnapshot],
-  )
-
-  const saveUrl = useCallback(
-    async (input: SaveUrlInput): Promise<SaveUrlResult> => {
-      const result = await apiClient.saveUrl(input)
-      const article = result.article
-      const prior = articlesRef.current[article.id]
-      const wasUnread = Boolean(prior?.is_saved && !prior.is_read)
-      const isUnread = Boolean(article.is_saved && !article.is_read)
-      const countDelta = Number(isUnread) - Number(wasUnread)
-      const totalDelta =
-        Number(article.is_saved) - Number(prior?.is_saved ?? false)
-      const item = articleToStreamItem(article, Date.now())
-      setArticles((prev) => ({ ...prev, [article.id]: article }))
-      const savedScope = scopeRef.current === 'saved'
-      const blankQuery = queryRef.current.trim() === ''
-      const visibleInFilter = filterRef.current === 'all' ||
-        (article.is_saved && !article.is_read)
-      setItems((prev) => savedScope
-        ? visibleInFilter && blankQuery
-          ? [item, ...prev.filter((e) => !(e.kind === 'article' && e.id === article.id))]
-          : prev
-        : prev.map((e) => (e.kind === 'article' && e.id === article.id ? item : e)))
-      setSidebar((prev) => adjustSavedCounts(prev, countDelta, totalDelta))
-      void offlineStore.saveArticles([article])
-      if (!isBrowserOffline()) {
-        void refreshSidebar()
-      }
-      void syncClient.syncNow()
-      return result
-    },
-    [offlineStore, refreshSidebar, syncClient],
-  )
-  const updateSavedMeta = useCallback(
-    async (articleId: number, patch: UpdateSavedInput): Promise<Article> => {
-      const article = await apiClient.updateSaved(articleId, patch)
-      setArticles((prev) => ({ ...prev, [article.id]: article }))
-      setItems((prev) => prev.map((item) => item.kind === 'article' && item.id === article.id
-        ? { ...item, headline: article.title, note: article.note }
-        : item))
-      void offlineStore.saveArticles([article])
-      return article
-    },
-    [offlineStore],
-  )
-  const refetchSaved = useCallback(
-    async (articleId: number): Promise<Article> => {
-      const article = await apiClient.refetchSaved(articleId)
-      setArticles((prev) => ({ ...prev, [article.id]: article }))
-      setItems((prev) =>
-        prev.map((item) =>
-          item.kind === 'article' && item.id === article.id
-            ? {
-                ...item,
-                headline: article.title,
-                snippet: article.snippet,
-                image_url: article.image_url,
-                extraction_status: article.extraction_status,
-                feed_title: article.feed_title,
-              }
-            : item,
-        ),
-      )
-      void offlineStore.saveArticles([article])
-      return article
-    },
-    [offlineStore],
-  )
-  const deleteSaved = useCallback(
-    async (articleId: number): Promise<void> => {
-      const cached = articlesRef.current[articleId]
-      const direct = itemsRef.current.find((i) => i.kind === 'article' && i.id === articleId)
-      const wasUnread = cached ? cached.is_saved && !cached.is_read
-        : Boolean(direct?.is_saved && !direct.is_read)
-      const feedKind = cached?.feed_kind ?? direct?.feed_kind
-      const applyLocalState = (): SidebarData | null => {
-        setArticles((prev) => {
-          const article = prev[articleId]
-          if (!article) return prev
-          const next = { ...prev }
-          if (article.feed_kind === 'manual') delete next[articleId]
-          else next[articleId] = { ...article, is_saved: false, saved_at: null }
-          return next
-        })
-        setItems((prev) => prev
-          .filter((item) => !(scope === 'saved' && item.kind === 'article' && item.id === articleId))
-          .map((item) => withArticleSaved(item, articleId, false)))
-        const nextSidebar = adjustSavedCounts(
-          sidebarRef.current,
-          wasUnread ? -1 : 0,
-          -1,
-        )
-        setSidebar(nextSidebar)
-        return nextSidebar
-      }
-      const persistLocalState = async (): Promise<void> => {
-        if (feedKind === 'manual') {
-          await offlineStore.removeArticle(articleId)
-        } else if (cached) {
-          await offlineStore.saveArticles([
-            { ...cached, is_saved: false, saved_at: null },
-          ])
-        }
-      }
-      if (isBrowserOffline()) {
-        setIsOffline(true)
-        applyLocalState()
-        await queueOfflineMutation({
-          kind: 'article_save',
-          articleId,
-          isSaved: false,
-        })
-        return
-      }
-      await apiClient.deleteSaved(articleId)
-      const nextSidebar = applyLocalState()
-      await persistLocalState()
-      if (nextSidebar) {
-        await offlineStore.saveSidebar(nextSidebar)
-      }
-      await offlineStore.removeMutation(`article_save:${articleId}`)
-    },
-    [offlineStore, queueOfflineMutation, scope],
-  )
+  const { toggleSave, saveUrl, updateSavedMeta, refetchSaved, deleteSaved } = useSavedSlice({
+    stream,
+    offlineStore,
+    syncClient,
+    scope,
+    scopeRef,
+    filterRef,
+    queryRef,
+    setError,
+    setIsOffline,
+    queueOfflineMutation,
+    refreshSidebar,
+  })
 
   const restoreMarkSnapshotState = useCallback((snapshot: MarkAllSnapshot) => {
     const itemFlags = new Map(
