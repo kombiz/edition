@@ -3317,6 +3317,47 @@ describe('App', () => {
     expect(loadUxSettings()).toMatchObject({ streamLayout: 'cards', cardView: 'full' })
   })
 
+  it('scans List by keyboard and scroll without reading or fetching stories', async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ streamLayout: 'list', autoMarkReadOnScroll: true }))
+    const fetchMock = await renderFrontPageApp(
+      readerRoutes({
+        'GET /api/features': () => jsonResponse({ ...disabledFeatures, list_view: true }),
+      }),
+    )
+    fireEvent.click(within(screen.getByTestId('sidebar')).getByTestId('scope-all'))
+    await screen.findByText(standaloneItem.headline)
+    await flushAsyncWork()
+    const rows = document.querySelectorAll<HTMLElement>('[data-focus-key^="item-"]')
+    expect(rows.length).toBeGreaterThan(1)
+
+    // J steps story by story. It does not enter a grouped story's sources.
+    fireEvent.keyDown(document, { key: 'j' })
+    expect(focusedKey()).toBe('item-1')
+    fireEvent.keyDown(document, { key: 'k' })
+    expect(focusedKey()).toBe('item-0')
+    fireEvent.keyDown(document, { key: 'n' })
+    expect(focusedKey()).toBe('item-1')
+    for (let press = 0; press < rows.length; press++) {
+      fireEvent.keyDown(document, { key: 'j' })
+      expect(focusedKey()).toMatch(/^item-/)
+    }
+
+    await new Promise((resolve) => window.setTimeout(resolve, 400))
+    rows.forEach((row, index) => {
+      row.getBoundingClientRect = () => new DOMRect(0, index * 45 - 45, 800, 45)
+    })
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 200 })
+    act(() => { window.dispatchEvent(new Event('scroll')) })
+    await flushAsyncWork()
+
+    expect(readMutationCalls(fetchMock)).toHaveLength(0)
+    expect(fetchMock.mock.calls.filter(([input]) => /^\/api\/articles\/\d+$/.test(String(input)))).toHaveLength(0)
+
+    // M is the explicit way to mark the selected story read.
+    fireEvent.keyDown(document, { key: 'm' })
+    await waitFor(() => expect(readMutationCalls(fetchMock)).toHaveLength(1))
+  })
+
   it('shows Cards with no layout switch when List is disabled on the server', async () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ streamLayout: 'list', cardView: 'full' }))
     await renderFrontPageApp(readerRoutes())

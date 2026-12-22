@@ -103,13 +103,13 @@ const tuneButtonQuietClass =
 const actionButtonClass =
   'edition-action-btn inline-flex items-center justify-center gap-1 whitespace-nowrap px-1 text-[11.5px] font-medium sm:gap-1.5 sm:px-2 sm:text-[13px]'
 
-function unreadDotClass(isRead: boolean): string {
+export function unreadDotClass(isRead: boolean): string {
   return isRead
     ? 'h-[6.5px] w-[6.5px] shrink-0 rounded-full border border-subtle/60'
     : 'h-[6.5px] w-[6.5px] shrink-0 rounded-full bg-cobalt'
 }
 
-function clusterSourceLabel(item: StreamItem): string {
+export function clusterSourceLabel(item: StreamItem): string {
   if (item.distinct_feed_count >= 2) return `${item.distinct_feed_count} sources`
   return `${item.article_count} ${item.article_count === 1 ? 'post' : 'posts'}`
 }
@@ -125,7 +125,7 @@ function mutedBadge(item: StreamItem): string {
   return `Muted · ${item.feed_title ?? 'Source'}`
 }
 
-function SwipeRowFrame({
+export function SwipeRowFrame({
   offsetX = 0,
   threshold = DEFAULT_SWIPE_THRESHOLD,
   isRead,

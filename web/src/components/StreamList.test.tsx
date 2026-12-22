@@ -175,6 +175,61 @@ function installDesktopViewport(): void {
   )
 }
 
+describe('StreamList in List layout', () => {
+  const listFeatures = { ...disabledFeatures, ai_headlines: true, ai_tags: true, tracked_updates: true }
+  const renderList = (items: StreamItem[], overrides: Partial<StreamListProps> = {}) => {
+    const props = baseProps(items, { listView: true, onTagSelect: vi.fn(), ...overrides })
+    render(<FeaturesContext.Provider value={listFeatures}><StreamList {...props} /></FeaturesContext.Provider>)
+    return props
+  }
+
+  it('shows a grouped story as one row with its new activity', () => {
+    renderList([makeCluster({
+      ai_headline: 'Clear headline',
+      ai_tags: ['energy', 'grid'],
+      is_tracked: true,
+      updates: { article_ids: [202], post_ids: [9], through: hoursAgo(1) },
+    })])
+
+    const row = screen.getByRole('heading', { name: 'Clear headline' }).closest('li')!
+    expect(row).toHaveAttribute('data-focus-key', 'item-0')
+    expect(row).toHaveAttribute('data-focus-index', '0')
+    expect(row).toHaveTextContent('2 sources')
+    expect(row).toHaveTextContent('Overview briefing text')
+    expect(row).toHaveTextContent('2 new')
+    expect(row).toHaveTextContent('3h')
+    expect(within(row).getByRole('button', { name: 'energy' })).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: 'grid' })).not.toBeInTheDocument()
+    expect(within(row).getByText('Unread')).toHaveClass('sr-only')
+    expect(screen.queryByTestId('story-context-toggle')).not.toBeInTheDocument()
+  })
+
+  it('selects a story without reading or saving it, and saves only from the bookmark', () => {
+    const props = renderList([makeItem({ snippet: 'Short brief' }), makeCluster()])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Big story' }))
+    expect(props.onSelect).toHaveBeenCalledWith({ itemIndex: 1, subIndex: null })
+    expect(props.onClusterRead).not.toHaveBeenCalled()
+    expect(props.onSave).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save: Standalone article' }))
+    expect(props.onSave).toHaveBeenCalledWith(101, true)
+    // A grouped story needs a named source, so its row has no one-tap save.
+    expect(screen.queryByRole('button', { name: 'Save: Big story' })).not.toBeInTheDocument()
+  })
+
+  it('marks a grouped story that holds a saved source', () => {
+    renderList([makeCluster({ articles: [makeArticle({ id: 201 }), makeArticle({ id: 202, is_saved: true })] })])
+    expect(screen.getByText('Has a saved source')).toBeInTheDocument()
+  })
+
+  it('keeps muted stories in the existing muted strip', () => {
+    const props = renderList([makeItem({ is_dimmed: true })])
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(props.onPeek).toHaveBeenCalledWith(101)
+  })
+})
+
 describe('StreamList', () => {
   it('TestClusterExpandsOverviewAndNestedThreeLineBriefs', () => {
     const cluster = makeCluster()

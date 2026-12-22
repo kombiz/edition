@@ -992,3 +992,14 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* List rows stop clear of the sticky header and the phone tab bar. */
+.edition-story-row {
+  scroll-margin-top: calc(68px + var(--safe-top));
+  scroll-margin-bottom: 24px;
+}
+@media (max-width: 767px) {
+  .edition-story-row {
+    scroll-margin-bottom: calc(5.25rem + var(--safe-bottom));
+  }
+}

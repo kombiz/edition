@@ -29,8 +29,8 @@ import { StreamList } from './components/StreamList'
 import { TopicManagerModal } from './components/TopicManagerModal'
 import { useDuoCoverGutter, type DuoGutterSide } from './hooks/useDuoCoverGutter'
 import { useInfiniteScroll } from './hooks/useInfiniteScroll'
-import { focusKey, useKeyboardNav } from './hooks/useKeyboardNav'
-import type { FocusTarget } from './hooks/useKeyboardNav'
+import { defaultScrollAdapter, focusKey, useKeyboardNav } from './hooks/useKeyboardNav'
+import type { FocusTarget, ScrollAdapter } from './hooks/useKeyboardNav'
 import { usePullToRefresh } from './hooks/usePullToRefresh'
 import { useScrollAutoRead } from './hooks/useScrollAutoRead'
 import { useSwipeTriage } from './hooks/useSwipeTriage'
@@ -43,7 +43,7 @@ import {
   type SwipeAction,
   type UxSettings,
 } from './lib/uxSettings'
-import { captureStreamAnchor, restoreStreamAnchor } from './lib/streamAnchor'
+import { captureStreamAnchor, restoreStreamAnchor, visibleStreamIndex } from './lib/streamAnchor'
 import type { StreamAnchor } from './lib/streamAnchor'
 import { useThemeSync } from './lib/theme'
 import { safeExternalUrl } from './lib/url'
@@ -154,6 +154,12 @@ function StreamOptionButton({
       {selected ? <IconCheck className="h-3.5 w-3.5 text-cobalt" /> : null}
     </button>
   )
+}
+
+/** List rows are short. Scroll only as far as needed to show the next one. */
+const listScrollAdapter: ScrollAdapter = {
+  ...defaultScrollAdapter,
+  scrollNodeIntoView: (node) => node.scrollIntoView?.({ block: 'nearest' }),
 }
 
 const STREAM_LAYOUT_OPTIONS: ReadonlyArray<{ value: StreamLayoutPreference; label: string }> = [
@@ -372,9 +378,11 @@ function Reader({
   const mobileTabPlacement =
     gutterSide === 'right' ? 'gutter-right' : gutterSide === 'left' ? 'gutter-left' : 'bottom'
   const listView = features.list_view && settings.streamLayout === 'list'
-  const compactCards = listView || isCompactCardView(settings.cardView, isMobileViewport)
+  const compactCards = isCompactCardView(settings.cardView, isMobileViewport)
   const defaultSourcesCollapsed = features.story_graph || areSourcesCollapsedByDefault(settings.collapseSources, isMobileViewport)
+  // List never marks a story read from movement or scrolling.
   const autoReadEnabled =
+    !listView &&
     settings.autoMarkReadOnScroll &&
     (scope === 'all' || scope === 'topic' || scope === 'feed' || scope === 'social') &&
     !topicManagerOpen &&
@@ -429,8 +437,8 @@ function Reader({
   }, [mobileStreamMenuOpen, desktopMarkAllOpen])
 
   useEffect(() => {
-    void prefetchArticles(focus.itemIndex, 6)
-  }, [focus.itemIndex, items, prefetchArticles])
+    if (!listView) void prefetchArticles(focus.itemIndex, 6)
+  }, [focus.itemIndex, items, listView, prefetchArticles])
 
   useEffect(() => {
     setFocus({ itemIndex: 0, subIndex: null })
@@ -500,8 +508,24 @@ function Reader({
     scrollTarget.scrollIntoView({ block: 'start' })
   }, [scope, filter, items, peekUnfolded])
 
+  // In List the selection stays put until its row scrolls off screen.
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return
+    if (!listView) return
+    const handleScroll = (): void => {
+      if (navLockRef.current) return
+      setFocus((current) => {
+        const itemIndex = visibleStreamIndex(items.length, current.itemIndex)
+        return itemIndex === null || itemIndex === current.itemIndex
+          ? current
+          : { itemIndex, subIndex: null }
+      })
+    }
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [listView, items.length])
+
+  useEffect(() => {
+    if (listView || typeof IntersectionObserver === 'undefined') return
     const nodes = Array.from(
       document.querySelectorAll<HTMLElement>('[data-focus-key^="item-"]'),
     )
@@ -528,7 +552,7 @@ function Reader({
       observer.observe(node)
     }
     return () => observer.disconnect()
-  }, [items])
+  }, [items, listView])
 
   useLayoutEffect(() => {
     const anchor = layoutAnchorRef.current
@@ -609,7 +633,7 @@ function Reader({
 
   function subCount(index: number): number {
     const item = items[index]
-    if (!item || item.kind !== 'cluster') return 0
+    if (listView || !item || item.kind !== 'cluster') return 0
     if (item.is_dimmed && !peekUnfolded.has(item.id)) return 0
     const sourcesOpen = defaultSourcesCollapsed
       ? expandedClusters.has(item.id)
@@ -1038,7 +1062,7 @@ function Reader({
     itemCount: items.length,
     getSubCount: subCount,
     onFocusChange: setFocus,
-    onAdvancePast: markAdvancedPast,
+    onAdvancePast: listView ? () => {} : markAdvancedPast,
     onExpand: expandFocused,
     onCollapse: collapseFocused,
     onToggleOpen: toggleOpenFocused,
@@ -1059,6 +1083,7 @@ function Reader({
     onToggleShortcuts: () => setShortcutsOpen((open) => !open),
     onEscape: handleEscape,
     navLock: navLockRef,
+    scroll: listView ? listScrollAdapter : undefined,
   })
 
   const swipe = useSwipeTriage({
@@ -2061,6 +2086,7 @@ function Reader({
                 openSubArticles={openSubArticles}
                 openArticles={openArticles}
                 foldedClusters={foldedClusters}
+                listView={listView}
                 compactCards={compactCards}
                 defaultSourcesCollapsed={defaultSourcesCollapsed}
                 expandedClusters={expandedClusters}

@@ -11,9 +11,30 @@ function rowAt(index: number): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-focus-key="item-${index}"]`)
 }
 
+/** The bottom of the reading area, above the phone tab bar when it is shown. */
+function visibleBottom(): number {
+  const tabs = document
+    .querySelector('[data-testid="mobile-tab-bar"]:not([data-duo-gutter])')
+    ?.getBoundingClientRect()
+  return tabs && tabs.height > 0 ? tabs.top : window.innerHeight
+}
+
+/** The focused row, or the first visible row if the focused one is off screen. */
+export function visibleStreamIndex(count: number, focusIndex: number): number | null {
+  const cutoff = visibleStickyCutoff()
+  const bottom = visibleBottom()
+  const isVisible = (index: number): boolean => {
+    const rect = rowAt(index)?.getBoundingClientRect()
+    return rect !== undefined && rect.bottom > cutoff && rect.top < bottom
+  }
+  if (isVisible(focusIndex)) return focusIndex
+  for (let index = 0; index < count; index++) {
+    if (isVisible(index)) return index
+  }
+  return null
+}
+
 /**
- * Prefer the focused story. Use the first visible one if it is off screen.
- *
  * A story whose top is hidden returns just below the sticky header. Its old
  * offset could be hundreds of pixels up a tall card, where a short row would
  * be out of sight.
@@ -22,14 +43,11 @@ export function captureStreamAnchor(
   items: readonly StreamItem[],
   focusIndex: number,
 ): StreamAnchor | null {
-  const cutoff = visibleStickyCutoff()
-  for (const index of [focusIndex, ...items.keys()]) {
-    const rect = rowAt(index)?.getBoundingClientRect()
-    if (!rect || rect.bottom <= cutoff || rect.top >= window.innerHeight) continue
-    const item = items[index]
-    return { key: `${item.kind}:${item.id}`, top: Math.max(rect.top, cutoff) }
-  }
-  return null
+  const index = visibleStreamIndex(items.length, focusIndex)
+  if (index === null) return null
+  const item = items[index]
+  const top = rowAt(index)!.getBoundingClientRect().top
+  return { key: `${item.kind}:${item.id}`, top: Math.max(top, visibleStickyCutoff()) }
 }
 
 /** Scroll the anchored story back into place and return its current index. */
