@@ -155,6 +155,7 @@ export interface WeeklyBriefing {
 }
 
 export interface Features {
+  list_view: boolean
   weekly_briefing: boolean
   tag_taxonomy: boolean
   subject_follows: boolean

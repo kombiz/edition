@@ -1,4 +1,5 @@
 import { disabledFeatures } from './state/features'
+import { STORAGE_KEY, loadUxSettings } from './lib/uxSettings'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createElement, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -3291,6 +3292,41 @@ describe('App', () => {
         'Release notes, Dark mode, and Passkey sign-in',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('switches between List and Cards without changing the card size preference', async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ cardView: 'full' }))
+    await renderFrontPageApp(
+      readerRoutes({
+        'GET /api/features': () => jsonResponse({ ...disabledFeatures, list_view: true }),
+      }),
+    )
+    fireEvent.click(within(screen.getByTestId('sidebar')).getByTestId('scope-all'))
+
+    const layout = await screen.findByRole('group', { name: 'Layout' })
+    expect(within(layout).getByRole('button', { name: 'Cards' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(layout).getByRole('button', { name: 'List' }))
+
+    expect(within(layout).getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
+    expect(loadUxSettings()).toMatchObject({ streamLayout: 'list', cardView: 'full' })
+
+    fireEvent.click(screen.getByTestId('mobile-stream-options'))
+    const options = screen.getByTestId('mobile-stream-options-popover')
+    expect(within(options).getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(options).getByRole('button', { name: 'Cards' }))
+    expect(loadUxSettings()).toMatchObject({ streamLayout: 'cards', cardView: 'full' })
+  })
+
+  it('shows Cards with no layout switch when List is disabled on the server', async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ streamLayout: 'list', cardView: 'full' }))
+    await renderFrontPageApp(readerRoutes())
+    fireEvent.click(within(screen.getByTestId('sidebar')).getByTestId('scope-all'))
+
+    const story = await screen.findByText(standaloneItem.headline)
+    expect(story.closest('[data-focus-key]')).not.toHaveAttribute('data-compact')
+    expect(screen.queryByRole('group', { name: 'Layout' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('mobile-stream-options'))
+    expect(screen.queryByRole('button', { name: 'List' })).not.toBeInTheDocument()
   })
 
   it.each([false, true])('shows Most shared in Social Links only when enabled (%s)', async (enabled) => {

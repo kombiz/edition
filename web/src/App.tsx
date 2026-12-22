@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { apiClient } from './api/client'
 import type { Article, StreamItem, StreamScope } from './api/types'
@@ -39,9 +39,12 @@ import {
   areSourcesCollapsedByDefault,
   isCompactCardView,
   useUxSettings,
+  type StreamLayoutPreference,
   type SwipeAction,
   type UxSettings,
 } from './lib/uxSettings'
+import { captureStreamAnchor, restoreStreamAnchor } from './lib/streamAnchor'
+import type { StreamAnchor } from './lib/streamAnchor'
 import { useThemeSync } from './lib/theme'
 import { safeExternalUrl } from './lib/url'
 import { connectionsSources } from './lib/storySources'
@@ -152,6 +155,11 @@ function StreamOptionButton({
     </button>
   )
 }
+
+const STREAM_LAYOUT_OPTIONS: ReadonlyArray<{ value: StreamLayoutPreference; label: string }> = [
+  { value: 'list', label: 'List' },
+  { value: 'cards', label: 'Cards' },
+]
 
 function segmentClass(active: boolean): string {
   return `rounded-[6px] px-2.5 py-1 text-[13px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt ${
@@ -342,6 +350,7 @@ function Reader({
   const desktopMarkAllRef = useRef<HTMLDivElement>(null)
   const pendingConnections = useRef<Pick<StreamItem, 'kind' | 'id'> | null>(null)
   const navLockRef = useRef(false)
+  const layoutAnchorRef = useRef<StreamAnchor | null>(null)
   const offlineShareNotice = pendingShareNotice(Boolean(store.isOffline))
   const shareHandledRef = useRef(false)
   const shareInFlightRef = useRef(false)
@@ -362,7 +371,8 @@ function Reader({
         : null
   const mobileTabPlacement =
     gutterSide === 'right' ? 'gutter-right' : gutterSide === 'left' ? 'gutter-left' : 'bottom'
-  const compactCards = isCompactCardView(settings.cardView, isMobileViewport)
+  const listView = features.list_view && settings.streamLayout === 'list'
+  const compactCards = listView || isCompactCardView(settings.cardView, isMobileViewport)
   const defaultSourcesCollapsed = features.story_graph || areSourcesCollapsedByDefault(settings.collapseSources, isMobileViewport)
   const autoReadEnabled =
     settings.autoMarkReadOnScroll &&
@@ -519,6 +529,25 @@ function Reader({
     }
     return () => observer.disconnect()
   }, [items])
+
+  useLayoutEffect(() => {
+    const anchor = layoutAnchorRef.current
+    layoutAnchorRef.current = null
+    if (!anchor) return
+    const itemIndex = restoreStreamAnchor(anchor, items)
+    if (itemIndex !== null) setFocus({ itemIndex, subIndex: null })
+  }, [listView])
+
+  function setStreamLayout(streamLayout: StreamLayoutPreference): void {
+    if (streamLayout === settings.streamLayout) return
+    // Hold scroll-driven focus and auto-read while the rows change height.
+    navLockRef.current = true
+    window.setTimeout(() => {
+      navLockRef.current = false
+    }, 350)
+    layoutAnchorRef.current = captureStreamAnchor(items, focus.itemIndex)
+    updateSettings({ streamLayout })
+  }
 
   function selectScope(nextScope: StreamScope, nextScopeId?: number | null): void {
     pendingConnections.current = null
@@ -1366,6 +1395,25 @@ function Reader({
                     </button>
                   ) : null}
                 </div>
+                {features.list_view ? (
+                  <div
+                    role="group"
+                    aria-label="Layout"
+                    className="flex shrink-0 items-center rounded-lg bg-surface p-0.5 ring-1 ring-inset ring-border/80"
+                  >
+                    {STREAM_LAYOUT_OPTIONS.map(({ value, label }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={settings.streamLayout === value}
+                        onClick={() => setStreamLayout(value)}
+                        className={segmentClass(settings.streamLayout === value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </>
             ) : null}
           </div>
@@ -1703,6 +1751,22 @@ function Reader({
                               onClick={() => {
                                 store.setSort('shares')
                                 store.setShareWindow(win)
+                                setMobileStreamMenuOpen(false)
+                              }}
+                            />
+                          ))}
+                        </>
+                      ) : null}
+                      {features.list_view ? (
+                        <>
+                          <div className="my-1 h-px bg-border/70" />
+                          {STREAM_LAYOUT_OPTIONS.map(({ value, label }) => (
+                            <StreamOptionButton
+                              key={value}
+                              label={label}
+                              selected={settings.streamLayout === value}
+                              onClick={() => {
+                                setStreamLayout(value)
                                 setMobileStreamMenuOpen(false)
                               }}
                             />

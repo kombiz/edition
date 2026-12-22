@@ -16,6 +16,7 @@ import {
 const CUSTOM: UxSettings = {
   autoMarkReadOnScroll: false,
   cardView: 'full',
+  streamLayout: 'list',
   collapseSources: 'never',
   swipeRightAction: 'mute',
   swipeLeftAction: 'off',
