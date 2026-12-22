@@ -265,37 +265,34 @@ func scanStringSliceString(dst *[]string, raw string) error {
 // must omit the MATCH clause in that case: SQLite FTS5 rejects an empty MATCH
 // pattern (MATCH with a zero-length string).
 func FormatFTSQuery(raw string) string {
-	tokens := parseFTSTokens(raw)
+	include, exclude := FTSTerms(raw)
+	parts := include
+	for _, term := range exclude {
+		parts = append(parts, "NOT "+term)
+	}
+	return strings.Join(parts, " ")
+}
 
-	positives := make([]string, 0, len(tokens))
-	negatives := make([]string, 0, len(tokens))
-	for _, token := range tokens {
+// FTSTerms splits search input into quoted FTS5 terms to include and exclude.
+// Each one is a safe MATCH pattern by itself.
+func FTSTerms(raw string) (include, exclude []string) {
+	for _, token := range parseFTSTokens(raw) {
 		if !hasSearchableRune(token.text) {
 			continue
 		}
 		quoted := `"` + strings.ReplaceAll(token.text, `"`, `""`) + `"`
 		if token.negated {
-			negatives = append(negatives, quoted)
+			exclude = append(exclude, quoted)
 		} else {
-			positives = append(positives, quoted)
+			include = append(include, quoted)
 		}
 	}
-
 	// FTS5 has no unary NOT. If the user only supplied exclusions, search for
 	// those terms instead of returning a query FTS5 would reject.
-	if len(positives) == 0 {
-		if len(negatives) == 0 {
-			return ""
-		}
-		positives, negatives = negatives, nil
+	if len(include) == 0 {
+		return exclude, nil
 	}
-
-	parts := make([]string, 0, len(positives)+len(negatives))
-	parts = append(parts, positives...)
-	for _, negative := range negatives {
-		parts = append(parts, "NOT "+negative)
-	}
-	return strings.Join(parts, " ")
+	return include, exclude
 }
 
 type ftsToken struct {

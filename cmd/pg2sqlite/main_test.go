@@ -313,7 +313,7 @@ func sqliteUserTables(t *testing.T, ctx context.Context, d *db.DB) []string {
 			t.Fatalf("scan sqlite table name: %v", err)
 		}
 		if strings.HasPrefix(name, "sqlite_") || strings.HasPrefix(name, "articles_fts") ||
-			strings.HasPrefix(name, "story_copy_fts") ||
+			strings.HasPrefix(name, "story_copy_fts") || strings.HasPrefix(name, "saved_articles_fts") ||
 			derivedSQLiteTables[name] {
 			continue
 		}

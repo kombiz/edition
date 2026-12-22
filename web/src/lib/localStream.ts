@@ -62,6 +62,7 @@ function articleSearchText(article: Article): string {
     article.title,
     article.feed_title,
     article.author ?? '',
+    article.note ?? '',
     article.snippet ?? '',
     article.content_text ?? '',
     article.extracted_text ?? '',

@@ -387,6 +387,28 @@ function seedFixtureDB() {
         `Paging report ${i}`, iso(1440 + i));
     }
 
+    // J8 searches Saved for this one. It is old, read and already saved, so the
+    // other journeys never meet it.
+    const ferryFeed = insertFeed.run(
+      "https://fixture.invalid/harbor.xml",
+      "https://fixture.invalid/harbor",
+      "Harbor Ledger",
+    ).lastInsertRowid;
+    db.prepare(`
+      INSERT INTO articles (
+        feed_id, guid, url, title, author, content_text, extraction_status, source_meta,
+        published_at, fetched_at, is_read, is_saved, saved_at
+      ) VALUES (?, 'e2e-ferry', 'https://fixture.invalid/harbor/quiet-ferries', ?, 'Priya Raman', ?, 'ok', ?, ?, ?, 1, 1, ?)
+    `).run(
+      ferryFeed,
+      "Island route tries electric ferries",
+      "Two electric boats start on the island route in spring.",
+      JSON.stringify({ note: "Compare with the lake crossing" }),
+      iso(6 * 24 * 60),
+      iso(6 * 24 * 60),
+      iso(5 * 24 * 60),
+    );
+
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
