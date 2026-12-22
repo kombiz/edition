@@ -180,7 +180,7 @@ function CopyContents({ summary, isOffline, onNewVersion, onDeleted }: CopyConte
   }, 'Couldn’t check the live story. Try again.')
   const remove = (): Promise<void> => run(async () => {
     await apiClient.deleteStoryCopy(summary.id)
-    await forgetStoryCopies().catch(() => {})
+    await forgetStoryCopies(summary.id).catch(() => {})
     onDeleted()
   }, 'Couldn’t delete this copy. Try again.')
 
