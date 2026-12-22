@@ -9,6 +9,7 @@ export const disabledFeatures: Features = {
   ai_headlines: false,
   ai_tags: false,
   social_most_shared: false,
+  social_brief: false,
   story_archive: false,
   story_archive_full_text: false,
   exporters: [],

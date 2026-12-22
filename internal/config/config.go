@@ -48,6 +48,7 @@ type Config struct {
 	KarakeepURL          string
 	KarakeepAPIKey       string
 
+	FeatureSocialBrief      bool
 	FeatureSocialMostShared bool
 	FeatureStoryArchive     bool
 	FeatureAIHeadlines      bool

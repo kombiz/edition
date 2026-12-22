@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -71,12 +72,13 @@ async function waitForHealth(url, timeoutMs = 20_000) {
   throw new Error(`Edition health check failed at ${url}: ${lastErr}`);
 }
 
-function serverEnv(listenAddr) {
+function serverEnv(listenAddr, llmBaseURL) {
   return {
     ...process.env,
     EDITION_DB_PATH: dbPath,
     EDITION_ARCHIVE_DIR: archiveDir,
     EDITION_FEATURE_SOCIAL_MOST_SHARED: "true",
+    EDITION_FEATURE_SOCIAL_BRIEF: "true",
     EDITION_FEATURE_AI_HEADLINES: "true",
     EDITION_FEATURE_AI_TAGS: "true",
     EDITION_FEATURE_STORY_GRAPH: "true",
@@ -100,8 +102,8 @@ function serverEnv(listenAddr) {
     EDITION_DECIDER_BASE_URL: "",
     EDITION_DECIDER_API_KEY: "",
     EDITION_LLM_PROVIDER: "",
-    EDITION_LLM_BASE_URL: "",
-    EDITION_LLM_API_KEY: "",
+    EDITION_LLM_BASE_URL: llmBaseURL ?? "",
+    EDITION_LLM_API_KEY: llmBaseURL ? "fixture" : "",
     OLLAMA_API_KEY: "",
     EDITION_OIDC_ISSUER: "",
     EDITION_LITELLM_API_KEY: "",
@@ -270,6 +272,10 @@ function seedFixtureDB() {
       source_count: 1,
     }]));
 
+    // A push-only fixture source makes the Social Links scope available.
+    db.prepare(`INSERT INTO social_sources (platform, account_id, handle, auth_mode)
+      VALUES ('fixture', 'fixture', 'fixture', 'push_only')`).run();
+
     // Seed one followed Bluesky voice attached to the cluster & lead article.
     const accountID = Number(
       db
@@ -396,9 +402,31 @@ async function main() {
 
   seedFixtureDB();
 
+  const provider = createServer(async (req, res) => {
+    if (req.method !== "POST" || req.url !== "/responses") {
+      res.writeHead(404).end();
+      return;
+    }
+    let requestBody = "";
+    for await (const chunk of req) requestBody += chunk;
+    const request = JSON.parse(requestBody);
+    if (!request.instructions?.startsWith("Summarize the most reposted social posts") ||
+        !request.input?.includes("Utility interconnection queues")) {
+      res.writeHead(422).end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+      output: [{ type: "message", content: [{ text: JSON.stringify({
+        takeaways: [{ text: "Grid Watcher reports faster utility interconnections.", sources: [1] }],
+      }) }] }],
+    }));
+  });
+  await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
+  const llmBaseURL = `http://127.0.0.1:${provider.address().port}`;
+
   const liveProc = spawn(bin, ["serve"], {
     cwd: runDir,
-    env: serverEnv(addr),
+    env: serverEnv(addr, llmBaseURL),
     stdio: "inherit",
   });
 
@@ -409,6 +437,7 @@ async function main() {
   process.on("SIGTERM", () => forward("SIGTERM"));
 
   liveProc.on("exit", (code) => {
+    provider.close();
     cleanup();
     process.exit(code ?? 0);
   });

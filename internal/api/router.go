@@ -38,6 +38,7 @@ type RouterDeps struct {
 	Saved                *service.SavedService
 	Search               *service.SearchService
 	Tokens               *service.TokenService
+	SocialBrief          *service.SocialBriefService
 	Social               *service.SocialService
 	Archive              *service.ArchiveService
 	Enrichment           *service.EnrichmentService
@@ -67,6 +68,7 @@ type handlers struct {
 	saved                *service.SavedService
 	searchService        *service.SearchService
 	tokens               *service.TokenService
+	socialBrief          *service.SocialBriefService
 	social               *service.SocialService
 	archive              *service.ArchiveService
 	enrichment           *service.EnrichmentService
@@ -102,6 +104,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		saved:                deps.Saved,
 		searchService:        deps.Search,
 		tokens:               deps.Tokens,
+		socialBrief:          deps.SocialBrief,
 		social:               deps.Social,
 		archive:              deps.Archive,
 		enrichment:           deps.Enrichment,
@@ -184,6 +187,9 @@ func NewRouter(deps RouterDeps) http.Handler {
 		}
 		mux.Handle("GET /api/tracked", auth.RequireAuth(http.HandlerFunc(h.listTrackedStories)))
 		mux.Handle("POST /api/tracked/sync", auth.RequireAuth(http.HandlerFunc(h.syncTrackedStories)))
+	}
+	if h.features.SocialBrief && h.socialBrief != nil {
+		mux.Handle("POST /api/social/brief", auth.RequireAuth(http.HandlerFunc(h.generateSocialBrief)))
 	}
 	mux.Handle("POST /api/social/ingest", auth.RequireAuth(http.HandlerFunc(h.ingestSocialPosts)))
 	mux.Handle("GET /api/social/sources", auth.RequireSession(http.HandlerFunc(h.listSocialSources)))

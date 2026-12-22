@@ -114,7 +114,16 @@ export interface StoryMarkdown {
   voice_count: number
 }
 
+export interface SocialBriefResult {
+  takeaways: Array<{
+    text: string
+    sources: Array<{ platform: string; handle: string; url: string; reposts: number }>
+  }>
+  post_count: number
+}
+
 export interface Features {
+  social_brief: boolean
   followed_updates: boolean
   story_graph: boolean
   tracked_updates: boolean

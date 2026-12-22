@@ -214,8 +214,13 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	discoverer := feeds.NewDiscoverer(httpClient)
 	opml := feeds.NewOPMLService(d)
 	features := cfg.Features()
-	promptService := service.NewPromptService(d).WithFeatures(features)
 	_, _, llmEndpoint := cfg.AIEndpoints()
+	features.SocialBrief = features.SocialBrief && (llmEndpoint.Ready() || o.llm != nil)
+	var socialBrief *service.SocialBriefService
+	if features.SocialBrief {
+		socialBrief = service.NewSocialBriefService(d, llm, cfg.LLMModel)
+	}
+	promptService := service.NewPromptService(d).WithFeatures(features)
 	var enrichment *service.EnrichmentService
 	if (features.AIHeadlines || features.AITags) && (llmEndpoint.Ready() || o.llm != nil) {
 		enrichment = service.NewEnrichmentService(d, queue, llm, promptService, cfg.LLMModel, features)
@@ -385,6 +390,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Saved:                savedService,
 		Search:               searchService,
 		Tokens:               tokenService,
+		SocialBrief:          socialBrief,
 		Social:               socialService,
 		Archive:              archiveService,
 		Enrichment:           enrichment,
