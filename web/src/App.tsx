@@ -478,15 +478,15 @@ function Reader({
       setPeekUnfolded((current) => addToSet(current, story.id))
       return
     }
-    const toggle = document.querySelector<HTMLButtonElement>(
-      `[data-focus-key="item-${index}"] [data-testid="story-context-toggle"]`,
-    )
-    if (!toggle) return
+    const card = document.querySelector<HTMLElement>(`[data-focus-key="item-${index}"]`)
+    if (!card) return
     pendingConnections.current = null
     setFocus({ itemIndex: index, subIndex: null })
-    if (toggle.getAttribute('aria-expanded') === 'false') toggle.click()
-    toggle.focus({ preventScroll: true })
-    toggle.scrollIntoView({ block: 'start' })
+    const toggle = card.querySelector<HTMLButtonElement>('[data-testid="story-context-toggle"]')
+    if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click()
+    toggle?.focus({ preventScroll: true })
+    const scrollTarget = toggle ?? card
+    scrollTarget.scrollIntoView({ block: 'start' })
   }, [scope, filter, items, peekUnfolded])
 
   useEffect(() => {

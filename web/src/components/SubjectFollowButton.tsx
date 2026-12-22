@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '../api/client'
+import { IconCheck } from './Icons'
 
 interface SubjectFollowButtonProps {
   kind: 'topic' | 'tag'
@@ -49,13 +50,14 @@ export function SubjectFollowButton({ kind, subject, label, disabled }: SubjectF
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
         type="button"
-        aria-label={`${following ? 'Unfollow' : 'Follow'} ${kind}: ${label}`}
+        aria-label={`Follow ${kind}: ${label}`}
         aria-pressed={Boolean(following)}
         disabled={disabled || saving || following === null}
         onClick={() => void toggleFollow()}
-        className="min-h-11 rounded-lg border border-border bg-canvas px-3 text-sm text-cobalt hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-cobalt disabled:opacity-50 sm:min-h-8"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 text-sm text-cobalt hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-cobalt disabled:opacity-50 aria-pressed:border-cobalt aria-pressed:bg-cobalt-soft sm:min-h-8"
       >
-        {following ? 'Following' : `Follow ${kind}`}
+        {following ? <IconCheck className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+        Follow {kind}
       </button>
       {error ? <span role="status" className="text-xs text-crimson">Couldn’t {following === null ? 'load' : 'save'} this follow.</span> : null}
     </span>

@@ -20,7 +20,7 @@ test("J1 — Read the Front Page Top Stories @smoke", async ({ page }) => {
     }),
   ).toBeVisible();
 
-  await expect(page.getByRole("button", { name: "Unfollow topic: Technology" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Follow topic: Technology" })).toHaveAttribute("aria-pressed", "true");
 
   const width = page.viewportSize()?.width ?? 1280;
   const screenshots = process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1";
