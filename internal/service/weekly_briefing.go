@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,7 +68,7 @@ func (s *StreamService) WeeklyBriefing(ctx context.Context) (WeeklyBriefing, err
 		ORDER BY COALESCE(sc.distinct_feed_count, 1) DESC,
 			COALESCE(sc.last_published_at, a.published_at) DESC, t.kind, t.id`
 	stories, err := queryAll(ctx, s.db, query, scanWeeklyBriefingStory,
-		db.FormatTime(since), db.FormatTime(since), s.features.AITags, db.FormatTime(now), s.features.AIHeadlines)
+		db.FormatTime(since), db.FormatTime(since), true, s.features.AITags, db.FormatTime(now), s.features.AIHeadlines)
 	if err != nil {
 		return brief, err
 	}
@@ -86,8 +87,12 @@ func (s *StreamService) WeeklyBriefing(ctx context.Context) (WeeklyBriefing, err
 				continue
 			}
 			for _, voice := range item.Voices.InlineVoices {
-				if voice.PostURL != "" && !voice.PostedAt.Before(since) && !voice.PostedAt.After(now) {
-					brief.Stories[i].Discussion = append(brief.Stories[i].Discussion, WeeklyBriefingDiscussion{
+				if voice.PostURL == "" || voice.PostedAt.Before(since) || voice.PostedAt.After(now) {
+					continue
+				}
+				story := &brief.Stories[i]
+				if !slices.ContainsFunc(story.Discussion, func(post WeeklyBriefingDiscussion) bool { return post.URL == voice.PostURL }) {
+					story.Discussion = append(story.Discussion, WeeklyBriefingDiscussion{
 						URL: voice.PostURL, Handle: voice.Handle,
 					})
 				}

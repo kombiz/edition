@@ -99,13 +99,18 @@ const followedSubjectUnreadSQL = followedSubjectRecentStartSQL + " AND " + clust
 	followedSubjectRecentArticlesSQL + " AND a.is_read = false) "
 const followedSubjectAllSQL = followedSubjectRecentStartSQL + followedSubjectRecentArticlesSQL + ") "
 
-const followedSubjectMatchesSQL = `, topic_matches AS (
+// include_history adds the full week for the briefing while Updates you
+// follow continues to respect the time each follow started.
+const followedSubjectWindowSQL = `, follow_window(include_history) AS (VALUES (?))`
+
+const followedSubjectMatchesSQL = followedSubjectWindowSQL + `, topic_matches AS (
 	SELECT r.kind, r.id, t.name AS label
 	FROM subject_follows sf JOIN topics t ON t.id = sf.topic_id
 	JOIN article_topics at ON at.topic_id = t.id
 	LEFT JOIN story_cluster_articles m ON m.article_id = at.article_id
 	JOIN recent r ON r.kind = CASE WHEN m.cluster_id IS NULL THEN 'article' ELSE 'cluster' END
-		AND r.id = COALESCE(m.cluster_id, at.article_id) AND r.published > sf.followed_at
+		AND r.id = COALESCE(m.cluster_id, at.article_id)
+		AND ((SELECT include_history FROM follow_window) OR r.published > sf.followed_at)
 )
 SELECT kind, id, label FROM topic_matches
 UNION
@@ -113,7 +118,8 @@ SELECT r.kind, r.id, sf.tag
 FROM recent r
 JOIN story_ai_enrichment e ON e.kind = r.kind AND e.target_id = r.id
 JOIN json_each(e.ai_tags_json) tag
-JOIN subject_follows sf ON sf.tag = tag.value AND r.published > sf.followed_at
+JOIN subject_follows sf ON sf.tag = tag.value
+	AND ((SELECT include_history FROM follow_window) OR r.published > sf.followed_at)
 WHERE ?
 ORDER BY 1, 2, 3
 `
@@ -128,7 +134,7 @@ func (s *StreamService) followedSubjectMatches(ctx context.Context) (map[tracked
 	if s.features.TagTaxonomy {
 		query = followedSubjectTaxonomySQL
 	}
-	rows, err := s.db.Query(ctx, followedSubjectUnreadSQL+query, cutoff, cutoff, s.features.AITags)
+	rows, err := s.db.Query(ctx, followedSubjectUnreadSQL+query, cutoff, cutoff, false, s.features.AITags)
 	if err != nil {
 		return nil, err
 	}

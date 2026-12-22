@@ -219,7 +219,7 @@ func (s *StreamService) setCanonicalTagFollow(ctx context.Context, slug string, 
 	return err
 }
 
-var followedSubjectTaxonomySQL = `, terms AS (
+var followedSubjectTaxonomySQL = followedSubjectWindowSQL + `, terms AS (
 	SELECT r.kind, r.id, r.published, t.slug AS term
 	FROM article_topics at JOIN topics t ON t.id = at.topic_id
 	LEFT JOIN story_cluster_articles m ON m.article_id = at.article_id
@@ -234,6 +234,8 @@ var followedSubjectTaxonomySQL = `, terms AS (
 	FROM subject_follows sf LEFT JOIN topics t ON t.id = sf.topic_id
 )
 SELECT DISTINCT term.kind, term.id, f.label
-FROM followed f JOIN terms term ON term.published > f.followed_at AND ` + tagTaxonomyMatchSQL("term.term", "f.slug") + `
+FROM followed f JOIN terms term
+	ON ((SELECT include_history FROM follow_window) OR term.published > f.followed_at)
+	AND ` + tagTaxonomyMatchSQL("term.term", "f.slug") + `
 ORDER BY 1, 2, 3
 `

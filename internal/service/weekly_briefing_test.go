@@ -17,8 +17,8 @@ func TestWeeklyBriefingGroupsReadStoriesByFollowedSubject(t *testing.T) {
 	feed := seedFeed(t, d, "Policy News")
 	topic := seedTopic(t, d, "policy", "Policy")
 	now := time.Now().UTC()
-	execSeed(t, d, `INSERT INTO subject_follows (topic_id, followed_at) VALUES (?, ?)`, topic, db.FormatTime(now.Add(-9*24*time.Hour)))
-	execSeed(t, d, `INSERT INTO subject_follows (tag, followed_at) VALUES ('ai-safety', ?)`, db.FormatTime(now.Add(-9*24*time.Hour)))
+	execSeed(t, d, `INSERT INTO subject_follows (topic_id, followed_at) VALUES (?, ?)`, topic, db.FormatTime(now.Add(-30*time.Minute)))
+	execSeed(t, d, `INSERT INTO subject_follows (tag, followed_at) VALUES ('ai-safety', ?)`, db.FormatTime(now.Add(-30*time.Minute)))
 
 	member := seedArticle(t, d, feed, articleSpec{Title: "Court filing", PublishedAt: now.Add(-48 * time.Hour), IsRead: true})
 	cluster := seedCluster(t, d, "AI safety case", now.Add(-48*time.Hour), member)
