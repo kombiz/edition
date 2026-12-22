@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/obra/edition/internal/api"
+	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/feeds"
 	"github.com/obra/edition/internal/model"
@@ -423,5 +424,48 @@ func TestTokenAPIEndpoints(t *testing.T) {
 	blankCreate := app.requestJSON(t, http.MethodPost, "/api/settings/tokens", map[string]any{"name": "  "})
 	if message := decodeAPIError(t, blankCreate, http.StatusBadRequest); message != "invalid input" {
 		t.Errorf("blank token name error = %q, want invalid input", message)
+	}
+}
+
+type jobRecorder struct{ kinds []string }
+
+func (r *jobRecorder) Enqueue(_ context.Context, kind, _ string, _ any) error {
+	r.kinds = append(r.kinds, kind)
+	return nil
+}
+
+// TestArticleSaveQueuesText proves saving a feed article asks for its page
+// only while the feature is on, and that unsaving never does.
+func TestArticleSaveQueuesText(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		d := db.NewTestDB(t)
+		if _, err := d.Exec(t.Context(), `INSERT INTO feeds (id, kind, url, title) VALUES (50, 'rss', 'https://feed.example/rss', 'Feed')`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Exec(t.Context(), `INSERT INTO articles (id, feed_id, guid, url, title, published_at)
+			VALUES (60, 50, 'g', 'https://feed.example/a', 'A', ?)`, db.Now()); err != nil {
+			t.Fatal(err)
+		}
+		jobs := &jobRecorder{}
+		router := api.NewRouter(api.RouterDeps{
+			Stream:    service.NewStreamService(d),
+			Mutations: service.NewMutationService(d, nil),
+			Saved:     service.NewSavedService(d, nil, jobs, nil, false),
+			Features:  config.Config{FeatureStoryCopies: enabled, FeatureStoryArchive: true}.Features(),
+		})
+		for _, body := range []string{`{"is_saved":true}`, `{"is_saved":false}`} {
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/articles/60/save", strings.NewReader(body)))
+			if w.Code != http.StatusOK {
+				t.Fatalf("save %s = %d %s", body, w.Code, w.Body)
+			}
+		}
+		want := 0
+		if enabled {
+			want = 1
+		}
+		if len(jobs.kinds) != want || (enabled && jobs.kinds[0] != service.JobKindSavedText) {
+			t.Errorf("enabled=%v queued %v, want %d text fetch", enabled, jobs.kinds, want)
+		}
 	}
 }
