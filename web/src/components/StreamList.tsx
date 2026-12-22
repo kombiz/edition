@@ -10,7 +10,7 @@ import type {
 } from '../api/types'
 import type { FocusTarget } from '../hooks/useKeyboardNav'
 import type { SwipeAction } from '../lib/uxSettings'
-import { StoryCard } from './StoryCard'
+import { StoryCard, type StoryCardProps } from './StoryCard'
 import { StoryRow } from './StoryRow'
 
 export interface SwipeRowHandlers {
@@ -49,6 +49,7 @@ export interface StreamListProps {
   emptyMessage?: string
   swipe?: StreamSwipe | null
   onTrackingChange?: () => void
+  onStoryPatch?: StoryCardProps['onStoryPatch']
   onTagSelect?: (tag: string) => void
   onSelect: (target: FocusTarget) => void
   onToggleSubArticles: (clusterId: number) => void
@@ -129,6 +130,7 @@ export function StreamList({
   emptyMessage,
   swipe,
   onTrackingChange,
+  onStoryPatch,
   onTagSelect,
   onSelect,
   onToggleSubArticles,
@@ -233,6 +235,7 @@ export function StreamList({
             }
             swipeThreshold={swipe?.threshold}
             onTrackingChange={onTrackingChange}
+            onStoryPatch={onStoryPatch}
             onTagSelect={onTagSelect}
             onClose={isOpen ? () => onToggleStory?.(index) : undefined}
             onFocus={onSelect}

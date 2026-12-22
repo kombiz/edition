@@ -51,6 +51,8 @@ export interface ReaderToast {
   undo?: () => void | Promise<void>
 }
 
+export type StoryPatch = Pick<StreamItem, 'is_tracked'> | Pick<StreamItem, 'updates'>
+
 export interface ReaderStore {
   auth: AuthStatus | null
   authLoading: boolean
@@ -94,6 +96,8 @@ export interface ReaderStore {
   refreshSidebar: () => Promise<void>
   loadMore: () => Promise<void>
   prefetchArticles: (fromIndex: number, count?: number) => Promise<void>
+  /** Record a change the server accepted, so every view of the story shows it. */
+  patchStory: (story: Pick<StreamItem, 'kind' | 'id'>, patch: StoryPatch) => void
   getCachedArticle: (articleId: number) => Article | undefined
   loadArticle: (articleId: number) => Promise<void>
 
@@ -1726,6 +1730,14 @@ export function useReaderStore(
     }
   }, [offlineStore])
 
+  const patchStory = useCallback(
+    (story: Pick<StreamItem, 'kind' | 'id'>, patch: StoryPatch) => {
+      setItems((prev) => prev.map((item) =>
+        item.kind === story.kind && item.id === story.id ? { ...item, ...patch } : item))
+    },
+    [],
+  )
+
   const getCachedArticle = useCallback(
     (articleId: number): Article | undefined => articles[articleId],
     [articles],
@@ -2713,6 +2725,7 @@ export function useReaderStore(
     refreshSidebar,
     loadMore,
     prefetchArticles,
+    patchStory,
     getCachedArticle,
     loadArticle,
 

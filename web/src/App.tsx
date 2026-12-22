@@ -522,16 +522,16 @@ function Reader({
     if (!listView) return
     const handleScroll = (): void => {
       if (navLockRef.current) return
-      setFocus((current) => {
-        const itemIndex = visibleStreamIndex(items.length, current.itemIndex)
-        return itemIndex === null || itemIndex === current.itemIndex
-          ? current
-          : { itemIndex, subIndex: null }
-      })
+      const itemIndex = visibleStreamIndex(items.length, focus.itemIndex)
+      if (itemIndex === null || itemIndex === focus.itemIndex) return
+      // A control left focused in the story above would take the next Enter.
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.closest('[data-focus-key]')) active.blur()
+      setFocus({ itemIndex, subIndex: null })
     }
     window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
-  }, [listView, items.length])
+  }, [listView, items.length, focus.itemIndex])
 
   useEffect(() => {
     if (listView || typeof IntersectionObserver === 'undefined') return
@@ -2199,6 +2199,7 @@ function Reader({
                     ? 'Follow a story from its Capture menu to find it here.'
                     : undefined}
                 onTrackingChange={scope === 'tracked' ? () => void store.refresh() : undefined}
+                onStoryPatch={store.patchStory}
                 onTagSelect={features.ai_tags ? store.setTag : undefined}
                 sort={store.sort}
                 focus={focus}

@@ -21,6 +21,7 @@ import { connectionsSources, storyUpdatesLabel } from '../lib/storySources'
 import type { SwipeAction } from '../lib/uxSettings'
 import { safeExternalUrl } from '../lib/url'
 import { useFeatures } from '../state/features'
+import type { StoryPatch } from '../state/readerStore'
 import { ExpandedArticle } from './ExpandedArticle'
 import {
   IconBookmark,
@@ -62,6 +63,8 @@ export interface StoryCardProps {
   swipeOffsetX?: number
   swipeThreshold?: number
   onTrackingChange?: () => void
+  /** Share accepted changes, so they outlive this card. */
+  onStoryPatch?: (item: StreamItem, patch: StoryPatch) => void
   onTagSelect?: (tag: string) => void
   /** Set when this card is a List row opened in place. */
   onClose?: () => void
@@ -402,6 +405,7 @@ export function StoryCard({
   onMuteSocialAccount,
   onUnmuteSocialAccount,
   onClose,
+  onStoryPatch,
 }: StoryCardProps): JSX.Element {
   const [overviewExpanded, setOverviewExpanded] = useState(false)
   const [coverageOpen, setCoverageOpen] = useState(false)
@@ -438,9 +442,11 @@ export function StoryCard({
       if (tracked) {
         await apiClient.untrackStory(item.kind, item.id)
         setTracked(false)
+        onStoryPatch?.(item, { is_tracked: false })
       } else {
         await apiClient.trackStory(item.kind, item.id)
         setTracked(true)
+        onStoryPatch?.(item, { is_tracked: true })
       }
       onTrackingChange?.()
     } catch {
@@ -457,6 +463,7 @@ export function StoryCard({
     try {
       await apiClient.markStoryUpdatesSeen(item.kind, item.id, updates.through)
       setSeenThrough(updates.through)
+      onStoryPatch?.(item, { updates: undefined })
     } catch {
       setSeenError(true)
     } finally {

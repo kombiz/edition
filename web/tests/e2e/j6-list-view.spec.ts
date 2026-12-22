@@ -156,6 +156,16 @@ test("J6 — Open a story in place and return to its row @smoke", async ({ page 
   await expect(story.getByRole("button", { name: "Close story" })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(story).toHaveClass(/edition-story-row/);
+
+  // After scrolling on, Enter opens the story selected there, not the last one.
+  await page.waitForTimeout(400);
+  await page.mouse.move(200, 400);
+  await page.mouse.wheel(0, 900);
+  const selected = page.locator('li[aria-selected="true"]');
+  await expect.poll(async () => Number(await selected.getAttribute("data-focus-index"))).toBeGreaterThan(3);
+  const next = await selected.getByRole("heading").first().innerText();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("li.edition-story-open").getByRole("heading").first()).toHaveText(next);
   expect(writes).toEqual([]);
 });
 

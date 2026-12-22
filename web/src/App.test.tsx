@@ -3452,6 +3452,58 @@ describe('App', () => {
       await waitFor(() => expect(postBodies(fetchMock, '/api/articles/2/save')).toHaveLength(1))
     })
 
+    it('opens the selected story after scrolling away from a closed one', async () => {
+      await openList()
+      const user = userEvent.setup()
+      await user.keyboard('{Enter}')
+      await screen.findByText('Lead story body')
+      await user.keyboard('{Escape}')
+      expect(screen.getByRole('button', { name: 'Standalone Lead Story' })).toHaveFocus()
+
+      await new Promise((resolve) => window.setTimeout(resolve, 400))
+      document.querySelectorAll<HTMLElement>('[data-focus-key^="item-"]').forEach((row, index) => {
+        row.getBoundingClientRect = () => new DOMRect(0, 20 + index * 41, 800, 41)
+      })
+      act(() => { window.dispatchEvent(new Event('scroll')) })
+      expect(focusedKey()).toBe('item-1')
+      await user.keyboard('{Enter}')
+      expect(await screen.findByText('Member Alpha Title')).toBeInTheDocument()
+      expect(screen.queryByText('Lead story body')).not.toBeInTheDocument()
+    })
+
+    it('keeps updates seen and tracking after the story closes', async () => {
+      const trackedCluster: StreamItem = {
+        ...clone(clusterItem),
+        is_tracked: true,
+        updates: { article_ids: [3], through: '2026-11-27T09:00:00Z' },
+      }
+      await openList({
+        'GET /api/features': () => jsonResponse({ ...disabledFeatures, list_view: true, story_archive: true, tracked_updates: true }),
+        'GET /api/stream': () => jsonResponse({ items: [trackedCluster, standaloneItem], has_more: false }),
+        'POST /api/stories/cluster/100/updates/seen': () => new Response(null, { status: 204 }),
+        'DELETE /api/stories/cluster/100/track': () => jsonResponse({ tracked: false }),
+      })
+      const user = userEvent.setup()
+      const row = () => rowFor('Cluster Fixture Headline')
+      expect(row()).toHaveTextContent('1 new')
+      await user.keyboard('{Enter}')
+      await user.click(await screen.findByRole('button', { name: 'Mark updates seen' }))
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Mark updates seen' })).not.toBeInTheDocument())
+      await user.keyboard('{Escape}')
+      expect(row()).toHaveClass('edition-story-row')
+      expect(row()).not.toHaveTextContent('1 new')
+
+      await user.keyboard('{Enter}')
+      expect(await screen.findByRole('button', { name: 'Close story' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Mark updates seen' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Captured story dossier options' }))
+      await user.click(screen.getByRole('button', { name: /Stop$/ }))
+      await screen.findByRole('button', { name: /^Capture story/ })
+      await user.keyboard('{Escape}{Enter}')
+      expect(await screen.findByRole('button', { name: 'Close story' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: /^Capture story/ })).toBeInTheDocument()
+    })
+
     it('does not act on a control left focused after moving with J', async () => {
       const fetchMock = await openList()
       const user = userEvent.setup()
