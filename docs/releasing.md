@@ -1,6 +1,6 @@
 # Build and release Edition
 
-Edition's homelab release path uses one GitHub CI job and a manual deploy. The
+Edition's homelab release path uses one GitHub CI workflow and a manual deploy. The
 release branch is `homelab` on `origin` (`kombiz/edition`). The `main` branch
 mirrors `obra/edition`. Plan and land homelab changes through a PR to `homelab`.
 
@@ -46,11 +46,15 @@ the test result in place of an image.
 
 ## 2. Keep CI small
 
-Keep the [existing `go-and-web` job](../.github/workflows/ci.yml) as the
-merge check. It runs frontend typecheck and unit tests, Go and bridge tests,
-the embedded build, the Compose port check, and the three browser smoke
-journeys at desktop and mobile sizes. Its smoke output comes from a seeded
-instance. The job retains browser artifacts on failure.
+Keep the three jobs in the [CI workflow](../.github/workflows/ci.yml) as the
+merge check. All three must pass:
+
+- `go-test` runs the Go and bridge tests and the Compose port check.
+- `web-test` runs the frontend typecheck and unit tests, at the same time.
+- `e2e-smoke` starts after both pass. It makes the embedded build and runs the
+  browser smoke journeys at desktop and mobile sizes against a seeded instance.
+  It retains browser artifacts on failure. If an earlier job fails, it shows as
+  skipped. Treat that as a failure.
 
 The production build uses the existing locked frontend dependencies and
 Go version. `make build` names the two build steps, Vite and the embedded
@@ -60,7 +64,7 @@ Compose. Keep full builds and suites on the runner during normal work.
 When one feature needs several PRs, target them at `stack/<ID>/<slug>`, cut
 from `origin/homelab`. Those PRs run the light `stack-check` job, which has no
 embedded build or browser tests. Open one combined PR from the stack to
-`homelab`. It runs `go-and-web` and needs its own review. Deploy once, after
+`homelab`. It runs all three jobs and needs its own review. Deploy once, after
 that PR merges.
 
 Use a broader test when the change warrants it, for example a database

@@ -28,7 +28,7 @@ Edition renders **Settings -> Releases** directly from the repository root `CHAN
 
 Follow the [release runbook](docs/releasing.md) for changes targeting `origin/homelab`.
 Run the focused regression test and the affected vet or typecheck before pushing.
-Use the existing `go-and-web` job for the full build, test, and smoke gate.
+Use the CI `go-test`, `web-test`, and `e2e-smoke` jobs for the full build, test, and smoke gate.
 
 For any UI change, follow the `e2e-journeys` skill and update [ACCEPTANCE.md](ACCEPTANCE.md).
 Use `test:e2e:smoke` for the per-PR journeys and `test:e2e` for the full browser suite.
