@@ -26,6 +26,9 @@ const (
 	manualFeedTitle     = "Saved URLs"
 )
 
+// JobKindSavedText fetches the page behind an article the reader just saved.
+const JobKindSavedText = "saved_text"
+
 // allowedSavedVia lists the client identifiers accepted in saved_via.
 var allowedSavedVia = map[string]struct{}{
 	"web": {}, "shortcut": {}, "share": {}, "bookmarklet": {}, "api": {}, "cli": {},
@@ -190,6 +193,59 @@ func (s *SavedService) RefetchSaved(ctx context.Context, id int64) (model.Articl
 		s.enqueueArticleJobFresh(ctx, jobs.KindEmbed, id)
 	}
 	return s.loadArticle(ctx, id)
+}
+
+// QueueText schedules FillText, so saving stays immediate.
+func (s *SavedService) QueueText(ctx context.Context, id int64) {
+	s.enqueueArticleJobFresh(ctx, JobKindSavedText, id)
+}
+
+// FillText fetches the readable page behind a saved article that has only its
+// feed's text. It reads the article's own URL. The hydrate job follows the
+// first link in the text, which can be another publisher's page. A page with no
+// more text than the feed, such as a paywall notice, leaves the article as is.
+func (s *SavedService) FillText(ctx context.Context, id int64) error {
+	target, err := s.loadSavedTarget(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var isSaved bool
+	var feedText string
+	if err := s.db.QueryRow(ctx, `SELECT is_saved, COALESCE(content_text, '') FROM articles WHERE id = ?`, id).
+		Scan(&isSaved, &feedText); err != nil {
+		return fmt.Errorf("load saved text %d: %w", id, err)
+	}
+	if !isSaved || target.ExtractionStatus == "ok" {
+		return nil
+	}
+
+	extractCtx, cancel := context.WithTimeout(ctx, savedExtractTimeout)
+	page := feeds.ExtractFromURL(extractCtx, s.httpClient, target.URL)
+	cancel()
+	if page.Status == "ok" && len(strings.TrimSpace(page.ExtractedText)) <= len(strings.TrimSpace(feedText)) {
+		return nil
+	}
+
+	err = s.withSavedTx(ctx, id, true, func(tx *db.Tx, meta map[string]any) error {
+		if err := s.applyExtractedPage(ctx, tx, target, page, meta); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE articles SET source_meta = ? WHERE id = ?`, encodeSavedMeta(meta), id)
+		return err
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil // Unsaved during the fetch.
+	}
+	if err != nil {
+		return fmt.Errorf("fill saved text %d: %w", id, err)
+	}
+	if page.Status == "ok" && s.aiReady {
+		s.enqueueArticleJobFresh(ctx, jobs.KindEmbed, id)
+	}
+	return nil
 }
 
 // withSavedTx runs fn in a short write transaction after re-reading the

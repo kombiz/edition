@@ -953,3 +953,79 @@ func TestSavedServicePersistsBookmarkWhenExtractionFails(t *testing.T) {
 		})
 	}
 }
+
+// TestSavedServiceFillText covers the background fetch that follows saving a
+// subscribed article: it reads the chosen article's own page, and keeps the
+// feed's version whenever the page has nothing better.
+func TestSavedServiceFillText(t *testing.T) {
+	const feedText = "The feed carries this opening paragraph."
+	for _, tc := range []struct {
+		name       string
+		feedText   string
+		status     string
+		saved      bool
+		code       int
+		wantHits   int
+		wantStatus string
+		wantText   string
+	}{
+		{"fills a feed excerpt", feedText, "none", true, 200, 1, "ok", "ownpageword"},
+		{"retries an earlier failure", feedText, "failed", true, 200, 1, "ok", "ownpageword"},
+		{"keeps longer feed text", strings.Repeat("Long feed prose. ", 400), "none", true, 200, 1, "none", ""},
+		{"keeps feed text when the page fails", feedText, "none", true, 403, 1, "failed", ""},
+		{"leaves fetched text alone", feedText, "ok", true, 200, 0, "ok", "earlier text"},
+		{"skips an article unsaved meanwhile", feedText, "none", false, 200, 0, "none", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := db.NewTestDB(t)
+			ctx := context.Background()
+			var paths []string
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				if tc.code != http.StatusOK {
+					w.WriteHeader(tc.code)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = w.Write([]byte(readableSavedPage("Own page", "ownpageword")))
+			}))
+			defer upstream.Close()
+			extracted := ""
+			if tc.status == "ok" {
+				extracted = "earlier text"
+			}
+			var feedID, id int64
+			if err := d.WriteQueryRow(ctx, `INSERT INTO feeds (kind, url, title) VALUES ('rss', 'https://feed.example/rss', 'Feed') RETURNING id`).Scan(&feedID); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.WriteQueryRow(ctx, `INSERT INTO articles
+				(feed_id, guid, url, title, content_html, content_text, extracted_text, extraction_status, linked_urls, source_meta, is_saved, published_at)
+				VALUES (?, 'g', 'https://feed.example/own-page', 'Chosen', ?, ?, ?, ?, '["https://other.example/linked-page"]', '{"note":"keep me"}', ?, ?) RETURNING id`,
+				feedID, tc.feedText, tc.feedText, extracted, tc.status, tc.saved, db.Now()).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			queue := &savedEnqueuer{}
+			svc, stream := newSavedTestService(t, d, savedServerClient(upstream), queue, true)
+			if err := svc.FillText(ctx, id); err != nil {
+				t.Fatalf("FillText: %v", err)
+			}
+			if len(paths) != tc.wantHits || (tc.wantHits == 1 && paths[0] != "/own-page") {
+				t.Errorf("fetched %v, want %d fetches of the chosen article", paths, tc.wantHits)
+			}
+			got, err := stream.GetArticle(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.ExtractionStatus != tc.wantStatus || !strings.Contains(got.ExtractedText, tc.wantText) ||
+				(tc.wantText == "" && got.ExtractedText != "") {
+				t.Errorf("status/text = %q/%q, want %q/%q", got.ExtractionStatus, got.ExtractedText, tc.wantStatus, tc.wantText)
+			}
+			if got.ContentText != tc.feedText || savedSourceMeta(t, got.SourceMeta)["note"] != "keep me" {
+				t.Errorf("feed text or note changed: %q %s", got.ContentText, got.SourceMeta)
+			}
+			if filled := tc.wantHits == 1 && tc.wantStatus == "ok"; (queue.find("embed", "") != nil) != filled {
+				t.Errorf("embed queued = %v, want %v", !filled, filled)
+			}
+		})
+	}
+}
