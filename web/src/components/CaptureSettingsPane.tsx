@@ -24,7 +24,7 @@ export function useCaptureSettings({
   const [tokensLoading, setTokensLoading] = useState(false)
   const [tokensError, setTokensError] = useState<string | null>(null)
   const [tokenName, setTokenName] = useState('')
-  const [createdPlaintext, setCreatedPlaintext] = useState<string | null>(null)
+  const [created, setCreated] = useState<{ id: number; plaintext: string } | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
   const [tokenBusy, setTokenBusy] = useState<'create' | number | null>(null)
   const [tokenActionError, setTokenActionError] = useState<string | null>(null)
@@ -37,7 +37,7 @@ export function useCaptureSettings({
     setTokensLoading(false)
     setTokensError(null)
     setTokenName('')
-    setCreatedPlaintext(null)
+    setCreated(null)
     setCopiedField(null)
     setTokenBusy(null)
     setTokenActionError(null)
@@ -89,7 +89,7 @@ export function useCaptureSettings({
       if (gen !== sessionGenRef.current) return
       setTokens((current) => [result.token, ...(current ?? [])])
       setTokenName('')
-      setCreatedPlaintext(result.plaintext)
+      setCreated({ id: result.token.id, plaintext: result.plaintext })
     } catch (error) {
       if (gen === sessionGenRef.current) setTokenActionError(errorText(error, 'Could not create token.'))
     } finally {
@@ -107,6 +107,7 @@ export function useCaptureSettings({
       await onDeleteToken(token.id)
       if (gen !== sessionGenRef.current) return
       setTokens((current) => current?.filter((item) => item.id !== token.id) ?? current)
+      setCreated((current) => (current?.id === token.id ? null : current))
     } catch (error) {
       if (gen === sessionGenRef.current) setTokenActionError(errorText(error, 'Could not revoke token.'))
     } finally {
@@ -120,7 +121,7 @@ export function useCaptureSettings({
     tokensError,
     tokenName,
     setTokenName,
-    createdPlaintext,
+    createdPlaintext: created?.plaintext ?? null,
     copiedField,
     tokenBusy,
     tokenActionError,
