@@ -201,6 +201,9 @@ function jumpStory(options: KeyboardNavOptions, delta: 1 | -1): void {
   reveal(options, target)
 }
 
+const STORY_ACTION_KEYS = new Set(['m', 's', '+', '=', '-', 'v', 'o', 'Enter', 'ArrowRight', 'ArrowLeft'])
+const STORY_MOVE_KEYS = new Set(['j', 'J', 'k', 'K', 'n', 'p'])
+
 /**
  * Global reader keyboard engine. One document listener reads the latest
  * options through a ref, so changing callbacks never re-binds it. `j`/`k`
@@ -261,6 +264,13 @@ export function useKeyboardNav(options: KeyboardNavOptions): void {
       if (event.key === 'A' || (event.key === 'a' && event.shiftKey)) {
         opts.onMarkAllRead()
         return
+      }
+
+      // Focus in a control outside the story list, such as a story copy, says
+      // nothing about the selected story. Moving on returns to the stories.
+      if (event.target instanceof HTMLElement && event.target.closest('[data-outside-stories]')) {
+        if (STORY_ACTION_KEYS.has(event.key)) return
+        if (STORY_MOVE_KEYS.has(event.key)) event.target.blur()
       }
 
       switch (event.key) {

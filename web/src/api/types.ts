@@ -1,6 +1,7 @@
 // Barrel: each type lives with its API calls in the module for its area.
 export type * from './archive'
 export type * from './auth'
+export type * from './copies'
 export type * from './editions'
 export type * from './feeds'
 export type * from './saved'

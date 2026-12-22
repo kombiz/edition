@@ -1,5 +1,6 @@
 import { archiveApi } from './archive'
 import { authApi } from './auth'
+import { copiesApi } from './copies'
 import { editionsApi } from './editions'
 import { feedsApi } from './feeds'
 import { savedApi } from './saved'
@@ -16,6 +17,7 @@ export type * from './types'
 export const apiClient = {
   ...archiveApi,
   ...authApi,
+  ...copiesApi,
   ...editionsApi,
   ...feedsApi,
   ...savedApi,
