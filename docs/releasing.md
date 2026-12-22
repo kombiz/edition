@@ -57,6 +57,12 @@ Go version. `make build` names the two build steps, Vite and the embedded
 Go binary. CI runs those steps. The production deploy builds with Docker
 Compose. Keep full builds and suites on the runner during normal work.
 
+When one feature needs several PRs, target them at `stack/<ID>/<slug>`, cut
+from `origin/homelab`. Those PRs run the light `stack-check` job, which has no
+embedded build or browser tests. Open one combined PR from the stack to
+`homelab`. It runs `go-and-web` and needs its own review. Deploy once, after
+that PR merges.
+
 Use a broader test when the change warrants it, for example a database
 migration, authentication change, or a regression that smoke missed. Add
 coverage for the failure that occurred. Keep the full browser suite outside
