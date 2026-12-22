@@ -98,6 +98,9 @@ export function useSavedSlice({
             )
           : null
       if (nextSidebar) {
+        // Unsaving a grouped story starts several saves before React renders.
+        // Each one must count from the last.
+        sidebarRef.current = nextSidebar
         setSidebar(nextSidebar)
       }
       if (isBrowserOffline()) {
@@ -136,8 +139,8 @@ export function useSavedSlice({
             ])
           }
         }
-        if (!result.is_saved && current === true && nextSidebar) {
-          await offlineStore.saveSidebar(nextSidebar)
+        if (!result.is_saved && current === true && sidebarRef.current) {
+          await offlineStore.saveSidebar(sidebarRef.current)
         }
         await offlineStore.removeMutation(`article_save:${resultId}`)
       } catch (err) {

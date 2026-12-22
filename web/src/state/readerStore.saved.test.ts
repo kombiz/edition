@@ -508,6 +508,43 @@ describe('useReaderStore saved', () => {
     expect(saved.sidebar?.saved_total).toBe(0)
   })
 
+  it('counts every article when a grouped story with two saves is unsaved at once', async () => {
+    const offlineStore = createMemoryOfflineStore()
+    const counts = { saved_count: 2, saved_total: 2 }
+    const second = { ...manualArticleFixture, id: 41, guid: 'guid-41' }
+    const unsaved = ({ init }: { init?: RequestInit }) =>
+      jsonResponse({ is_saved: JSON.parse(String(init?.body ?? '{}')).is_saved === true })
+    installFetch(
+      readerRoutes({
+        'GET /api/sidebar': () => jsonResponse(clone({ ...sidebarFixture, ...counts })),
+        'GET /api/stream': () =>
+          jsonResponse({
+            items: [clone(manualItemFixture), { ...clone(manualItemFixture), id: 41, articles: [second] }],
+            next_cursor: null,
+            has_more: false,
+          }),
+        'POST /api/articles/40/save': unsaved,
+        'POST /api/articles/41/save': unsaved,
+      }),
+    )
+    const { result } = renderHook(() => useReaderStore(offlineStore))
+    await waitFor(() => expect(result.current.authLoading).toBe(false))
+    act(() => {
+      result.current.selectScope('saved', null)
+    })
+    await act(async () => {
+      await result.current.refresh()
+    })
+    expect(result.current.sidebar).toMatchObject(counts)
+
+    await act(async () => {
+      await Promise.all([40, 41].map((id) => result.current.toggleSave(id, false)))
+    })
+
+    expect(result.current.sidebar).toMatchObject({ saved_count: 0, saved_total: 0 })
+    expect(await offlineStore.loadSidebar()).toMatchObject({ saved_count: 0, saved_total: 0 })
+  })
+
   it('TestOfflineUnsaveReconcilesSavedCountsFromUntouchedCacheAndOutbox', async () => {
     const offlineStore = createMemoryOfflineStore()
     const secondManual: Article = {

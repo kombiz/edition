@@ -17,6 +17,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Failed exports:** If a story is tracked but its export fails, Capture now says so and shows why.
 - **Prompt edits:** A prompt is locked while it saves or resets, so text you type then is no longer lost.
 - **Revoked tokens:** Revoking a new API token also removes its copy box.
+- **Saved count:** Removing a grouped story with several saved articles now lowers the Saved count by the right number.
 
 ## 2026-12-21: Unread stories and homelab decision model
 
