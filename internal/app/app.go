@@ -103,6 +103,7 @@ type App struct {
 	Social           *service.SocialService
 	Archive          *service.ArchiveService
 	Enrichment       *service.EnrichmentService
+	Saved            *service.SavedService
 	Retention        *service.RetentionService
 	Search           *service.SearchService
 	Auth             *api.AuthManager
@@ -424,6 +425,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Social:           socialService,
 		Archive:          archiveService,
 		Enrichment:       enrichment,
+		Saved:            savedService,
 		Retention:        retentionService,
 		Search:           searchService,
 		Auth:             auth,
@@ -554,6 +556,14 @@ func (a *App) registerHandlers() {
 			return fmt.Errorf("enqueue embed for article %d: %w", p.ArticleID, err)
 		}
 		return nil
+	})
+
+	a.Queue.Register(service.JobKindSavedText, func(ctx context.Context, payload []byte) error {
+		var p articlePayload
+		if err := decodeJobPayload(payload, &p); err != nil {
+			return err
+		}
+		return a.Saved.FillText(ctx, p.ArticleID)
 	})
 
 	a.Queue.Register(jobs.KindEmbed, func(ctx context.Context, payload []byte) error {

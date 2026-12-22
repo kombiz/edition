@@ -10,6 +10,7 @@ import (
 // Features reports the optional capabilities available to an authenticated reader.
 type Features struct {
 	ListView             bool     `json:"list_view"`
+	StoryCopies          bool     `json:"story_copies"`
 	WeeklyBriefing       bool     `json:"weekly_briefing"`
 	TagTaxonomy          bool     `json:"tag_taxonomy"`
 	SubjectFollows       bool     `json:"subject_follows"`
@@ -29,6 +30,7 @@ type Features struct {
 func (c Config) Features() Features {
 	features := Features{
 		ListView:         c.FeatureListView,
+		StoryCopies:      c.FeatureStoryCopies,
 		SocialBrief:      c.FeatureSocialBrief,
 		SocialMostShared: c.FeatureSocialMostShared,
 		AIHeadlines:      c.FeatureAIHeadlines,
@@ -62,6 +64,9 @@ func (c Config) Features() Features {
 func (c *Config) loadFeatures() error {
 	var err error
 	if c.FeatureListView, err = boolEnv("EDITION_FEATURE_LIST_VIEW", false); err != nil {
+		return err
+	}
+	if c.FeatureStoryCopies, err = boolEnv("EDITION_FEATURE_STORY_COPIES", false); err != nil {
 		return err
 	}
 	if c.FeatureWeeklyBriefing, err = boolEnv("EDITION_FEATURE_WEEKLY_BRIEFING", false); err != nil {
