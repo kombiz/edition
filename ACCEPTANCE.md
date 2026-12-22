@@ -24,6 +24,11 @@ discussion counts in **Updates you follow**. Select the story to open its
 Connections drawer directly. The new source is first and retains its **New**
 label until the reader marks the updates seen.
 
+Open **Weekly briefing** in the same section. The reader sees the last seven
+days of stories grouped by followed subject, including stories already read.
+A story that matches both a topic and a tag appears once, with links to its
+source and available discussion.
+
 ## J2 — Scan a story card without action-bar clipping @smoke
 
 - **Who:** A reader triaging unread stories on desktop or mobile.

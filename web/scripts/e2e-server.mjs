@@ -84,6 +84,7 @@ function serverEnv(listenAddr, llmBaseURL) {
     EDITION_FEATURE_STORY_GRAPH: "true",
     EDITION_FEATURE_TRACKED_UPDATES: "true",
     EDITION_FEATURE_FOLLOWED_UPDATES: "true",
+    EDITION_FEATURE_WEEKLY_BRIEFING: "true",
     EDITION_FEATURE_SUBJECT_FOLLOWS: "true",
     EDITION_FEATURE_TAG_TAXONOMY: "true",
     EDITION_EMBED_MODEL: "fixture-embed",
@@ -334,6 +335,7 @@ function seedFixtureDB() {
     );
     trackedMember.run(trackedID, earlierID, checkpoint(300));
     trackedMember.run(trackedID, reportID, checkpoint(145));
+    assignTopic.run(reportID, topicID);
     db.prepare("INSERT INTO tracked_stories (kind, target_id, created_at) VALUES ('cluster', ?, ?)").run(trackedID, checkpoint(240));
     db.prepare(
       `INSERT INTO social_post_attachments (social_post_id, cluster_id, canonical_url, match_kind, confidence, is_substantive, created_at)

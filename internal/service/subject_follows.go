@@ -82,22 +82,24 @@ func (s *StreamService) SetSubjectFollow(ctx context.Context, kind, key string, 
 	}
 }
 
-// Match recent unread stories at their current cluster identity, so a
-// member article never creates a second row for the same story.
-const followedSubjectRecentSQL = `
+// Match stories at their current cluster identity, so a member article
+// never creates a second row for the same story.
+const followedSubjectRecentStartSQL = `
 WITH recent AS (
 	SELECT 'cluster' AS kind, sc.id, sc.last_published_at AS published
 	FROM story_clusters sc
-	WHERE sc.last_published_at >= ? AND ` + clusterHasUnreadMemberSQL + `
+	WHERE sc.last_published_at >= ?`
+const followedSubjectRecentArticlesSQL = `
 	UNION ALL
 	SELECT 'article', a.id, a.published_at
 	FROM articles a JOIN feeds f ON f.id = a.feed_id
-	WHERE a.is_read = false AND a.published_at >= ? AND f.kind <> 'manual'
-	  AND NOT EXISTS (SELECT 1 FROM story_cluster_articles m WHERE m.article_id = a.id)
-)
-`
+	WHERE a.published_at >= ? AND f.kind <> 'manual'
+	  AND NOT EXISTS (SELECT 1 FROM story_cluster_articles m WHERE m.article_id = a.id)`
+const followedSubjectUnreadSQL = followedSubjectRecentStartSQL + " AND " + clusterHasUnreadMemberSQL +
+	followedSubjectRecentArticlesSQL + " AND a.is_read = false) "
+const followedSubjectAllSQL = followedSubjectRecentStartSQL + followedSubjectRecentArticlesSQL + ") "
 
-const followedSubjectMatchesSQL = followedSubjectRecentSQL + `, topic_matches AS (
+const followedSubjectMatchesSQL = `, topic_matches AS (
 	SELECT r.kind, r.id, t.name AS label
 	FROM subject_follows sf JOIN topics t ON t.id = sf.topic_id
 	JOIN article_topics at ON at.topic_id = t.id
@@ -126,7 +128,7 @@ func (s *StreamService) followedSubjectMatches(ctx context.Context) (map[tracked
 	if s.features.TagTaxonomy {
 		query = followedSubjectTaxonomySQL
 	}
-	rows, err := s.db.Query(ctx, query, cutoff, cutoff, s.features.AITags)
+	rows, err := s.db.Query(ctx, followedSubjectUnreadSQL+query, cutoff, cutoff, s.features.AITags)
 	if err != nil {
 		return nil, err
 	}

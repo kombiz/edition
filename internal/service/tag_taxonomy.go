@@ -219,7 +219,7 @@ func (s *StreamService) setCanonicalTagFollow(ctx context.Context, slug string, 
 	return err
 }
 
-var followedSubjectTaxonomySQL = followedSubjectRecentSQL + `, terms AS (
+var followedSubjectTaxonomySQL = `, terms AS (
 	SELECT r.kind, r.id, r.published, t.slug AS term
 	FROM article_topics at JOIN topics t ON t.id = at.topic_id
 	LEFT JOIN story_cluster_articles m ON m.article_id = at.article_id
