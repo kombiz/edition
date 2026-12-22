@@ -204,7 +204,7 @@ func (s *ArchiveService) BuildMarkdown(ctx context.Context, kind string, id int6
 		}
 	}
 
-	voices, err := s.loadAllVoices(ctx, kind, id)
+	voices, err := s.loadAllVoices(ctx, kind, id, 200)
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +323,9 @@ func (s *ArchiveService) previousCoverage(ctx context.Context, kind string, id i
 	return links
 }
 
-func (s *ArchiveService) loadAllVoices(ctx context.Context, kind string, id int64) ([]archiveVoiceRow, error) {
+// loadAllVoices returns the unmuted posts attached to a story, best first. A
+// negative limit returns all of them.
+func (s *ArchiveService) loadAllVoices(ctx context.Context, kind string, id int64, limit int) ([]archiveVoiceRow, error) {
 	var query string
 	var args []any
 	if kind == "cluster" {
@@ -336,8 +338,8 @@ func (s *ArchiveService) loadAllVoices(ctx context.Context, kind string, id int6
 			LEFT JOIN story_cluster_articles sca ON sca.article_id = spa.article_id
 			WHERE sa.muted = 0 AND (spa.cluster_id = ? OR sca.cluster_id = ?)
 			ORDER BY sa.is_followed DESC, (sp.like_count + sp.repost_count * 2) DESC, sp.posted_at DESC, sp.id DESC
-			LIMIT 200`
-		args = []any{id, id}
+			LIMIT ?`
+		args = []any{id, id, limit}
 	} else {
 		query = `SELECT DISTINCT sa.handle, COALESCE(sa.display_name, ''), sp.platform, sp.post_url,
 			COALESCE(sp.text, ''), COALESCE(sp.quoted_text, ''), COALESCE(sp.quoted_url, ''), COALESCE(sp.quoted_author_handle, ''),
@@ -347,8 +349,8 @@ func (s *ArchiveService) loadAllVoices(ctx context.Context, kind string, id int6
 			JOIN social_accounts sa ON sa.id = sp.author_id
 			WHERE sa.muted = 0 AND spa.article_id = ?
 			ORDER BY sa.is_followed DESC, (sp.like_count + sp.repost_count * 2) DESC, sp.posted_at DESC, sp.id DESC
-			LIMIT 200`
-		args = []any{id}
+			LIMIT ?`
+		args = []any{id, limit}
 	}
 
 	rows, err := s.db.Query(ctx, query, args...)

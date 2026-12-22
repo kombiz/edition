@@ -19,6 +19,7 @@ import { MobileTabBar } from './components/MobileTabBar'
 import { PasskeyPromptModal } from './components/PasskeyPromptModal'
 import { QuickSwitcher } from './components/QuickSwitcher'
 import { SaveUrlBar } from './components/SaveUrlBar'
+import { StoryCopies } from './components/StoryCopies'
 import { SettingsModal, type SettingsTab } from './components/SettingsModal'
 import { SetupScreen } from './components/SetupScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
@@ -2165,6 +2166,9 @@ function Reader({
                   isOffline={store.isOffline}
                   onSaveUrl={(input) => store.saveUrl(input)}
                 />
+              ) : null}
+              {store.scope === 'saved' && features.story_copies ? (
+                <StoryCopies query={query} isOffline={store.isOffline} />
               ) : null}
               {features.subject_follows && activeTopic ? (
                 <div className="safe-px-stream">
