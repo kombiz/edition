@@ -451,7 +451,7 @@ func TestArticleSaveQueuesText(t *testing.T) {
 			Stream:    service.NewStreamService(d),
 			Mutations: service.NewMutationService(d, nil),
 			Saved:     service.NewSavedService(d, nil, jobs, nil, false),
-			Features:  config.Config{FeatureStoryCopies: enabled}.Features(),
+			Features:  config.Config{FeatureStoryCopies: enabled, FeatureStoryArchive: true}.Features(),
 		})
 		for _, body := range []string{`{"is_saved":true}`, `{"is_saved":false}`} {
 			w := httptest.NewRecorder()

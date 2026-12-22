@@ -30,7 +30,6 @@ type Features struct {
 func (c Config) Features() Features {
 	features := Features{
 		ListView:         c.FeatureListView,
-		StoryCopies:      c.FeatureStoryCopies,
 		SocialBrief:      c.FeatureSocialBrief,
 		SocialMostShared: c.FeatureSocialMostShared,
 		AIHeadlines:      c.FeatureAIHeadlines,
@@ -52,6 +51,7 @@ func (c Config) Features() Features {
 		features.Exporters = append(features.Exporters, "webhook")
 	}
 	features.StoryArchive = c.FeatureStoryArchive || len(features.Exporters) > 0
+	features.StoryCopies = c.FeatureStoryCopies && features.StoryArchive
 	features.TrackedUpdates = c.FeatureTrackedUpdates && features.StoryGraph && features.StoryArchive
 	features.FollowedUpdates = c.FeatureFollowedUpdates && features.TrackedUpdates
 	features.SubjectFollows = c.FeatureSubjectFollows && features.FollowedUpdates

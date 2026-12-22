@@ -2,13 +2,17 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
-## 2026-12-22: List view
+## 2026-12-22: List view and story copies
 
 ### Added
+- **Story copies:** Open Capture on a story and select Save story copy to keep its sources and reactions as they are now. The copy stays the same when the live story changes, and cleanup never removes it. Save again after an update to get a new dated version. Enable it with `EDITION_FEATURE_STORY_COPIES`.
+- **Search in story copies:** Search in Saved finds a copy by words from an article or from a reaction, and shows the passage that matched. Copies you have opened can be read offline.
+- **Full text when you save:** Saving an article also fetches its page when the feed sent only part of it. Each saved article says what was kept: article text, feed text or a link only.
 - **List view:** Switch any stream from Cards to List to scan one short row per story. Moving with J and K or scrolling marks nothing read. Select a headline or press Enter to open the story where it sits, and Escape to return to the same row. Enable it with `EDITION_FEATURE_LIST_VIEW`.
 - **Choose what you save in List:** Saving a grouped story asks which source to keep, so you know which article you saved.
 
 ### Fixed
+- **Kept article text:** If fetching a saved page again fails, the text Edition already had stays visible. Before, it was hidden.
 - **Saved stories:** A story you just saved now shows as saved when you open Saved. Before, its button offered to save it again.
 
 ## 2026-12-21: Unread stories and homelab decision model

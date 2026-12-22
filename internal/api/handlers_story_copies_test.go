@@ -33,7 +33,7 @@ func TestStoryCopiesAPI(t *testing.T) {
 		t.Fatalf("disabled save = %d %s", got.Code, got.Body)
 	}
 
-	deps.Features = config.Config{FeatureStoryCopies: true}.Features()
+	deps.Features = config.Config{FeatureStoryCopies: true, FeatureStoryArchive: true}.Features()
 	for i, want := range []int{http.StatusCreated, http.StatusOK} {
 		if got := call(http.MethodPost, "/api/stories/article/60/copies"); got.Code != want {
 			t.Fatalf("save %d = %d %s, want %d", i+1, got.Code, got.Body, want)

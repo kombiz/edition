@@ -3,6 +3,7 @@ import { apiClient } from '../api/client'
 import type { StoryCopy, StoryCopyPart, StoryCopySummary } from '../api/types'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { safeExternalUrl } from '../lib/url'
+import { STORY_COPY_SAVED } from './SaveCopyButton'
 
 const SHOWN_AT_FIRST = 5
 const buttonClass = 'min-h-11 rounded-lg border border-border bg-canvas px-3 text-[13px] font-medium text-prose transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt disabled:opacity-50 sm:min-h-9'
@@ -60,6 +61,10 @@ export function StoryCopies({ query, isOffline }: StoryCopiesProps): JSX.Element
   }, [search, attempt])
 
   const reload = (): void => setAttempt((value) => value + 1)
+  useEffect(() => {
+    window.addEventListener(STORY_COPY_SAVED, reload)
+    return () => window.removeEventListener(STORY_COPY_SAVED, reload)
+  }, [])
   // Never show one search's copies under another.
   const searching = Boolean(results?.items.length) && results?.search !== search
   const copies = results?.search === search ? results.items : null
