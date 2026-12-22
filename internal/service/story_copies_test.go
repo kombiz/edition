@@ -54,7 +54,7 @@ func TestStoryCopyKeepsEvidence(t *testing.T) {
 	if !created || got.Version != 1 || got.Title != "Battery pilot reports" || got.SourceCount != 2 || got.ReactionCount != 1 || !got.Live {
 		t.Fatalf("copy = %+v created=%v", got, created)
 	}
-	if got.Summary != "Edition wrote this overview." {
+	if got.Summary != "Edition wrote this overview." || got.SummaryHTML != "<p>Edition wrote this overview.</p>\n" {
 		t.Errorf("summary = %q", got.Summary)
 	}
 	first, second := got.Sources[0], got.Sources[1]

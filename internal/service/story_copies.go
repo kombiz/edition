@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -11,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/yuin/goldmark"
 
 	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
@@ -55,9 +58,10 @@ type StoryCopyMatch struct {
 // Reactions quote other people.
 type StoryCopy struct {
 	StoryCopySummary
-	Summary   string          `json:"summary"`
-	Sources   []StoryCopyPart `json:"sources"`
-	Reactions []StoryCopyPart `json:"reactions"`
+	Summary     string          `json:"summary"`
+	SummaryHTML string          `json:"summary_html"`
+	Sources     []StoryCopyPart `json:"sources"`
+	Reactions   []StoryCopyPart `json:"reactions"`
 }
 
 // StoryCopyPart is one quoted source or reaction. Kept says which text a source
@@ -286,6 +290,12 @@ func (s *StoryCopyService) Get(ctx context.Context, id int64) (*StoryCopy, error
 		switch kind {
 		case "summary":
 			out.Summary = part.Body
+			// Goldmark drops raw HTML, and the reader sanitizes it again.
+			var html bytes.Buffer
+			if err := goldmark.Convert([]byte(part.Body), &html); err != nil {
+				return nil, fmt.Errorf("render story copy %d summary: %w", id, err)
+			}
+			out.SummaryHTML = html.String()
 		case "source":
 			out.Sources = append(out.Sources, part)
 		default:
