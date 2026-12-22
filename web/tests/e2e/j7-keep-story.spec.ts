@@ -65,6 +65,16 @@ test("J7 — Save a story copy and find it by its words @smoke", async ({ page, 
     await page.keyboard.press(key);
   };
 
+  const search = async () => {
+    if (phone) {
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+      await page.getByRole("searchbox", { name: "Search stories" }).fill(want.words);
+    } else {
+      await page.keyboard.press("/");
+      await page.keyboard.type(want.words);
+    }
+  };
+
   await page.goto("/");
   await openScope("a");
   await page.getByRole("button", { name: want.headline, exact: true }).click();
@@ -77,13 +87,7 @@ test("J7 — Save a story copy and find it by its words @smoke", async ({ page, 
 
   await page.reload();
   await openScope("s");
-  if (phone) {
-    await page.getByRole("button", { name: "Search", exact: true }).click();
-    await page.getByRole("searchbox", { name: "Search stories" }).fill(want.words);
-  } else {
-    await page.keyboard.press("/");
-    await page.keyboard.type(want.words);
-  }
+  await search();
   const found = page.getByRole("region", { name: "Found in story copies" });
   await expect(found.getByText(want.match)).toBeVisible();
   await found.getByRole("button", { name: want.headline }).click();
@@ -115,4 +119,13 @@ test("J7 — Save a story copy and find it by its words @smoke", async ({ page, 
   await copy.getByRole("button", { name: "Delete copy" }).click();
   await copy.getByRole("button", { name: "Delete this copy for good" }).click();
   await expect(copies.getByRole("button", { name: want.headline })).toHaveCount(0);
+
+  // Deleted means deleted here too: nothing the browser stored brings it back.
+  await context.setOffline(true);
+  await page.reload();
+  await openScope("s");
+  await search();
+  await expect(page.getByText("These story copies aren’t available offline.")).toBeVisible();
+  await expect(found.getByRole("button", { name: want.headline })).toHaveCount(0);
+  await context.setOffline(false);
 });

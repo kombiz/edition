@@ -1033,3 +1033,41 @@ func TestSavedServiceFillText(t *testing.T) {
 		})
 	}
 }
+
+// TestSavedServiceFillTextKeepsNewerText covers text that arrives while the
+// background fetch is waiting for its page.
+func TestSavedServiceFillTextKeepsNewerText(t *testing.T) {
+	for _, tc := range []struct {
+		name, change, wantStatus, wantPage string
+		code                               int
+	}{
+		{"a refetch finished first", `UPDATE articles SET extracted_text = 'Fuller page from a refetch', extraction_status = 'ok'`, "ok", "Fuller page from a refetch", 200},
+		{"a refetch finished first and this fetch fails", `UPDATE articles SET extracted_text = 'Fuller page from a refetch', extraction_status = 'ok'`, "ok", "Fuller page from a refetch", 403},
+		{"the feed sent the full text", `UPDATE articles SET content_text = '` + strings.Repeat("Long feed prose. ", 400) + `'`, "none", "", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := db.NewTestDB(t)
+			ctx := context.Background()
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if _, err := d.Exec(ctx, tc.change); err != nil {
+					t.Error(err)
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(tc.code)
+				_, _ = w.Write([]byte(readableSavedPage("Own page", "ownpageword")))
+			}))
+			defer upstream.Close()
+			feedID := seedFeed(t, d, "Feed")
+			id := insertID(t, d, `INSERT INTO articles (feed_id, guid, url, title, content_text, is_saved, published_at)
+				VALUES (?, 'g', 'https://feed.example/own-page', 'Chosen', 'Short.', 1, ?) RETURNING id`, feedID, db.Now())
+			svc, stream := newSavedTestService(t, d, savedServerClient(upstream), &savedEnqueuer{}, false)
+			if err := svc.FillText(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+			got, err := stream.GetArticle(ctx, id)
+			if err != nil || got.ExtractionStatus != tc.wantStatus || got.ExtractedText != tc.wantPage {
+				t.Errorf("status/text = %q/%.60q, %v, want %q/%q", got.ExtractionStatus, got.ExtractedText, err, tc.wantStatus, tc.wantPage)
+			}
+		})
+	}
+}

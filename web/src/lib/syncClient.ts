@@ -104,6 +104,14 @@ async function registerPeriodicSync(): Promise<void> {
 const LEGACY_API_CACHES = ['edition-api-v1', 'edition-api-v2', 'edition-api-v3']
 const API_CACHE_NAME = 'edition-api-v4'
 
+/** Drops every story copy this browser stored, so a deleted one cannot return offline. */
+export async function forgetStoryCopies(): Promise<void> {
+  if (typeof caches === 'undefined') return
+  const cache = await caches.open(API_CACHE_NAME)
+  const stored = (await cache.keys()).filter((request) => new URL(request.url).pathname.startsWith('/api/copies'))
+  await Promise.all(stored.map((request) => cache.delete(request)))
+}
+
 async function clearRuntimeCaches(): Promise<void> {
   if (typeof caches !== 'undefined') {
     await Promise.all([

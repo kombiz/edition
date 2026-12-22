@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -212,29 +213,34 @@ func (s *SavedService) FillText(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	var isSaved bool
-	var feedText, pageText string
-	if err := s.db.QueryRow(ctx, `SELECT is_saved, COALESCE(content_text, ''), COALESCE(extracted_text, '') FROM articles WHERE id = ?`, id).
-		Scan(&isSaved, &feedText, &pageText); err != nil {
-		return fmt.Errorf("load saved text %d: %w", id, err)
+	// The text can change while the page loads, so this runs again before the
+	// write. A failed refetch keeps the earlier page text, which counts too.
+	needsText := func(row *sql.Row) (bool, string, error) {
+		var isSaved bool
+		var status, feedText, pageText string
+		err := row.Scan(&isSaved, &status, &feedText, &pageText)
+		return isSaved && status != "ok" && strings.TrimSpace(pageText) == "", strings.TrimSpace(feedText), err
 	}
-	// A failed refetch keeps the earlier page text, which may be the fuller one.
-	if !isSaved || target.ExtractionStatus == "ok" || strings.TrimSpace(pageText) != "" {
-		return nil
+	const textSQL = `SELECT is_saved, extraction_status, COALESCE(content_text, ''), COALESCE(extracted_text, '') FROM articles WHERE id = ?`
+	if needed, _, err := needsText(s.db.QueryRow(ctx, textSQL, id)); err != nil || !needed {
+		return err
 	}
 
 	extractCtx, cancel := context.WithTimeout(ctx, savedExtractTimeout)
 	page := feeds.ExtractFromURL(extractCtx, s.httpClient, target.URL)
 	cancel()
-	if page.Status == "ok" && len(strings.TrimSpace(page.ExtractedText)) <= len(strings.TrimSpace(feedText)) {
-		return nil
-	}
 
+	filled := false
 	err = s.withSavedTx(ctx, id, true, func(tx *db.Tx, meta map[string]any) error {
+		needed, feedText, err := needsText(tx.QueryRow(ctx, textSQL, id))
+		if err != nil || !needed || (page.Status == "ok" && len(strings.TrimSpace(page.ExtractedText)) <= len(feedText)) {
+			return err
+		}
 		if err := s.applyExtractedPage(ctx, tx, target, page, meta); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE articles SET source_meta = ? WHERE id = ?`, encodeSavedMeta(meta), id)
+		filled = page.Status == "ok"
+		_, err = tx.Exec(ctx, `UPDATE articles SET source_meta = ? WHERE id = ?`, encodeSavedMeta(meta), id)
 		return err
 	})
 	if errors.Is(err, ErrNotFound) {
@@ -243,7 +249,7 @@ func (s *SavedService) FillText(ctx context.Context, id int64) error {
 	if err != nil {
 		return fmt.Errorf("fill saved text %d: %w", id, err)
 	}
-	if page.Status == "ok" && s.aiReady {
+	if filled && s.aiReady {
 		s.enqueueArticleJobFresh(ctx, jobs.KindEmbed, id)
 	}
 	return nil

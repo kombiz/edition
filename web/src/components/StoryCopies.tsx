@@ -2,6 +2,7 @@ import { useEffect, useState, type JSX } from 'react'
 import { apiClient } from '../api/client'
 import type { StoryCopy, StoryCopyPart, StoryCopySummary } from '../api/types'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
+import { forgetStoryCopies } from '../lib/syncClient'
 import { safeExternalUrl } from '../lib/url'
 import { STORY_COPY_SAVED } from './SaveCopyButton'
 
@@ -179,6 +180,7 @@ function CopyContents({ summary, isOffline, onNewVersion, onDeleted }: CopyConte
   }, 'Couldn’t check the live story. Try again.')
   const remove = (): Promise<void> => run(async () => {
     await apiClient.deleteStoryCopy(summary.id)
+    await forgetStoryCopies().catch(() => {})
     onDeleted()
   }, 'Couldn’t delete this copy. Try again.')
 
