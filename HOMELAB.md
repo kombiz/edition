@@ -21,7 +21,7 @@ the local bridge.
 | Environment variable | Default | What it controls |
 | --- | --- | --- |
 | `EDITION_FEATURE_LIST_VIEW` | `false` | Adds a List and Cards switch to story streams. The choice is saved in each browser. The homelab overlay enables it. |
-| `EDITION_FEATURE_STORY_COPIES` | `false` | Saving a feed article also fetches its page in the background and shows what text was kept. Adds dated story copies, which cleanup never removes. The homelab overlay enables it. |
+| `EDITION_FEATURE_STORY_COPIES` | `false` | Saving a feed article also fetches its page in the background and shows what text was kept. Adds **Save story copy** to Capture. Copies are listed and searched in Saved, and cleanup never removes them. Needs Capture. The homelab overlay enables it. |
 | `EDITION_FEATURE_SOCIAL_MOST_SHARED` | `false` | Shows Most shared in Social Links. |
 | `EDITION_FEATURE_STORY_ARCHIVE` | `false` | Enables Capture and tracking without an export destination. A configured exporter also enables Capture. |
 | `EDITION_FEATURE_AI_HEADLINES` | `false` | Shows generated headlines on story cards and dossiers when available. |

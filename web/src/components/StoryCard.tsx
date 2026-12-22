@@ -35,6 +35,7 @@ import {
   IconThumbDown,
   IconThumbUp,
 } from './Icons'
+import { SaveCopyButton } from './SaveCopyButton'
 import { PreviousCoveragePanel } from './PreviousCoveragePanel'
 import { StoryContextPanel } from './StoryContextPanel'
 import { StoryConnections } from './StoryConnections'
@@ -1050,6 +1051,7 @@ export function StoryCard({
               reactions in one place.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
+              {features.story_copies ? <SaveCopyButton item={item} className={`${pillBaseClass} ${pillQuietClass}`} /> : null}
               <button
                 type="button"
                 aria-pressed={tracked}

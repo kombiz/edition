@@ -125,7 +125,9 @@ With `EDITION_FEATURE_LIST_VIEW` off, there is no switch and streams show Cards.
   feed, the label changes to **Article text kept** after the next refresh. If the
   page cannot be fetched, the feed text stays, with the reason and a way to retry.
 
-Then find a dated copy of a story in **Saved**. Each copy shows its date, its
+Then open **Capture** on a story and select **Save story copy**. Edition says how
+many sources and reactions it kept, and which sources lack the full article. Find
+the copy in **Saved**. Each copy shows its date, its
 sources, what text each source had, and the reactions at that time. Search in
 Saved for words from an article or a reaction. The copy appears with the passage
 that matched. **Check for changes** makes a new version only when the live story
