@@ -208,7 +208,7 @@ export function PromptsSettingsPane({
             </div>
             <p className="mt-1 text-[13px] leading-[1.45] text-muted">{item.description}</p>
             <p className="mt-1 text-[12px] leading-[1.5] text-subtle">{item.output_contract}</p>
-            <textarea aria-label={item.title} rows={6} value={value} onChange={(event) => updateDraft(item.key, event.target.value)}
+            <textarea aria-label={item.title} rows={6} value={value} readOnly={busyKey === item.key} onChange={(event) => updateDraft(item.key, event.target.value)}
               className="mt-2.5 w-full resize-y rounded-lg border border-border bg-canvas px-3 py-2 text-sm leading-relaxed text-ink focus:border-cobalt focus:outline-none" />
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => void savePrompt(item)} disabled={!dirty || value.trim().length === 0 || isOffline || busy}
