@@ -38,6 +38,19 @@ test("J9 — Tag a story yourself and find it again @smoke", async ({ page, base
     await page.screenshot({ path: test.info().outputPath(`own-tags-list-${page.viewportSize()!.width}.png`) });
   }
 
+  // Choosing the open tag again keeps its stories on the page.
+  await openLibrary();
+  await mine.click();
+  await expect(page.getByTestId("stream-list").getByRole("heading")).toHaveText([headline]);
+
+  // The usual way back to unread stories works from here.
+  if (phone) await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: "Unread" }).click();
+  else await page.getByTestId("scope-all").click();
+  await expect(page.getByRole("button", { name: `Clear tag filter: ${tag}` })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "All Unread" }).filter({ visible: true })).toBeVisible();
+  await openLibrary();
+  await mine.click();
+
   // Removing the last use takes the tag off the list, and leaves the fixture clean.
   await page.getByRole("button", { name: headline, exact: true }).click();
   await story.getByRole("button", { name: "+ Tag" }).click();

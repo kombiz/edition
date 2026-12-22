@@ -20,6 +20,7 @@ import { PasskeyPromptModal } from './components/PasskeyPromptModal'
 import { QuickSwitcher } from './components/QuickSwitcher'
 import { SaveUrlBar } from './components/SaveUrlBar'
 import { StoryCopies } from './components/StoryCopies'
+import { PERSONAL_TAGS_CHANGED } from './components/StoryTags'
 import { SettingsModal, type SettingsTab } from './components/SettingsModal'
 import { SetupScreen } from './components/SetupScreen'
 import { ShortcutsModal } from './components/ShortcutsModal'
@@ -1309,7 +1310,7 @@ function Reader({
   function handleMobileStreamTab(): void {
     setMobileOpen(false)
     setMobileSearchOpen(false)
-    if (store.scope === 'all' && store.scopeId === null) {
+    if (store.scope === 'all' && store.scopeId === null && !activeTag) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
@@ -2365,6 +2366,7 @@ function Reader({
         initialTab={settingsInitialTab}
         onTagRuleSaved={() => {
           setTagRulesVersion((version) => version + 1)
+          window.dispatchEvent(new Event(PERSONAL_TAGS_CHANGED))
           void store.refresh()
         }}
         initialEditFeedId={settingsEditFeedId}

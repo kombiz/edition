@@ -108,7 +108,7 @@ export function StoryRow({
               <button
                 type="button"
                 onClick={() => onTagSelect?.(tag)}
-                className="relative z-10 hidden max-w-32 truncate rounded bg-surface px-1.5 py-0.5 text-[12px] text-muted hover:bg-surface-hover hover:text-ink lg:block"
+                className={`relative z-10 hidden max-w-32 truncate rounded px-1.5 py-0.5 text-[12px] lg:block ${item.my_tags?.includes(tag) ? 'bg-cobalt-soft font-medium text-cobalt' : 'bg-surface text-muted hover:bg-surface-hover hover:text-ink'}`}
               >
                 {tag}
               </button>

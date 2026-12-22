@@ -955,7 +955,8 @@ export function useReaderStore(
     (nextScope: StreamScope, nextScopeId: number | null = null, nextTag = '') => {
       const previousScope = scopeRef.current
       const nextFilter = nextTag ? 'all' : defaultFilterForScope(nextScope)
-      if (nextTag || (nextScope !== previousScope && (nextScope === 'tracked' || previousScope === 'tracked'))) {
+      const newTag = Boolean(nextTag) && nextTag !== streamQueryRef.current.tag
+      if (newTag || (nextScope !== previousScope && (nextScope === 'tracked' || previousScope === 'tracked'))) {
         refreshGenRef.current++
         itemsRef.current = []
         setItems([])
