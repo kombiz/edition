@@ -394,6 +394,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		SocialBrief:          socialBrief,
 		Social:               socialService,
 		Archive:              archiveService,
+		StoryCopies:          service.NewStoryCopyService(d, features),
 		Enrichment:           enrichment,
 		Features:             features,
 		OIDC:                 oidcLogin,

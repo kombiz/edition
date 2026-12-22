@@ -282,6 +282,8 @@ var derivedSQLiteTables = map[string]bool{
 	"social_backlink_cache":   true, // SQLite-only social cache; Postgres has no source rows
 	"social_post_embeddings":  true, // SQLite-only social embeddings; Postgres has no source rows
 	"social_post_topics":      true, // SQLite-only social topics; Postgres has no source rows
+	"story_copies":            true, // SQLite-only dated story copies (migration 906)
+	"story_copy_parts":        true, // SQLite-only dated story copies (migration 906)
 	"tag_rules":               true, // SQLite-only tag standards (migration 905)
 	"subject_follows":         true, // SQLite-only reading preferences (migration 904)
 	"story_ai_enrichment":     true, // SQLite-only AI story metadata (migration 902)
@@ -311,6 +313,7 @@ func sqliteUserTables(t *testing.T, ctx context.Context, d *db.DB) []string {
 			t.Fatalf("scan sqlite table name: %v", err)
 		}
 		if strings.HasPrefix(name, "sqlite_") || strings.HasPrefix(name, "articles_fts") ||
+			strings.HasPrefix(name, "story_copy_fts") ||
 			derivedSQLiteTables[name] {
 			continue
 		}
