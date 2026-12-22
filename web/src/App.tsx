@@ -162,6 +162,8 @@ const listScrollAdapter: ScrollAdapter = {
   scrollNodeIntoView: (node) => node.scrollIntoView?.({ block: 'nearest' }),
 }
 
+const CHOOSE_SOURCE_HINT = 'Choose a source to save'
+
 const STREAM_LAYOUT_OPTIONS: ReadonlyArray<{ value: StreamLayoutPreference; label: string }> = [
   { value: 'list', label: 'List' },
   { value: 'cards', label: 'Cards' },
@@ -627,6 +629,7 @@ function Reader({
 
   function closeStory(): void {
     const index = items.findIndex(isStoryOpen)
+    clearSourceHint()
     setOpenStoryKey(null)
     if (index < 0) return
     holdPlace(index)
@@ -645,7 +648,12 @@ function Reader({
     // A muted story shows only its strip until it is unfolded.
     if (items[index]?.is_dimmed) peekItem(items[index].id)
     openStory(index, 0)
-    store.showToast({ message: 'Choose a source to save' })
+    store.showToast({ message: CHOOSE_SOURCE_HINT })
+  }
+
+  /** The hint has done its job once a source is saved or the story closes. */
+  function clearSourceHint(): void {
+    if (store.toast?.message === CHOOSE_SOURCE_HINT) store.dismissToast()
   }
 
   function moveListSelection(target: FocusTarget): void {
@@ -981,6 +989,7 @@ function Reader({
     const article = articleForFocus()
     const articleId = article?.id ?? item.id
     const isSaved = article?.is_saved ?? item.is_saved
+    clearSourceHint()
     void store.toggleSave(articleId, !isSaved)
   }
 
@@ -2223,9 +2232,10 @@ function Reader({
                 onLoadPreviousCoverage={store.loadPreviousCoverage}
                 onArticleRead={handleArticleRead}
                 onClusterRead={handleClusterRead}
-                onSave={(articleId, isSaved) =>
+                onSave={(articleId, isSaved) => {
+                  clearSourceHint()
                   void store.toggleSave(articleId, isSaved)
-                }
+                }}
                 onRefetchSaved={async (articleId) => {
                   await store.refetchSaved(articleId)
                 }}

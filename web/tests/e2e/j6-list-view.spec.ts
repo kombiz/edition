@@ -186,7 +186,6 @@ test("J6 — Save one named source of a grouped story", async ({ page, baseURL }
   expect((await saved).ok()).toBe(true);
   await expect(source.getByRole("button", { name: "Unsave" })).toBeVisible();
   await expect(story.locator('[data-focus-key="sub-0-0"]').getByRole("button", { name: "Save", exact: true })).toBeVisible();
-  const title = await source.locator("button").first().locator("span").nth(3).textContent();
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
@@ -194,10 +193,12 @@ test("J6 — Save one named source of a grouped story", async ({ page, baseURL }
   await page.keyboard.press("g");
   await page.keyboard.press("s");
   await expect(page.locator(".edition-story-row")).toHaveCount(1);
-  expect(title).toBeTruthy();
+  await expect(page.getByRole("heading", { name: "Grid-scale battery costs fall 18 percent as deployments accelerate" })).toBeVisible();
 
-  // Leave the shared fixture as it was.
-  await page.locator(".edition-story-row").getByRole("button", { name: /^Remove from saved/ }).click();
-  await expect(page.locator(".edition-story-row")).toHaveCount(0);
+  // Removing it here also leaves the shared fixture as it was. A feed story
+  // stays listed until Saved refreshes, with an empty bookmark.
+  const savedRow = page.locator(".edition-story-row");
+  await savedRow.getByRole("button", { name: /^Remove from saved/ }).click();
+  await expect(savedRow.getByRole("button", { name: /^Save:/ })).toBeVisible();
   expect(saves).toHaveLength(2);
 });

@@ -3427,6 +3427,7 @@ describe('App', () => {
       expect(focusedKey()).toBe('sub-1-1')
       key('s')
       await waitFor(() => expect(saves()).toEqual(['/api/articles/3/save']))
+      expect(screen.queryByText('Choose a source to save')).not.toBeInTheDocument()
       // The open group has no unnamed Save. Only its two sources can be saved.
       const story = rowFor('Cluster Fixture Headline')
       expect(within(within(story).getByRole('group', { name: 'Cluster actions' })).queryByRole('button', { name: /save/i })).not.toBeInTheDocument()
