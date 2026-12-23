@@ -231,3 +231,30 @@ func TestIntakedMissingCopy(t *testing.T) {
 		t.Errorf("requests = %d, want 1", len(intaked.received()))
 	}
 }
+
+// Two windows send the same copy. The slow one fails after the other arrived.
+func TestIntakedLateFailureKeepsSuccess(t *testing.T) {
+	d, copies, clusterID, _ := copiesFixture(t)
+	saved, _ := saveCopy(t, copies, "cluster", clusterID)
+	started, release := make(chan struct{}), make(chan struct{})
+	intaked := newFakeIntaked(t, func(w http.ResponseWriter) {
+		close(started)
+		<-release
+		w.WriteHeader(http.StatusUnauthorized)
+	}, receipt("created"))
+	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
+	slow := make(chan *service.StoryCopySend, 1)
+	go func() {
+		got, err := sender.Send(context.Background(), saved.ID)
+		if err != nil {
+			t.Error(err)
+		}
+		slow <- got
+	}()
+	<-started
+	first := sendCopy(t, sender, saved.ID)
+	close(release)
+	if late := <-slow; first.Error != "" || late == nil || late.Error != "" || late.URL != first.URL {
+		t.Errorf("first = %+v, late = %+v", first, late)
+	}
+}

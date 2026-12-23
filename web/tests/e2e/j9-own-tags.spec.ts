@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPagingReports } from "./paging-reports";
 
 test("J9 — Tag a story yourself and find it again @smoke", async ({ page, baseURL }) => {
   test.skip(!baseURL || new URL(baseURL).hostname !== "127.0.0.1", "Changes fixture tags");
@@ -8,10 +9,7 @@ test("J9 — Tag a story yourself and find it again @smoke", async ({ page, base
   const typed = phone ? "Weekend phone" : "Weekend desk";
   const tag = phone ? "weekend-phone" : "weekend-desk";
   await page.addInitScript(() => localStorage.setItem("edition.uxSettings.v1", JSON.stringify({ streamLayout: "list" })));
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Top Stories" })).toBeVisible();
-  await page.keyboard.press("g");
-  await page.keyboard.press("a");
+  await openPagingReports(page);
   await page.getByRole("button", { name: headline, exact: true }).click();
   const story = page.locator("li.edition-story-open");
   await story.getByRole("button", { name: "+ Tag" }).click();

@@ -34,15 +34,31 @@ export interface StoryCopy extends StoryCopySummary {
   reactions: StoryCopyPart[]
 }
 
+/** The last try to send a copy to intaked. No error means it arrived. */
+export interface StoryCopySend {
+  url?: string
+  error?: string
+  partly_searchable?: boolean
+  updated_at: string
+}
+
+export interface StoryCopyResult {
+  copy: StoryCopy
+  /** Null for a copy that was never sent. */
+  sent?: StoryCopySend | null
+}
+
 export const copiesApi = {
-  saveStoryCopy: (kind: 'cluster' | 'article', id: number): Promise<{ copy: StoryCopy; created: boolean }> =>
+  saveStoryCopy: (kind: 'cluster' | 'article', id: number): Promise<StoryCopyResult & { created: boolean }> =>
     request(`/api/stories/${kind}/${id}/copies`, { method: 'POST' }),
   listStoryCopies: async (query: string, tag: string, signal: AbortSignal): Promise<StoryCopySummary[]> => {
     const params = new URLSearchParams({ ...(query && { q: query }), ...(tag && { tag }) }).toString()
     return (await request<{ items: StoryCopySummary[] }>(`/api/copies${params ? `?${params}` : ''}`, { signal })).items
   },
-  getStoryCopy: async (id: number, signal: AbortSignal): Promise<StoryCopy> =>
-    (await request<{ copy: StoryCopy }>(`/api/copies/${id}`, { signal })).copy,
+  getStoryCopy: (id: number, signal: AbortSignal): Promise<StoryCopyResult> =>
+    request(`/api/copies/${id}`, { signal }),
+  sendStoryCopy: async (id: number): Promise<StoryCopySend> =>
+    (await request<{ sent: StoryCopySend }>(`/api/copies/${id}/send`, { method: 'POST' })).sent,
   deleteStoryCopy: (id: number): Promise<void> =>
     request<void>(`/api/copies/${id}`, { method: 'DELETE' }),
 }

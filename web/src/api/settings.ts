@@ -3,6 +3,7 @@ import { arrayOrEmpty, jsonRequest, request } from './http'
 export interface Features {
   list_view: boolean
   story_copies: boolean
+  intaked: boolean
   weekly_briefing: boolean
   tag_taxonomy: boolean
   subject_follows: boolean

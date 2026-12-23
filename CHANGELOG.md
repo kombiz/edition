@@ -5,6 +5,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-22: Find what you saved, List view and story copies
 
 ### Added
+- **Send a story to intaked:** Save a story copy and select Send to intaked to find it there later by words from an article or a comment. Edition shows a link when it arrives, or says why it did not. Nothing is sent until you ask, and your notes and tags stay in Edition. Edition cannot take a document back from intaked. Enable it with `EDITION_FEATURE_INTAKED`.
 - **Your own tags:** Select + Tag on any story to add a tag of your own. My tags in the sidebar opens every story that has it. Your tags also work in tag filters, follows, story copies and exports, the AI never changes them, and cleanup keeps the articles you tagged. Enable it with `EDITION_FEATURE_PERSONAL_TAGS`.
 - **Find saved articles by what you remember:** Search in Saved now covers the source, the author and your own note as well as the text. The words can come from different places, so a source name plus one word from the article is enough.
 - **Search comments in Saved:** Words from a comment find the saved article it was about. The result shows the comment that matched and links to it. This needs a connection.

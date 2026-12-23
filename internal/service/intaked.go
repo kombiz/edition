@@ -78,13 +78,17 @@ func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend,
 	if last, err := s.Status(ctx, copyID); err != nil || (last != nil && last.Error == "") {
 		return last, err
 	}
+	hash := ""
+	err := s.db.QueryRow(ctx, `SELECT evidence_hash FROM story_copies WHERE id = ?`, copyID).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load hash of story copy %d: %w", copyID, err)
+	}
 	saved, err := s.copies.Get(ctx, copyID)
 	if err != nil {
 		return nil, err
-	}
-	hash := ""
-	if err := s.db.QueryRow(ctx, `SELECT evidence_hash FROM story_copies WHERE id = ?`, copyID).Scan(&hash); err != nil {
-		return nil, fmt.Errorf("load hash of story copy %d: %w", copyID, err)
 	}
 
 	// Finish and record the result even if the reader closes the page.

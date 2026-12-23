@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+import { openPagingReports } from "./paging-reports";
+
+test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) => {
+  test.skip(!baseURL || new URL(baseURL).hostname !== "127.0.0.1", "Changes fixture story copies");
+  const phone = page.viewportSize()!.width < 768;
+  // Both screen sizes share one fixture, so each uses its own story.
+  const headline = phone ? "Paging report 23" : "Paging report 22";
+  await page.addInitScript(() => localStorage.setItem("edition.uxSettings.v1", JSON.stringify({ streamLayout: "list" })));
+  const openSaved = async () => {
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Top Stories" })).toBeVisible();
+    await page.keyboard.press("g");
+    await page.keyboard.press("s");
+  };
+  const screenshot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
+      await page.screenshot({ path: test.info().outputPath(`${name}-${page.viewportSize()!.width}.png`) });
+    }
+  };
+
+  // Saving a copy sends nothing. It offers to.
+  await openPagingReports(page);
+  await page.getByRole("button", { name: headline, exact: true }).click();
+  await page.locator("li.edition-story-open").getByRole("button", { name: /^Captur/ }).click();
+  const capture = page.getByTestId("story-capture-panel");
+  await capture.getByRole("button", { name: "Save story copy" }).click();
+  await expect(capture.getByText(/^Copy saved:/)).toBeVisible();
+  await expect(capture.getByText(/Sent to intaked|Not sent/)).toHaveCount(0);
+
+  // The fixture refuses each copy once.
+  await capture.getByRole("button", { name: "Send to intaked" }).click();
+  await expect(capture.getByText("Not sent. Intaked didn’t accept this copy (HTTP 422).")).toBeVisible();
+  await screenshot("intaked-not-sent");
+
+  // The copy in Saved remembers that, and can try again.
+  await openSaved();
+  const copies = page.getByRole("region", { name: "Story copies" });
+  const copy = page.getByTestId("story-copy");
+  await copies.getByRole("button", { name: headline }).click();
+  await copy.getByRole("button", { name: "Try again" }).click();
+  await expect(copy.getByText("Sent to intaked.")).toBeVisible();
+  await expect(copy.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
+  await screenshot("intaked-sent");
+
+  await openSaved();
+  await copies.getByRole("button", { name: headline }).click();
+  await expect(copy.getByText("Sent to intaked.")).toBeVisible();
+  await expect(copy.getByRole("button", { name: "Send to intaked" })).toHaveCount(0);
+
+  // Leave the fixture clean.
+  await copy.getByRole("button", { name: "Delete copy" }).click();
+  await copy.getByRole("button", { name: "Delete this copy for good" }).click();
+  await expect(copies.getByRole("button", { name: headline })).toHaveCount(0);
+});

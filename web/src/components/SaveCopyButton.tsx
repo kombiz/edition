@@ -1,7 +1,8 @@
 import { useState, type JSX } from 'react'
 import { apiClient } from '../api/client'
-import type { StoryCopy, StreamItem } from '../api/types'
+import type { StoryCopy, StoryCopyResult, StreamItem } from '../api/types'
 import { IconBookmark } from './Icons'
+import { SendToIntaked } from './SendToIntaked'
 
 /** Tells an open list of story copies to load again. */
 export const STORY_COPY_SAVED = 'edition:story-copy-saved'
@@ -24,13 +25,16 @@ function describe(copy: StoryCopy, created: boolean): string {
 export function SaveCopyButton({ item, className }: { item: StreamItem; className: string }): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [saved, setSaved] = useState<StoryCopyResult | null>(null)
 
   async function save(): Promise<void> {
     setBusy(true)
     setMessage('')
+    setSaved(null)
     try {
-      const { copy, created } = await apiClient.saveStoryCopy(item.kind, item.id)
+      const { copy, created, sent } = await apiClient.saveStoryCopy(item.kind, item.id)
       setMessage(describe(copy, created))
+      setSaved({ copy, sent })
       if (created) window.dispatchEvent(new Event(STORY_COPY_SAVED))
     } catch {
       setMessage('Couldn’t save a copy. Try again.')
@@ -51,7 +55,8 @@ export function SaveCopyButton({ item, className }: { item: StreamItem; classNam
         <IconBookmark className="h-3.5 w-3.5 shrink-0" />
         <span>{busy ? 'Saving copy…' : 'Save story copy'}</span>
       </button>
-      <p role="status" className="order-last basis-full text-[12.5px] leading-[1.45] text-muted empty:hidden">{message}</p>
+      <p role="status" className="basis-full text-[12.5px] leading-[1.45] text-muted empty:hidden">{message}</p>
+      {saved ? <SendToIntaked key={saved.copy.id} copyId={saved.copy.id} sent={saved.sent} buttonClass={className} className="basis-full" /> : null}
     </>
   )
 }
