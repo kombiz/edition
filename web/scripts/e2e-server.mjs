@@ -481,6 +481,7 @@ async function main() {
       res.writeHead(422).end();
       return;
     }
+    refused.delete(id);
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
       success: true, data: { canonical_id: `edition:${id}`, document_id: "fixture-document", status: "created" },
     }));

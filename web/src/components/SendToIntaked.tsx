@@ -16,16 +16,18 @@ interface SendToIntakedProps {
 /** Sends one story copy to intaked, once, when the reader asks. */
 export function SendToIntaked({ copyId, sent, disabled = false, buttonClass, className = '' }: SendToIntakedProps): JSX.Element | null {
   const { intaked } = useFeatures()
-  const [result, setResult] = useState(sent)
+  // What happened here wins over what the page loaded.
+  const [own, setOwn] = useState<StoryCopySend | null>(null)
+  const result = own ?? sent
   const [busy, setBusy] = useState(false)
   if (!intaked) return null
 
   async function send(): Promise<void> {
     setBusy(true)
     try {
-      setResult(await apiClient.sendStoryCopy(copyId))
+      setOwn(await apiClient.sendStoryCopy(copyId))
     } catch {
-      setResult({ error: 'Edition didn’t answer.', updated_at: '' })
+      setOwn({ error: 'Edition didn’t answer.', updated_at: '' })
     } finally {
       setBusy(false)
     }

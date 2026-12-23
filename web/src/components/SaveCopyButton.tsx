@@ -55,8 +55,8 @@ export function SaveCopyButton({ item, className }: { item: StreamItem; classNam
         <IconBookmark className="h-3.5 w-3.5 shrink-0" />
         <span>{busy ? 'Saving copy…' : 'Save story copy'}</span>
       </button>
-      <p role="status" className="order-last basis-full text-[12.5px] leading-[1.45] text-muted empty:hidden">{message}</p>
-      {saved ? <SendToIntaked key={saved.copy.id} copyId={saved.copy.id} sent={saved.sent} buttonClass={className} className="order-last basis-full" /> : null}
+      <p role="status" className="basis-full text-[12.5px] leading-[1.45] text-muted empty:hidden">{message}</p>
+      {saved ? <SendToIntaked key={saved.copy.id} copyId={saved.copy.id} sent={saved.sent} buttonClass={className} className="basis-full" /> : null}
     </>
   )
 }

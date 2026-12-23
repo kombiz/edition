@@ -43,6 +43,13 @@ describe('SendToIntaked', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('follows a newer answer from the server', () => {
+    const { rerender } = render(button(null))
+    expect(screen.getByRole('button', { name: 'Send to intaked' })).toBeInTheDocument()
+    rerender(button({ url, updated_at: '' }))
+    expect(screen.getByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
+  })
+
   it('shows the last result again', () => {
     const { unmount } = render(button({ url, partly_searchable: true, updated_at: '' }))
     expect(screen.getByRole('status')).toHaveTextContent('Sent to intaked. Open it there It’s a very long story, so keyword search there can miss the end.')

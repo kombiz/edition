@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openPagingReports } from "./paging-reports";
 
 test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) => {
   test.skip(!baseURL || new URL(baseURL).hostname !== "127.0.0.1", "Changes fixture story copies");
@@ -6,10 +7,11 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) =>
   // Both screen sizes share one fixture, so each uses its own story.
   const headline = phone ? "Paging report 23" : "Paging report 22";
   await page.addInitScript(() => localStorage.setItem("edition.uxSettings.v1", JSON.stringify({ streamLayout: "list" })));
-  const openScope = async (key: string) => {
+  const openSaved = async () => {
+    await page.reload();
     await expect(page.getByRole("heading", { name: "Top Stories" })).toBeVisible();
     await page.keyboard.press("g");
-    await page.keyboard.press(key);
+    await page.keyboard.press("s");
   };
   const screenshot = async (name: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -19,8 +21,7 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) =>
   };
 
   // Saving a copy sends nothing. It offers to.
-  await page.goto("/");
-  await openScope("a");
+  await openPagingReports(page);
   await page.getByRole("button", { name: headline, exact: true }).click();
   await page.locator("li.edition-story-open").getByRole("button", { name: /^Captur/ }).click();
   const capture = page.getByTestId("story-capture-panel");
@@ -34,8 +35,7 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) =>
   await screenshot("intaked-not-sent");
 
   // The copy in Saved remembers that, and can try again.
-  await page.reload();
-  await openScope("s");
+  await openSaved();
   const copies = page.getByRole("region", { name: "Story copies" });
   const copy = page.getByTestId("story-copy");
   await copies.getByRole("button", { name: headline }).click();
@@ -44,8 +44,7 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) =>
   await expect(copy.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
   await screenshot("intaked-sent");
 
-  await page.reload();
-  await openScope("s");
+  await openSaved();
   await copies.getByRole("button", { name: headline }).click();
   await expect(copy.getByText("Sent to intaked.")).toBeVisible();
   await expect(copy.getByRole("button", { name: "Send to intaked" })).toHaveCount(0);
