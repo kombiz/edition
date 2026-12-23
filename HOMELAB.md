@@ -8,7 +8,7 @@
 1. **Front Page readability:** `Top Stories` heading above the blurb, crisper `.edition-prose` list/strong styling, and wrapping safety on desktop action bars.
 2. **Social `Most shared` filter:** Native `6h` / `24h` / `7d` most-shared sort on the Social stream.
 3. **Living Story Archive:** Capture tracks stories and refreshes their dossiers in local Markdown and Karakeep. The dossier includes sources, social voices, and previous coverage when available. Retention keeps tracked articles, all articles in tracked clusters, and their attached posts.
-4. **Homelab wiring (`ai-bridge/`, `compose.homelab.yaml`):** LiteLLM bridge sidecar + Infisical `/etc/edition/edition.env` (`EDITION_LITELLM_API_KEY` and `EDITION_KARAKEEP_API_KEY`).
+4. **Homelab wiring (`ai-bridge/`, `compose.homelab.yaml`):** LiteLLM bridge sidecar + Infisical `/etc/edition/edition.env` (`EDITION_LITELLM_API_KEY`, `EDITION_KARAKEEP_API_KEY` and `EDITION_INTAKED_AUTH_TOKEN`).
 
 ## Optional features and export destinations
 
@@ -36,6 +36,9 @@ the local bridge.
 | `EDITION_FEATURE_AI_TAGS` | `false` | Adds topic chips to cards and merges AI tags with topics in dossier exports. Click a chip to filter the stream. |
 | `EDITION_ARCHIVE_DIR` | Empty | Writes Markdown dossiers to this path. |
 | `EDITION_ARCHIVE_FULL_TEXT` | `false` | Includes up to 100,000 runes of cleaned text per source in each dossier. The default uses excerpts. |
+| `EDITION_FEATURE_INTAKED` | `false` | Adds **Send to intaked** to story copies. Requires story copies, the address and the key. Turning it off stops all sending. The homelab overlay enables it. |
+| `EDITION_INTAKED_URL` | Empty | The address of intaked. |
+| `EDITION_INTAKED_AUTH_TOKEN` | Empty | Supplies intaked's sending key through Infisical. |
 | `EDITION_KARAKEEP_URL` | Empty | Enables Karakeep export when paired with a key. |
 | `EDITION_KARAKEEP_API_KEY` | Empty | Supplies the Karakeep credential through Infisical. |
 | `EDITION_KARAKEEP_MODE` | `note` | Saves a living text bookmark. Use `list` to group it with up to 24 source and social link bookmarks per story. |
@@ -45,6 +48,13 @@ the local bridge.
 Karakeep list mode reuses existing dossier bookmarks and saves the list and link
 IDs in SQLite. Karakeep limits bookmark text to 100,000 UTF-16 code units.
 Markdown and webhook exports retain the full dossier produced by Edition.
+
+**Send to intaked** sends one story copy each time you ask: the headline,
+Edition's summary, the kept text, the reactions and the source links. It never
+sends notes or tags. Anyone on the tailnet can read the document in intaked, which
+needs no login. Edition cannot remove it: deleting the copy here leaves the
+document there. Intaked's keyword search reads the first 250,000 characters, and
+Edition says so when a story is longer.
 
 Webhook delivery blocks private addresses by default. `EDITION_ALLOW_PRIVATE_FEEDS=true`
 also allows private webhook receivers. Webhook redirects return a delivery error.

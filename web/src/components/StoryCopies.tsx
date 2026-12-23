@@ -1,10 +1,11 @@
 import { useEffect, useState, type JSX } from 'react'
 import { apiClient } from '../api/client'
-import type { StoryCopy, StoryCopyPart, StoryCopySummary } from '../api/types'
+import type { StoryCopyPart, StoryCopyResult, StoryCopySummary } from '../api/types'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { forgetStoryCopies } from '../lib/syncClient'
 import { safeExternalUrl } from '../lib/url'
 import { STORY_COPY_SAVED } from './SaveCopyButton'
+import { SendToIntaked } from './SendToIntaked'
 
 const SHOWN_AT_FIRST = 5
 const buttonClass = 'min-h-11 rounded-lg border border-border bg-canvas px-3 text-[13px] font-medium text-prose transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt disabled:opacity-50 sm:min-h-9'
@@ -151,7 +152,8 @@ interface CopyContentsProps {
 }
 
 function CopyContents({ summary, isOffline, onTagSelect, onNewVersion, onDeleted }: CopyContentsProps): JSX.Element {
-  const [copy, setCopy] = useState<StoryCopy | null>(null)
+  const [loaded, setLoaded] = useState<StoryCopyResult | null>(null)
+  const copy = loaded?.copy
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -159,7 +161,7 @@ function CopyContents({ summary, isOffline, onTagSelect, onNewVersion, onDeleted
   useEffect(() => {
     const controller = new AbortController()
     apiClient.getStoryCopy(summary.id, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) setCopy(result) })
+      .then((result) => { if (!controller.signal.aborted) setLoaded(result) })
       .catch(() => {
         if (!controller.signal.aborted) {
           setNotice(isOffline ? 'Open this copy once while online to read it offline.' : 'This copy couldn’t load. Close it and try again.')
@@ -209,6 +211,7 @@ function CopyContents({ summary, isOffline, onTagSelect, onNewVersion, onDeleted
           ) : null}
           <PartList title="Sources" parts={copy.sources} match={summary.match} />
           <PartList title="Reactions" parts={copy.reactions} match={summary.match} />
+          <SendToIntaked copyId={copy.id} sent={loaded.sent} disabled={isOffline} buttonClass={buttonClass} className="mt-3 border-t border-border-subtle pt-3" />
         </>
       ) : notice ? null : <p role="status" className="text-sm text-muted">Loading copy…</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">

@@ -72,13 +72,16 @@ async function waitForHealth(url, timeoutMs = 20_000) {
   throw new Error(`Edition health check failed at ${url}: ${lastErr}`);
 }
 
-function serverEnv(listenAddr, llmBaseURL) {
+function serverEnv(listenAddr, llmBaseURL, intakedURL) {
   return {
     ...process.env,
     EDITION_DB_PATH: dbPath,
     EDITION_ARCHIVE_DIR: archiveDir,
     EDITION_FEATURE_LIST_VIEW: "true",
     EDITION_FEATURE_STORY_COPIES: "true",
+    EDITION_FEATURE_INTAKED: "true",
+    EDITION_INTAKED_URL: intakedURL ?? "",
+    EDITION_INTAKED_AUTH_TOKEN: "fixture",
     EDITION_FEATURE_SOCIAL_MOST_SHARED: "true",
     EDITION_FEATURE_SOCIAL_BRIEF: "true",
     EDITION_FEATURE_AI_HEADLINES: "true",
@@ -463,6 +466,27 @@ async function main() {
 
   seedFixtureDB();
 
+  // Stands in for intaked. It refuses each copy once, so a journey can try again.
+  const refused = new Set();
+  const intaked = createServer(async (req, res) => {
+    let requestBody = "";
+    for await (const chunk of req) requestBody += chunk;
+    if (req.method !== "POST" || req.url !== "/ingest" || req.headers.authorization !== "Bearer fixture") {
+      res.writeHead(401).end();
+      return;
+    }
+    const id = JSON.parse(requestBody).source_id;
+    if (!refused.has(id)) {
+      refused.add(id);
+      res.writeHead(422).end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+      success: true, data: { canonical_id: `edition:${id}`, document_id: "fixture-document", status: "created" },
+    }));
+  });
+  await new Promise((resolve) => intaked.listen(0, "127.0.0.1", resolve));
+
   const provider = createServer(async (req, res) => {
     if (req.method !== "POST" || req.url !== "/responses") {
       res.writeHead(404).end();
@@ -487,7 +511,7 @@ async function main() {
 
   const liveProc = spawn(bin, ["serve"], {
     cwd: runDir,
-    env: serverEnv(addr, llmBaseURL),
+    env: serverEnv(addr, llmBaseURL, `http://127.0.0.1:${intaked.address().port}`),
     stdio: "inherit",
   });
 
@@ -499,6 +523,7 @@ async function main() {
 
   liveProc.on("exit", (code) => {
     provider.close();
+    intaked.close();
     cleanup();
     process.exit(code ?? 0);
   });

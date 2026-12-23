@@ -167,6 +167,17 @@ everything again.
   articles you tagged. Remove a tag from the same place. A tag with no stories leaves
   the list.
 
+## J10 — Send a story copy to intaked
+
+- **Who** A reader who wants to find a story outside Edition.
+- **Start** Save a story copy, with `EDITION_FEATURE_INTAKED`, an intaked address
+  and a key set on the server.
+- **Steps** Select **Send to intaked**, right after saving or on a copy in **Saved**.
+- **What they see** **Sent to intaked** with a link to the document. If it did not
+  arrive, Edition says why and offers **Try again**. The copy remembers the result.
+  Nothing is sent until the reader asks. Notes and tags never leave Edition. A very
+  long story says that intaked's keyword search can miss the end.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.
