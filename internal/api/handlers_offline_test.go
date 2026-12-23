@@ -4,12 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/obra/edition/internal/api"
+	"github.com/obra/edition/internal/feeds"
 	"github.com/obra/edition/internal/model"
+	"github.com/obra/edition/internal/service"
 )
 
 func offlineJSON(t *testing.T, resp *http.Response, out any) {
@@ -272,5 +276,99 @@ func TestOfflineBoundedChanges(t *testing.T) {
 	}
 	if next := app.offlinePage(t, delta.NextCursor); next.HasMore || len(next.Changes) != 0 {
 		t.Fatal("unchanged library produced more data")
+	}
+}
+
+func TestOfflinePollingAndPruning(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	ctx := t.Context()
+	var version atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		v := version.Load()
+		w.Header().Set("Content-Type", "application/atom+xml")
+		fmt.Fprintf(w, `<feed xmlns="http://www.w3.org/2005/Atom"><title>Daily</title>
+         <entry><id>same-source</id><title>Edition %d</title><updated>%s</updated>
+         <link href="https://unit.invalid/post"/><content>Content %d</content></entry></feed>`,
+			v, time.Now().UTC().Add(time.Duration(v)*time.Hour).Truncate(time.Hour).Format(time.RFC3339), v)
+	}))
+	defer srv.Close()
+	f := app.seedFeed(t, ctx, srv.URL, srv.URL)
+	poller := feeds.NewPoller(app.db, srv.Client(), nil, 1)
+	page := app.offlinePage(t, "")
+	next := func() {
+		page = app.offlinePage(t, page.NextCursor)
+	}
+	poll := func(v int32) {
+		version.Store(v)
+		if err := poller.PollFeedNow(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		next()
+	}
+	poll(1)
+	if len(page.Changes) != 2 || page.Changes[0].Article == nil || page.Changes[1].Feed.Title != "Daily" || page.Changes[1].Feed.UnreadCount != 1 {
+		t.Fatalf("new entry: %+v", page.Changes)
+	}
+	original := page.Changes[0]
+	poll(2)
+	if len(page.Changes) != 1 || page.Changes[0].ID != original.ID || page.Changes[0].Article.Title != "Edition 2" ||
+		page.Changes[0].Article.ContentVersion == original.Article.ContentVersion || page.Changes[0].Article.ReadRevision != 0 {
+		t.Fatalf("edited entry: %+v", page.Changes)
+	}
+	poll(2)
+	if len(page.Changes) != 0 {
+		t.Fatal("unchanged poll moved the cursor")
+	}
+	result, err := service.NewRetentionService(app.db).Prune(ctx, service.PruneOptions{UnreadArticleDays: 1, Now: time.Now().Add(72 * time.Hour)})
+	if err != nil || result.ArticlesDeleted != 1 {
+		t.Fatalf("prune: %+v %v", result, err)
+	}
+	poll(3)
+	if len(page.Changes) != 2 || page.Changes[0].ID <= original.ID {
+		t.Fatalf("reused pruned id: %+v", page.Changes)
+	}
+	stale := []model.OfflineRead{{ArticleID: original.ID, ReadRevision: &original.Article.ReadRevision}}
+	if row := app.offlineResults(t, page.OfflineLibrary, "read", stale)[0]; row.Status != "missing" || app.articleReadState(t, ctx, page.Changes[0].ID) {
+		t.Fatal("read of pruned source affected the replacement")
+	}
+}
+
+func TestOfflineMetadataChanges(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	ctx := t.Context()
+	f := app.seedFeed(t, ctx, "https://unit.invalid", "One")
+	id := app.seedArticle(t, ctx, f, "a", time.Now(), false)
+	page := app.offlinePage(t, "")
+	next := func() model.OfflineItem {
+		page = app.offlinePage(t, page.NextCursor)
+		if len(page.Changes) != 1 {
+			t.Fatalf("changes: %+v", page.Changes)
+		}
+		return page.Changes[0]
+	}
+	decodeAPIResponse(t, app.requestJSON(t, "POST", fmt.Sprintf("/api/articles/%d/save", id), map[string]bool{"is_saved": true}), 200, nil)
+	if row := next().Article; !row.IsSaved || row.SavedAt == "" || row.ReadRevision != 0 {
+		t.Fatalf("saved: %+v", row)
+	}
+	app.offlineExec(t, "INSERT INTO categories(id,name) VALUES(10,'News')")
+	app.offlineExec(t, "UPDATE feeds SET title='Two',category_id=10 WHERE id=?", f)
+	if row := next().Feed; row.Title != "Two" || row.Category != "News" {
+		t.Fatalf("feed: %+v", row)
+	}
+	app.offlineExec(t, "UPDATE categories SET name='Updates' WHERE id=10")
+	if row := next().Feed; row.Category != "Updates" {
+		t.Fatalf("category: %+v", row)
+	}
+	group := app.seedCluster(t, ctx, "Story", id)
+	if row := next().Article; row.ClusterID != group || row.Headline != "Story" {
+		t.Fatalf("group: %+v", row)
+	}
+	app.offlineExec(t, "UPDATE story_clusters SET headline='Another' WHERE id=?", group)
+	if row := next().Article; row.Headline != "Another" {
+		t.Fatalf("headline: %+v", row)
+	}
+	app.offlineExec(t, "DELETE FROM story_clusters WHERE id=?", group)
+	if row := next().Article; row.ClusterID != 0 || row.Headline != "" {
+		t.Fatalf("ungrouped: %+v", row)
 	}
 }

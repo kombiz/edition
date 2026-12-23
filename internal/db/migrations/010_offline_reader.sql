@@ -38,7 +38,10 @@ CREATE TRIGGER offline_feed_add AFTER INSERT ON feeds
 BEGIN
     INSERT INTO offline_items(feed_id) VALUES (NEW.id);
 END;
+-- Polls can assign title to its existing value on every successful fetch.
 CREATE TRIGGER offline_feed_change AFTER UPDATE OF title, kind, category_id, unsubscribed_at ON feeds
+WHEN OLD.title != NEW.title OR OLD.kind != NEW.kind
+  OR OLD.category_id IS NOT NEW.category_id OR OLD.unsubscribed_at IS NOT NEW.unsubscribed_at
 BEGIN
     INSERT INTO offline_items(feed_id) VALUES (NEW.id)
     ON CONFLICT(feed_id) DO UPDATE SET seq = excluded.seq;
