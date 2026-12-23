@@ -97,12 +97,11 @@ export function StoryRow({
             <span aria-hidden="true" className="shrink-0 md:hidden">·</span>
             <time dateTime={item.published_at} className="shrink-0 tabular-nums md:hidden">{formatAge(item.published_at)}</time>
             {newCount > 0 ? <span className="shrink-0 font-semibold text-cobalt md:hidden">{newCount} new</span> : null}
-            {item.tag_match ? <TagMatch match={item.tag_match} className="min-w-0 max-w-[60%] shrink-0 truncate md:hidden" /> : null}
           </div>
 
           <div className="hidden items-center gap-2 md:col-start-4 md:row-start-1 md:flex">
             {newCount > 0 ? <span className="shrink-0 text-[12px] font-semibold text-cobalt">{newCount} new</span> : null}
-            {item.tag_match ? <TagMatch match={item.tag_match} className="max-w-52 truncate" /> : tag ? (
+            {item.tag_match ? <TagMatch match={item.tag_match} className="hidden max-w-52 truncate lg:block" /> : tag ? (
               <button
                 type="button"
                 onClick={() => onTagSelect?.(tag)}
@@ -137,6 +136,8 @@ export function StoryRow({
               </button>
             )}
           </div>
+          {/* Below lg the headline needs the width, so the reason gets its own line. */}
+          {item.tag_match ? <TagMatch match={item.tag_match} className="col-start-2 min-w-0 truncate md:col-start-3 md:pb-2 lg:hidden" /> : null}
           {item.match ? <CommentMatch match={item.match} className="col-start-2 md:col-start-3 md:pb-2" /> : null}
         </div>
       </SwipeRowFrame>

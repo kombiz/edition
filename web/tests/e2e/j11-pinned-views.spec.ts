@@ -48,6 +48,15 @@ test("J11 — Pin a view and come back to it @smoke", async ({ page, baseURL }) 
   await expect(pinButton).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await shot("list");
+  if (!phone) {
+    // On a tablet the reason must leave room for the headline.
+    await page.setViewportSize({ width: 768, height: 800 });
+    await expect(results.getByText("Matches AI tag ai-safety-lawsuit", { exact: true }).filter({ visible: true })).toHaveCount(1);
+    const headline = results.getByRole("heading", { name: single });
+    expect((await headline.boundingBox())!.width).toBeGreaterThan(200);
+    await shot("tablet");
+    await page.setViewportSize({ width, height: 800 });
+  }
 
   // It is still there on another visit, with the same subject, filter and order.
   await page.reload();

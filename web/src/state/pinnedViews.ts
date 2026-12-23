@@ -30,7 +30,8 @@ export interface PinnedViews {
   /** Null until the list loads. A failed load keeps the last list. */
   views: PinnedView[] | null
   busy: boolean
-  failed: boolean
+  /** The view whose pin could not be saved. */
+  failed: ViewShape | null
   toggle: (view: ViewShape) => Promise<void>
 }
 
@@ -38,7 +39,7 @@ export interface PinnedViews {
 export function usePinnedViews(enabled: boolean, subjects: string): PinnedViews {
   const [views, setViews] = useState<PinnedView[] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<ViewShape | null>(null)
   const loading = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -54,14 +55,15 @@ export function usePinnedViews(enabled: boolean, subjects: string): PinnedViews 
   const toggle = useCallback(async (view: ViewShape) => {
     if (busy || !views) return
     const pinned = views.find((candidate) => sameView(candidate, view))
-    // A slower load must not undo this change.
-    loading.current?.abort()
     setBusy(true)
-    setFailed(false)
+    setFailed(null)
     try {
-      setViews(await (pinned ? apiClient.unpinView(pinned.id) : apiClient.pinView(view)))
+      const next = await (pinned ? apiClient.unpinView(pinned.id) : apiClient.pinView(view))
+      // A load that started before this answer must not undo it.
+      loading.current?.abort()
+      setViews(next)
     } catch {
-      setFailed(true)
+      setFailed(view)
     } finally {
       setBusy(false)
     }

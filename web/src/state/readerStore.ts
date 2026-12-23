@@ -982,7 +982,9 @@ export function useReaderStore(
       const sortBeforeView = sortBeforeViewRef.current
       if (view) {
         const { scope: from, sort: current = 'ranked' } = streamQueryRef.current
-        sortBeforeViewRef.current = sortBeforeView ?? (from === 'saved' || from === 'tracked' ? 'ranked' : current)
+        // Saved, Tracked and Most shared bring an order that belongs only there.
+        sortBeforeViewRef.current = sortBeforeView ??
+          (from === 'saved' || from === 'tracked' || current === 'shares' ? 'ranked' : current)
         setSortState(view.sort)
         return
       }
@@ -1034,6 +1036,10 @@ export function useReaderStore(
     itemsRef.current = []
     setItems([])
     setTagState(nextTag)
+    if (sortBeforeViewRef.current) {
+      setSortState(scopeRef.current === 'saved' ? 'chrono' : sortBeforeViewRef.current)
+      sortBeforeViewRef.current = null
+    }
   }, [tag])
 
   const refreshSidebar = useCallback(async () => {

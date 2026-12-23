@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../api/client'
 import type { PinnedView } from '../api/types'
-import { pinnableView, usePinnedViews } from '../state/pinnedViews'
+import { pinnableView, usePinnedViews, type ViewShape } from '../state/pinnedViews'
 import { PinViewButton } from './PinViewButton'
 
 const energy: PinnedView = { id: 3, scope: 'all', tag: 'energy', filter: 'unread', sort: 'ranked' }
@@ -11,15 +11,15 @@ const view = pinnableView({ scope: 'all', scopeId: null, tag: 'energy', filter: 
 
 afterEach(() => vi.restoreAllMocks())
 
-function Harness({ enabled = true }: { enabled?: boolean }) {
-  return <PinViewButton view={view} pins={usePinnedViews(enabled, 'a')} />
+function Harness({ enabled = true, open = view }: { enabled?: boolean; open?: ViewShape }) {
+  return <PinViewButton view={open} pins={usePinnedViews(enabled, 'a')} />
 }
 
 it('pins the open view, removes it, and says when saving fails', async () => {
   vi.spyOn(apiClient, 'getPinnedViews').mockResolvedValue([])
   const pin = vi.spyOn(apiClient, 'pinView').mockResolvedValue([energy])
   const unpin = vi.spyOn(apiClient, 'unpinView').mockRejectedValueOnce(new Error('down')).mockResolvedValue([])
-  render(<Harness />)
+  const { rerender } = render(<Harness />)
   const button = await screen.findByRole('button', { name: 'Pin this view' })
   expect(button).toHaveAttribute('aria-pressed', 'false')
   await userEvent.click(button)
@@ -28,6 +28,10 @@ it('pins the open view, removes it, and says when saving fails', async () => {
   await userEvent.click(button)
   expect(screen.getByRole('status')).toHaveTextContent('Couldn’t save this pin. Try again.')
   expect(button).toHaveAttribute('aria-pressed', 'true')
+  // The notice belongs to that view only.
+  rerender(<Harness open={{ ...view, tag: 'ferries' }} />)
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  rerender(<Harness />)
   await userEvent.click(button)
   expect(unpin).toHaveBeenLastCalledWith(3)
   expect(button).toHaveAttribute('aria-pressed', 'false')
@@ -43,15 +47,18 @@ it('stays hidden while pins are off or not loaded', async () => {
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
 })
 
-it('ignores a slow load that would undo a new pin', async () => {
+it.each(['before', 'during'])('ignores a slow load that started %s a new pin', async (when) => {
   let finishLoad: (views: PinnedView[]) => void = () => {}
+  let finishPin: (views: PinnedView[]) => void = () => {}
   vi.spyOn(apiClient, 'getPinnedViews').mockResolvedValueOnce([])
     .mockImplementationOnce(() => new Promise((resolve) => { finishLoad = resolve }))
-  vi.spyOn(apiClient, 'pinView').mockResolvedValue([energy])
+  vi.spyOn(apiClient, 'pinView').mockImplementation(() => new Promise((resolve) => { finishPin = resolve }))
   const { result, rerender } = renderHook(({ subjects }) => usePinnedViews(true, subjects), { initialProps: { subjects: 'a' } })
   await waitFor(() => expect(result.current.views).toEqual([]))
-  rerender({ subjects: 'b' })
-  await act(() => result.current.toggle(view))
+  if (when === 'before') rerender({ subjects: 'b' })
+  act(() => { void result.current.toggle(view) })
+  if (when === 'during') rerender({ subjects: 'b' })
+  await act(async () => finishPin([energy]))
   await act(async () => finishLoad([]))
   expect(result.current.views).toEqual([energy])
 })

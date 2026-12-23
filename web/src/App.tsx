@@ -373,12 +373,13 @@ function Reader({
   const features = useFeatures()
   const activeTag = features.ai_tags ? store.tag : ''
   // Pins are named after topics, feeds and tags, so a change there loads them again.
+  // Sorted, because the sidebar reorders topics as stories are read.
   const pinSubjects = useMemo(() => JSON.stringify([
     tagRulesVersion,
-    store.sidebar?.topics.map(({ id, name }) => [id, name]),
-    store.sidebar?.feeds.map(({ id, title }) => [id, title]),
+    store.sidebar?.topics.map(({ id, name }) => `${id} ${name}`).sort(),
+    store.sidebar?.feeds.map(({ id, title }) => `${id} ${title}`).sort(),
   ]), [store.sidebar, tagRulesVersion])
-  const pins = usePinnedViews(features.pinned_views && !store.isOffline, pinSubjects)
+  const pins = usePinnedViews(features.pinned_views && !store.isOffline && store.sidebar !== null, pinSubjects)
   const currentView = pinnableView({ scope, scopeId, tag: activeTag, filter, sort, query })
   const pinButton = currentView ? <PinViewButton view={currentView} pins={pins} /> : null
   const showMostShared = scope === 'social' && features.social_most_shared

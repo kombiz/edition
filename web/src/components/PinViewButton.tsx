@@ -18,7 +18,7 @@ export function PinViewButton({ view, pins }: { view: ViewShape; pins: PinnedVie
         {pinned ? <IconCheck className="h-3.5 w-3.5" aria-hidden="true" /> : null}
         Pin this view
       </button>
-      <span role="status" className="text-xs text-crimson empty:hidden">{pins.failed ? 'Couldn’t save this pin. Try again.' : ''}</span>
+      <span role="status" className="text-xs text-crimson empty:hidden">{pins.failed && sameView(pins.failed, view) ? 'Couldn’t save this pin. Try again.' : ''}</span>
     </span>
   )
 }

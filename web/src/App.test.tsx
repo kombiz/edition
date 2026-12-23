@@ -3387,6 +3387,14 @@ describe('App', () => {
     expect(lastStream()).not.toHaveProperty('tag')
     expect(pin).not.toHaveAttribute('aria-current')
     expect(screen.queryByRole('button', { name: 'Pin this view' })).not.toBeInTheDocument()
+
+    // Clearing the tag leaves the pin too.
+    fireEvent.click(pin)
+    await waitFor(() => expect(lastStream()).toMatchObject({ tag: 'energy', sort: 'chrono' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear tag filter: energy' }))
+    await waitFor(() => expect(lastStream()).toMatchObject({ scope: 'all', filter: 'unread', sort: 'ranked' }))
+    expect(lastStream()).not.toHaveProperty('tag')
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/pinned-views')).toHaveLength(1)
   })
 
   describe('List: open a story in place', () => {
