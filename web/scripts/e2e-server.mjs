@@ -495,8 +495,8 @@ async function main() {
 
   // Stands in for a Karakeep list with RSS on. The first page is new. The
   // second is the ferry story, which the reader already read in another feed.
-  // Two days old, so it never leads a list that another journey reads.
-  const sharedAt = new Date(Date.now() - 2 * 24 * 60 * 60_000).toUTCString();
+  // Old enough never to lead a list, new enough for its first page.
+  const sharedAt = new Date(Date.now() - 6 * 60 * 60_000).toUTCString();
   const shares = createServer((req, res) => {
     // Each run adds its own number, so a repeated run gets a new feed.
     if (!req.url?.startsWith("/shares.xml?token=fixture&run=")) {

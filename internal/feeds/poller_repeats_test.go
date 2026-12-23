@@ -106,17 +106,20 @@ func TestPollerKeepsEntriesOfASharedAddressUnread(t *testing.T) {
 	read(repeatsArticle(t, d, other, "https://tool.example/changelog"))
 	read(repeatsArticle(t, d, other, "https://app.example/changelog"))
 	repeatsArticle(t, d, other, "https://app.example/changelog")
+	read(repeatsArticle(t, d, other, "https://notes.example/changelog"))
 	read(repeatsArticle(t, d, other, "https://news.example/"))
 	read(repeatsArticle(t, d, other, "https://news.example/story"))
 	feed.items = append(feed.items,
 		[3]string{"v2", "Version 2", "https://tool.example/changelog"},
 		[3]string{"app", "App version 2", "https://app.example/changelog"},
+		[3]string{"notes2", "Notes 2", "https://notes.example/changelog"},
+		[3]string{"notes1", "Notes 1", "https://notes.example/changelog"},
 		[3]string{"home", "Home", "https://news.example/"},
 		[3]string{"story", "Story", "https://news.example/story"})
 	poll()
 	got := repeatsState(t, d, feed.id)
-	if len(got) != 5 || got["v1"] || got["v2"] || got["app"] || got["home"] || !got["story"] {
-		t.Errorf("read = %v, want five articles with only story read", got)
+	if len(got) != 7 || got["v1"] || got["v2"] || got["app"] || got["notes1"] || got["notes2"] || got["home"] || !got["story"] {
+		t.Errorf("read = %v, want seven articles with only story read", got)
 	}
 }
 

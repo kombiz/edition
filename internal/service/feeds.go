@@ -154,7 +154,8 @@ func (e discoveryError) Error() string {
 }
 
 // CreateFeed subscribes to url, reactivating an unsubscribed feed with that
-// URL instead of failing. A blank title falls back to the URL itself, and a
+// URL instead of failing. A blank title keeps the old one there. For a new feed
+// it falls back to the URL itself until the first poll, and a
 // successful create triggers an immediate background poll when a poller is
 // configured.
 func (s *FeedService) CreateFeed(ctx context.Context, url string, title string, categoryID *int64) (*model.Feed, error) {
@@ -170,7 +171,7 @@ func (s *FeedService) CreateFeed(ctx context.Context, url string, title string, 
 	var id int64
 	err := s.db.WriteQueryRow(ctx, `
 		UPDATE feeds
-		SET unsubscribed_at = NULL, paused = 0, title = ?,
+		SET unsubscribed_at = NULL, paused = 0, title = COALESCE(NULLIF(?, url), title),
 		    category_id = COALESCE(?, category_id),
 		    error_count = 0, last_error = NULL, next_poll_at = NULL,
 		    etag = NULL, last_modified = NULL

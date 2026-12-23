@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/obra/edition/internal/db"
@@ -59,6 +60,14 @@ func TestReadPagesStayReadInAnotherFeed(t *testing.T) {
 	check(mutations.SetArticleRead(ctx, undone, true))
 	check(mutations.SetArticleRead(ctx, undone, false))
 
+	// Set back to unread in a list, then cleared with everything else.
+	relisted := add(other, "relisted")
+	check(mutations.SetArticleRead(ctx, relisted, true))
+	_, err = mutations.SetArticlesReadBulk(ctx, []int64{relisted}, false)
+	check(err)
+	_, err = mutations.SetArticlesReadBulk(ctx, []int64{relisted}, true)
+	check(err)
+
 	// Unsubscribing clears the one story this feed has left.
 	gone := seedFeed(t, d, "Gone")
 	add(gone, "unsubscribed")
@@ -73,7 +82,7 @@ func TestReadPagesStayReadInAnotherFeed(t *testing.T) {
 	exec(`UPDATE articles SET is_read = 1, read_at = NULL WHERE id = ?`, add(other, "imported"))
 	add(other, "unread")
 
-	names := []string{"read", "group", "saved", "undone", "unsubscribed", "cleared", "imported", "unread", "new"}
+	names := []string{"read", "group", "saved", "undone", "relisted", "unsubscribed", "cleared", "imported", "unread", "new"}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `<?xml version="1.0"?><rss version="2.0"><channel><title>Shares</title>`)
 		for _, name := range names {
@@ -118,5 +127,39 @@ func TestReadPagesStayReadInAnotherFeed(t *testing.T) {
 	exec(`UPDATE articles SET is_read = 0, read_at = NULL WHERE feed_id = ? AND guid = 'read'`, shares)
 	if read()["read"] {
 		t.Error("another poll marked a page read again")
+	}
+}
+
+// A feed address can hold a secret. Subscribing again without a title must not
+// put it in the feed's name, which reaches the model with the old articles.
+func TestSubscribingAgainKeepsTheFeedName(t *testing.T) {
+	ctx := context.Background()
+	d := db.NewTestDB(t)
+	const address = "https://keep.example/rss?token=hush"
+	codec := feeds.NewOPMLService(d)
+	svc := service.NewFeedService(d, nil, nil, codec)
+	feed, err := svc.CreateFeed(ctx, address, "Shares", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, again := range map[string]func(title string) error{
+		"add feed": func(title string) error { _, err := svc.CreateFeed(ctx, address, title, nil); return err },
+		"import": func(title string) error {
+			_, err := codec.ImportOPML(ctx, strings.NewReader(`<opml version="2.0"><body><outline text="`+title+`" xmlUrl="`+address+`"/></body></opml>`))
+			return err
+		},
+	} {
+		for _, step := range [][2]string{{"", "Shares"}, {"Renamed", "Renamed"}, {"Shares", "Shares"}} {
+			if err := svc.DeleteFeed(ctx, feed.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := again(step[0]); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			var title string
+			if err := d.QueryRow(ctx, `SELECT title FROM feeds WHERE id = ? AND unsubscribed_at IS NULL`, feed.ID).Scan(&title); err != nil || title != step[1] {
+				t.Errorf("%s with title %q: name = %q, %v; want %q", name, step[0], title, err, step[1])
+			}
+		}
 	}
 }

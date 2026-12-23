@@ -1786,14 +1786,16 @@ func TestMigrate909RetriesStoryEnrichment(t *testing.T) {
 }
 
 // Only stories the reader read one at a time count as read, not bulk clears,
-// imports or bookmarks stored as read.
+// unsubscribing, imports or bookmarks stored as read.
 func TestMigrate913FindsStoriesThatWereRead(t *testing.T) {
 	ctx, cancel := testContext(t)
 	defer cancel()
 	d := db.NewTestDB(t)
 	for _, sql := range []string{
-		`INSERT INTO feeds (id, url, title) VALUES (900, 'https://a.example/rss', 'A')`,
+		`INSERT INTO feeds (id, url, title, unsubscribed_at) VALUES (900, 'https://a.example/rss', 'A', NULL), (901, 'https://b.example/rss', 'B', '2026-12-07')`,
 		`INSERT INTO articles (id, feed_id, guid, url, title, published_at, fetched_at, is_read, read_at) VALUES
+			(10, 901, 'ten', 'https://b.example/10', 'Unsubscribed', '2026-12-01', '2026-12-02', 1, '2026-12-07'),
+			(11, 901, 'eleven', 'https://b.example/11', 'Read before that', '2026-12-01', '2026-12-02', 1, '2026-12-06T12:00'),
 			(1, 900, 'one', 'https://a.example/1', 'Read alone', '2026-12-01', '2026-12-02', 1, '2026-12-03'),
 			(2, 900, 'two', 'https://a.example/2', 'Read as a story', '2026-12-01', '2026-12-02', 1, '2026-12-04'),
 			(3, 900, 'three', 'https://a.example/3', 'Read as a story', '2026-12-01', '2026-12-02', 1, '2026-12-04'),
@@ -1815,7 +1817,7 @@ func TestMigrate913FindsStoriesThatWereRead(t *testing.T) {
 	if err := db.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	if got := queryString(t, ctx, d, `SELECT group_concat(id, ' ') FROM (SELECT id FROM articles WHERE read_story = 1 ORDER BY id)`); got != "1 2 3" {
-		t.Errorf("read stories = %q, want 1 2 3", got)
+	if got := queryString(t, ctx, d, `SELECT group_concat(id, ' ') FROM (SELECT id FROM articles WHERE read_story = 1 ORDER BY id)`); got != "1 2 3 11" {
+		t.Errorf("read stories = %q, want 1 2 3 11", got)
 	}
 }

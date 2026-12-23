@@ -13,4 +13,7 @@ WHERE is_read = 1 AND read_at <> fetched_at AND read_at <> published_at
     WHERE a.is_read = 1 AND a.read_at IS NOT NULL
     GROUP BY a.read_at
     HAVING COUNT(DISTINCT COALESCE('story ' || m.cluster_id, 'article ' || a.id)) = 1
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM feeds f WHERE f.id = articles.feed_id AND f.unsubscribed_at = articles.read_at
   );

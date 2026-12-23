@@ -130,7 +130,7 @@ func (s *OPMLService) ImportOPML(ctx context.Context, r io.Reader) (int, error) 
 			    next_poll_at = NULL,
 			    etag = NULL,
 			    last_modified = NULL,
-			    title = CASE WHEN ? <> '' THEN ? ELSE title END,
+			    title = CASE WHEN ? NOT IN ('', url) THEN ? ELSE title END,
 			    site_url = CASE WHEN ? <> '' THEN ? ELSE site_url END,
 			    category_id = COALESCE(?, category_id)
 			WHERE url = ? AND kind NOT IN ('manual', 'social') AND unsubscribed_at IS NOT NULL`,

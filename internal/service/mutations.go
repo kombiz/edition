@@ -233,7 +233,8 @@ func (s *MutationService) markStreamRead(ctx context.Context, scope string, scop
 }
 
 // SetArticlesReadBulk marks exactly the given articles read or unread and
-// returns the number of rows affected. An empty id list is a no-op returning
+// returns the number of rows affected. A list can hold many stories, so marking
+// it read does not count as reading them. An empty id list is a no-op returning
 // zero.
 func (s *MutationService) SetArticlesReadBulk(ctx context.Context, articleIDs []int64, isRead bool) (int, error) {
 	if len(articleIDs) == 0 {
@@ -247,10 +248,11 @@ func (s *MutationService) SetArticlesReadBulk(ctx context.Context, articleIDs []
 	tag, err := s.db.Exec(ctx, `
 		UPDATE articles
 		SET is_read = ?,
+			read_story = CASE WHEN ? THEN read_story ELSE 0 END,
 			read_at = ?,
 			state_updated_at = ?
 		WHERE id IN (SELECT value FROM json_each(?))`,
-		isRead, readAt, now, db.JSONInt64s(articleIDs))
+		isRead, isRead, readAt, now, db.JSONInt64s(articleIDs))
 	if err != nil {
 		return 0, fmt.Errorf("set %d articles read=%t: %w", len(articleIDs), isRead, err)
 	}

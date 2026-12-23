@@ -182,6 +182,12 @@ func (p *Poller) PollFeedNow(ctx context.Context, feedID int64) error {
 			newArticles = append(newArticles, article)
 		}
 	}
+	// Only now is it known whether this poll repeats an address.
+	for _, article := range newArticles {
+		if err := p.keepReadPageRead(ctx, tx, article); err != nil {
+			return err
+		}
+	}
 
 	// A feed without a title is named after its site, not its full address.
 	title := cmp.Or(parsed.Title, siteName(feed.url))
@@ -311,8 +317,9 @@ func (p *Poller) pollDueFeeds(ctx context.Context) {
 
 // pollNewArticle is one inserted article that still needs a follow-up job.
 type pollNewArticle struct {
-	id          int64
-	contentText string
+	id           int64
+	canonicalURL string
+	contentText  string
 }
 
 // insertArticle maps one feed item to an article row, inserting it unless the
@@ -394,17 +401,14 @@ func (p *Poller) insertArticle(ctx context.Context, tx db.DBTX, feedID int64, fe
 	if err != nil {
 		return pollNewArticle{}, false, fmt.Errorf("insert article %q: %w", guid, err)
 	}
-	if err := p.keepReadPageRead(ctx, tx, articleID, CanonicalizeURL(articleURL), now); err != nil {
-		return pollNewArticle{}, false, err
-	}
-	return pollNewArticle{id: articleID, contentText: contentText}, true, nil
+	return pollNewArticle{id: articleID, canonicalURL: CanonicalizeURL(articleURL), contentText: contentText}, true, nil
 }
 
 // keepReadPageRead marks a new article read when the reader already read the
 // same page in another feed. When any feed has several entries at this address,
 // such as a changelog, the address does not name one story and proves nothing.
-func (p *Poller) keepReadPageRead(ctx context.Context, tx db.DBTX, articleID int64, canonicalURL string, now time.Time) error {
-	if !IsSpecificStoryURL(canonicalURL) {
+func (p *Poller) keepReadPageRead(ctx context.Context, tx db.DBTX, article pollNewArticle) error {
+	if !IsSpecificStoryURL(article.canonicalURL) {
 		return nil
 	}
 	_, err := tx.Exec(ctx, `
@@ -420,9 +424,9 @@ func (p *Poller) keepReadPageRead(ctx context.Context, tx db.DBTX, articleID int
 			SELECT 1 FROM articles entry
 			WHERE entry.canonical_url = articles.canonical_url
 			GROUP BY +entry.feed_id HAVING COUNT(*) > 1
-		  )`, db.FormatTime(now), articleID)
+		  )`, db.Now(), article.id)
 	if err != nil {
-		return fmt.Errorf("keep read page %d read: %w", articleID, err)
+		return fmt.Errorf("keep read page %d read: %w", article.id, err)
 	}
 	return nil
 }
