@@ -10,6 +10,7 @@ import { socialApi } from './social'
 import { streamApi } from './stream'
 import { syncApi } from './sync'
 import { topicsApi } from './topics'
+import { viewsApi } from './views'
 
 export { ApiError } from './http'
 export type * from './types'
@@ -28,4 +29,5 @@ export const apiClient = {
   ...streamApi,
   ...syncApi,
   ...topicsApi,
+  ...viewsApi,
 }

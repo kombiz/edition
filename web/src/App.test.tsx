@@ -3359,6 +3359,36 @@ describe('App', () => {
     await waitFor(() => expect(readMutationCalls(fetchMock)).toHaveLength(1))
   })
 
+  it('opens a pinned view as it was saved, then goes back to the usual order', async () => {
+    const fetchMock = await renderFrontPageApp(
+      readerRoutes({
+        'GET /api/features': () => jsonResponse({ ...disabledFeatures, ai_tags: true, pinned_views: true }),
+        'GET /api/pinned-views': () => jsonResponse({ views: [
+          { id: 1, scope: 'all', tag: 'energy', filter: 'unread', sort: 'chrono' },
+          { id: 2, scope: 'saved', tag: 'energy', filter: 'all', sort: 'chrono' },
+        ] }),
+      }),
+    )
+    const lastStream = (): Record<string, string> => {
+      const urls = fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith('/api/stream?'))
+      return Object.fromEntries(new URL(urls.at(-1)!, 'http://edition.test').searchParams)
+    }
+    const sidebar = within(screen.getByTestId('sidebar'))
+    const pin = await sidebar.findByRole('button', { name: 'energy Unread, newest' })
+    fireEvent.click(pin)
+    await waitFor(() => expect(lastStream()).toMatchObject({ scope: 'all', tag: 'energy', filter: 'unread', sort: 'chrono' }))
+    expect(pin).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByRole('button', { name: 'Pin this view' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(sidebar.getByRole('button', { name: 'Saved · energy All, newest' }))
+    await waitFor(() => expect(lastStream()).toMatchObject({ scope: 'saved', tag: 'energy', filter: 'all' }))
+    fireEvent.click(sidebar.getByTestId('scope-all'))
+    await waitFor(() => expect(lastStream()).toMatchObject({ scope: 'all', filter: 'unread', sort: 'ranked' }))
+    expect(lastStream()).not.toHaveProperty('tag')
+    expect(pin).not.toHaveAttribute('aria-current')
+    expect(screen.queryByRole('button', { name: 'Pin this view' })).not.toBeInTheDocument()
+  })
+
   describe('List: open a story in place', () => {
     const openList = async (overrides: Routes = {}) => {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ streamLayout: 'list' }))

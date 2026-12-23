@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { apiClient } from './api/client'
-import type { Article, StreamItem, StreamScope } from './api/types'
+import type { Article, PinnedView, StreamItem, StreamScope } from './api/types'
 import { DeviceApproveScreen } from './components/DeviceApproveScreen'
 import { FollowedUpdates } from './components/FollowedUpdates'
 import { FrontPage } from './components/FrontPage'
@@ -17,6 +17,7 @@ import {
 import { LoginScreen } from './components/LoginScreen'
 import { MobileTabBar } from './components/MobileTabBar'
 import { PasskeyPromptModal } from './components/PasskeyPromptModal'
+import { PinViewButton } from './components/PinViewButton'
 import { QuickSwitcher } from './components/QuickSwitcher'
 import { SaveUrlBar } from './components/SaveUrlBar'
 import { StoryCopies } from './components/StoryCopies'
@@ -51,6 +52,7 @@ import { useThemeSync } from './lib/theme'
 import { safeExternalUrl } from './lib/url'
 import { connectionsSources } from './lib/storySources'
 import { FeaturesContext, useFeatures, useServerFeatures } from './state/features'
+import { pinnableView, sameView, usePinnedViews } from './state/pinnedViews'
 import { useReaderStore } from './state/readerStore'
 import type { ReaderStore } from './state/readerStore'
 
@@ -370,6 +372,15 @@ function Reader({
   const { auth, scope, scopeId, sort, shareWindow, filter, query, refresh } = store
   const features = useFeatures()
   const activeTag = features.ai_tags ? store.tag : ''
+  // Pins are named after topics, feeds and tags, so a change there loads them again.
+  const pinSubjects = useMemo(() => JSON.stringify([
+    tagRulesVersion,
+    store.sidebar?.topics.map(({ id, name }) => [id, name]),
+    store.sidebar?.feeds.map(({ id, title }) => [id, title]),
+  ]), [store.sidebar, tagRulesVersion])
+  const pins = usePinnedViews(features.pinned_views && !store.isOffline, pinSubjects)
+  const currentView = pinnableView({ scope, scopeId, tag: activeTag, filter, sort, query })
+  const pinButton = currentView ? <PinViewButton view={currentView} pins={pins} /> : null
   const showMostShared = scope === 'social' && features.social_most_shared
   const accountEnabled = Boolean(store.auth?.auth_enabled)
   const { items, prefetchArticles, articles } = store
@@ -667,6 +678,13 @@ function Reader({
   function selectScope(nextScope: StreamScope, nextScopeId?: number | null, tag?: string): void {
     pendingConnections.current = null
     store.selectScope(nextScope, nextScopeId ?? null, tag)
+    setMobileOpen(false)
+  }
+
+  function openPinnedView(view: PinnedView): void {
+    pendingConnections.current = null
+    store.setQuery('')
+    store.selectScope(view.scope, view.scope_id ?? null, view.tag ?? '', view)
     setMobileOpen(false)
   }
 
@@ -1434,6 +1452,9 @@ function Reader({
           store.setQuery('')
           selectScope('all', null, tag)
         }}
+        pinnedViews={pins.views}
+        isOpenView={(view) => currentView !== null && sameView(view, currentView)}
+        onOpenView={openPinnedView}
         onTopicFeedback={(topicId, value) =>
           void store.setFeedback('topic', topicId, value)
         }
@@ -2173,15 +2194,18 @@ function Reader({
                   onSaveUrl={(input) => store.saveUrl(input)}
                 />
               ) : null}
-              {features.subject_follows && activeTopic ? (
+              {(features.subject_follows && activeTopic) || (pinButton && pins.views && !activeTag) ? (
                 <div className="safe-px-stream">
-                  <div className="mx-auto max-w-[780px] pt-3">
-                    <SubjectFollowButton key={activeTopic.id} kind="topic" subject={activeTopic.id} label={activeTopic.name} disabled={store.isOffline} />
+                  <div className="mx-auto flex max-w-[780px] flex-wrap items-center gap-2 pt-3">
+                    {features.subject_follows && activeTopic ? (
+                      <SubjectFollowButton key={activeTopic.id} kind="topic" subject={activeTopic.id} label={activeTopic.name} disabled={store.isOffline} />
+                    ) : null}
+                    {activeTag ? null : pinButton}
                   </div>
                 </div>
               ) : null}
               {activeTag ? (
-                <div className={`mx-auto max-w-4xl px-4 pt-3 ${features.subject_follows ? 'flex flex-wrap items-center gap-2' : ''}`}>
+                <div className={`mx-auto max-w-4xl px-4 pt-3 ${features.subject_follows || features.pinned_views ? 'flex flex-wrap items-center gap-2' : ''}`}>
                   <button
                     type="button"
                     aria-label={`Clear tag filter: ${activeTag}`}
@@ -2193,6 +2217,7 @@ function Reader({
                   {features.subject_follows ? (
                     <SubjectFollowButton key={`${activeTag}:${tagRulesVersion}`} kind="tag" subject={activeTag} label={activeTag} disabled={store.isOffline} />
                   ) : null}
+                  {pinButton}
                 </div>
               ) : null}
               {store.scope === 'saved' && features.story_copies ? (

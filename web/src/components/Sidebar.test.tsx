@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   Category,
+  PinnedView,
   SidebarData,
   SidebarFeed,
   SidebarTopic,
@@ -147,6 +148,26 @@ function renderSidebar(overrides: Partial<SidebarProps> = {}) {
 }
 
 describe('Sidebar', () => {
+  it('lists pinned views by subject, filter and order', async () => {
+    const views: PinnedView[] = [
+      { id: 1, scope: 'all', tag: 'energy', filter: 'unread', sort: 'ranked' },
+      { id: 2, scope: 'topic', scope_id: 1, title: 'AI', tag: 'safety', filter: 'all', sort: 'chrono' },
+      { id: 3, scope: 'saved', tag: 'energy', filter: 'all', sort: 'chrono' },
+    ]
+    const onOpenView = vi.fn()
+    renderSidebar({ pinnedViews: views, onOpenView, isOpenView: (view) => view.id === 2 })
+    const rows = within(screen.getByRole('region', { name: 'Pinned' })).getAllByRole('button')
+    expect(rows.map((row) => row.textContent)).toEqual(['energy Unread', 'AI · safety All, newest', 'Saved · energy All, newest'])
+    expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual([null, 'page', null])
+    await userEvent.click(rows[0])
+    expect(onOpenView).toHaveBeenCalledWith(views[0])
+  })
+
+  it('has no Pinned section without pins', () => {
+    renderSidebar({ pinnedViews: [], onOpenView: vi.fn() })
+    expect(screen.queryByRole('region', { name: 'Pinned' })).not.toBeInTheDocument()
+  })
+
   it('shows Front Page as the top scope and selects it', async () => {
     const user = userEvent.setup()
     const props = renderSidebar({ activeScope: 'frontpage' })
