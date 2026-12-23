@@ -223,7 +223,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"004_prompt_settings.sql", "005_read_it_later.sql", "006_feed_unsubscribe.sql",
 		"007_auth_passkeys_device_codes.sql", "008_social_voices_and_links.sql",
 		"009_feedback_social_integration.sql", "900_tracked_stories.sql",
-		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql",
+		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql", "913_read_story.sql",
 	}
 	if len(versions) != len(wantVersions) {
 		t.Fatalf("applied migrations = %v, want %v", versions, wantVersions)
@@ -828,7 +828,7 @@ func TestSchemaColumnInventory(t *testing.T) {
 			"id", "feed_id", "guid", "url", "canonical_url", "linked_urls", "title",
 			"author", "content_html", "content_text", "extracted_html", "extracted_text",
 			"extraction_status", "source_meta", "published_at", "fetched_at", "is_read",
-			"read_at", "is_saved", "saved_at", "state_updated_at", "freshrss_id",
+			"read_at", "is_saved", "saved_at", "state_updated_at", "freshrss_id", "read_story",
 		},
 		"article_links":           {"article_id", "url"},
 		"article_embeddings":      {"article_id", "model", "dims", "embedding", "created_at"},
@@ -1782,5 +1782,40 @@ func TestMigrate909RetriesStoryEnrichment(t *testing.T) {
 	}
 	if got := queryString(t, ctx, d, `SELECT group_concat(id || ':' || status || ':' || attempts || ':' || (run_after < '2099'), ' ') FROM (SELECT * FROM jobs ORDER BY id)`); got != "1:pending:0:1 2:done:1:0 3:failed:5:0" {
 		t.Errorf("jobs = %s", got)
+	}
+}
+
+// Only stories the reader read one at a time count as read, not bulk clears,
+// imports or bookmarks stored as read.
+func TestMigrate913FindsStoriesThatWereRead(t *testing.T) {
+	ctx, cancel := testContext(t)
+	defer cancel()
+	d := db.NewTestDB(t)
+	for _, sql := range []string{
+		`INSERT INTO feeds (id, url, title) VALUES (900, 'https://a.example/rss', 'A')`,
+		`INSERT INTO articles (id, feed_id, guid, url, title, published_at, fetched_at, is_read, read_at) VALUES
+			(1, 900, 'one', 'https://a.example/1', 'Read alone', '2026-12-01', '2026-12-02', 1, '2026-12-03'),
+			(2, 900, 'two', 'https://a.example/2', 'Read as a story', '2026-12-01', '2026-12-02', 1, '2026-12-04'),
+			(3, 900, 'three', 'https://a.example/3', 'Read as a story', '2026-12-01', '2026-12-02', 1, '2026-12-04'),
+			(4, 900, 'four', 'https://a.example/4', 'Cleared', '2026-12-01', '2026-12-02', 1, '2026-12-05'),
+			(5, 900, 'five', 'https://a.example/5', 'Cleared', '2026-12-01', '2026-12-02', 1, '2026-12-05'),
+			(6, 900, 'six', 'https://a.example/6', 'Imported', '2026-12-01', '2026-12-02', 1, '2026-12-01'),
+			(7, 900, 'seven', 'https://a.example/7', 'Bookmark', '2026-12-01', '2026-12-06', 1, '2026-12-06'),
+			(8, 900, 'eight', 'https://a.example/8', 'No time', '2026-12-01', '2026-12-02', 1, NULL),
+			(9, 900, 'nine', 'https://a.example/9', 'Unread', '2026-12-01', '2026-12-02', 0, NULL)`,
+		`INSERT INTO story_clusters (id, headline, first_published_at, last_published_at) VALUES (1, 'Story', '2026-12-01', '2026-12-01')`,
+		`INSERT INTO story_cluster_articles (cluster_id, article_id) VALUES (1, 2), (1, 3)`,
+		`ALTER TABLE articles DROP COLUMN read_story`,
+		`DELETE FROM schema_migrations WHERE version = '913_read_story.sql'`,
+	} {
+		if _, err := d.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if got := queryString(t, ctx, d, `SELECT group_concat(id, ' ') FROM (SELECT id FROM articles WHERE read_story = 1 ORDER BY id)`); got != "1 2 3" {
+		t.Errorf("read stories = %q, want 1 2 3", got)
 	}
 }

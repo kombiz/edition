@@ -2,6 +2,7 @@ package feeds
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -67,14 +68,6 @@ func repeatsArticle(t *testing.T, d *db.DB, feedID int64, page string) int64 {
 		feedID, page, page, CanonicalizeURL(page), db.Now(), db.Now())
 }
 
-// repeatsRead marks articles read in one action, as the reader or a bulk clear does.
-func repeatsRead(t *testing.T, d *db.DB, ids ...int64) {
-	t.Helper()
-	now := db.Now()
-	repeatsExec(t, d, `UPDATE articles SET is_read = 1, read_at = ?, state_updated_at = ?
-		WHERE id IN (SELECT value FROM json_each(?))`, now, now, db.JSONInt64s(ids))
-}
-
 func repeatsState(t *testing.T, d *db.DB, feedID int64) map[string]bool {
 	t.Helper()
 	rows, err := d.Query(context.Background(),
@@ -98,80 +91,54 @@ func repeatsState(t *testing.T, d *db.DB, feedID int64) map[string]bool {
 	return state
 }
 
-func TestPollerKeepsReadPagesRead(t *testing.T) {
+// Some feeds point every entry at one page, such as a changelog. Reading one of
+// them must not hide another, on either side. A home page is not a story either.
+func TestPollerKeepsEntriesOfASharedAddressUnread(t *testing.T) {
 	d := db.NewTestDB(t)
 	other := repeatsInsert(t, d, `INSERT INTO feeds (url, title) VALUES ('https://other.example/rss', 'Other') RETURNING id`)
-	var saved int64
-	if err := d.QueryRow(context.Background(), `SELECT id FROM feeds WHERE kind = 'manual'`).Scan(&saved); err != nil {
-		t.Fatalf("find the Saved feed: %v", err)
-	}
-
-	repeatsRead(t, d, repeatsArticle(t, d, other, "https://news.example/read"))
-	repeatsRead(t, d, repeatsArticle(t, d, saved, "https://news.example/saved-read"))
-	repeatsArticle(t, d, other, "https://news.example/unread")
-
-	// One story read as a group: every member is marked in the same action.
-	groupA := repeatsArticle(t, d, other, "https://news.example/group")
-	groupB := repeatsArticle(t, d, other, "https://elsewhere.example/group")
-	cluster := repeatsInsert(t, d, `INSERT INTO story_clusters (headline, first_published_at, last_published_at, article_count) VALUES ('Group', ?, ?, 2) RETURNING id`, db.Now(), db.Now())
-	repeatsExec(t, d, `INSERT INTO story_cluster_articles (cluster_id, article_id) VALUES (?, ?), (?, ?)`, cluster, groupA, cluster, groupB)
-	repeatsRead(t, d, groupA, groupB)
-
-	// "Mark all read" clears unrelated stories together. That is not reading.
-	repeatsRead(t, d,
-		repeatsArticle(t, d, other, "https://news.example/cleared"),
-		repeatsArticle(t, d, other, "https://news.example/cleared-too"))
-
-	// A page with nothing after the host is not one story.
-	repeatsRead(t, d, repeatsArticle(t, d, other, "https://news.example/"))
-
 	feed, poll := newRepeatsFeed(t, d)
-	feed.items = [][3]string{
-		{"read", "Read", "https://news.example/read?utm_source=phone#top"},
-		{"saved-read", "Saved", "https://news.example/saved-read"},
-		{"group", "Group", "https://news.example/group"},
-		{"unread", "Unread", "https://news.example/unread"},
-		{"cleared", "Cleared", "https://news.example/cleared"},
-		{"home", "Home", "https://news.example/"},
-		{"new", "New", "https://news.example/new"},
-	}
-	poll()
-	want := map[string]bool{
-		"read": true, "saved-read": true, "group": true,
-		"unread": false, "cleared": false, "home": false, "new": false,
-	}
-	got := repeatsState(t, d, feed.id)
-	if len(got) != len(want) {
-		t.Fatalf("articles = %v, want %d", got, len(want))
-	}
-	for guid, read := range want {
-		if got[guid] != read {
-			t.Errorf("%s: read = %t, want %t", guid, got[guid], read)
-		}
+	read := func(id int64) {
+		repeatsExec(t, d, `UPDATE articles SET is_read = 1, read_at = ?, read_story = 1 WHERE id = ?`, db.Now(), id)
 	}
 
-	// Another poll adds nothing, and a page set back to unread stays unread.
-	repeatsExec(t, d, `UPDATE articles SET is_read = 0, read_at = NULL WHERE feed_id = ? AND guid = 'read'`, feed.id)
+	feed.items = [][3]string{{"v1", "Version 1", "https://tool.example/changelog"}}
 	poll()
-	got = repeatsState(t, d, feed.id)
-	if len(got) != len(want) || got["read"] {
-		t.Errorf("after a second poll: %v, want the same articles with read still unread", got)
+	read(repeatsArticle(t, d, other, "https://tool.example/changelog"))
+	read(repeatsArticle(t, d, other, "https://app.example/changelog"))
+	repeatsArticle(t, d, other, "https://app.example/changelog")
+	read(repeatsArticle(t, d, other, "https://news.example/"))
+	read(repeatsArticle(t, d, other, "https://news.example/story"))
+	feed.items = append(feed.items,
+		[3]string{"v2", "Version 2", "https://tool.example/changelog"},
+		[3]string{"app", "App version 2", "https://app.example/changelog"},
+		[3]string{"home", "Home", "https://news.example/"},
+		[3]string{"story", "Story", "https://news.example/story"})
+	poll()
+	got := repeatsState(t, d, feed.id)
+	if len(got) != 5 || got["v1"] || got["v2"] || got["app"] || got["home"] || !got["story"] {
+		t.Errorf("read = %v, want five articles with only story read", got)
 	}
 }
 
-// Some feeds point every entry at one page, such as a changelog. Reading that
-// page elsewhere must not hide their later entries.
-func TestPollerKeepsNewEntriesOfOnePageFeedUnread(t *testing.T) {
+// A feed that names neither itself nor its links must not lend them its address.
+func TestPollerNeverStoresThePrivateAddressAsContent(t *testing.T) {
 	d := db.NewTestDB(t)
-	other := repeatsInsert(t, d, `INSERT INTO feeds (url, title) VALUES ('https://other.example/rss', 'Other') RETURNING id`)
-	feed, poll := newRepeatsFeed(t, d)
-	feed.items = [][3]string{{"v1", "Version 1", "https://tool.example/changelog"}}
-	poll()
-	repeatsRead(t, d, repeatsArticle(t, d, other, "https://tool.example/changelog"))
-	feed.items = append(feed.items, [3]string{"v2", "Version 2", "https://tool.example/changelog"})
-	poll()
-	if got := repeatsState(t, d, feed.id); len(got) != 2 || got["v2"] {
-		t.Errorf("articles = %v, want two with v2 unread", got)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `<?xml version="1.0"?><rss version="2.0"><channel><item><guid isPermaLink="false">note</guid><description>A note</description></item></channel></rss>`)
+	}))
+	defer srv.Close()
+	address := strings.Replace(srv.URL, "http://", "http://hush:hush@", 1) + "/hush?token=hush"
+	id := repeatsInsert(t, d, `INSERT INTO feeds (url, title) VALUES (?, ?) RETURNING id`, address, address)
+	if err := NewPoller(d, srv.Client(), nil, 1).PollFeedNow(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	var title, link, canonical string
+	if err := d.QueryRow(context.Background(), `
+		SELECT f.title, a.url, a.canonical_url FROM articles a JOIN feeds f ON f.id = a.feed_id WHERE f.id = ?`, id).Scan(&title, &link, &canonical); err != nil {
+		t.Fatal(err)
+	}
+	if title != "127.0.0.1" || link != srv.URL+"/" || strings.Contains(canonical, "hush") {
+		t.Errorf("title = %q, url = %q, canonical = %q; want the site only", title, link, canonical)
 	}
 }
 
@@ -187,13 +154,6 @@ func TestPollerHidesFeedAddressInErrors(t *testing.T) {
 	defer dead.Close()
 	redirect := httptest.NewServer(http.RedirectHandler(dead.URL+"/moved/hush?token=hush", http.StatusFound))
 	defer redirect.Close()
-	host := func(raw string) string {
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return u.Hostname()
-	}
 
 	for name, address := range map[string]string{
 		"dropped connection": dead.URL + "/hush?token=hush",
@@ -209,8 +169,20 @@ func TestPollerHidesFeedAddressInErrors(t *testing.T) {
 		if got == "" || strings.Contains(got, "hush") {
 			t.Errorf("%s: last_error = %q, want a reason without the address", name, got)
 		}
-		if name != "malformed" && !strings.Contains(got, host(dead.URL)) {
-			t.Errorf("%s: last_error = %q, want the site name", name, got)
+		site := "fetch feed from 127.0.0.1: "
+		if name == "malformed" {
+			site = "fetch feed from an invalid address: "
 		}
+		if !strings.HasPrefix(got, site) {
+			t.Errorf("%s: last_error = %q, want it to start with %q", name, got, site)
+		}
+	}
+}
+
+func TestPollerShortErrorDropsNestedAddresses(t *testing.T) {
+	inner := &url.Error{Op: "Get", URL: "/rss?token=hush", Err: errors.New("no such host")}
+	got := pollerShortError(fmt.Errorf("fetch feed: %w", &url.Error{Op: "Get", URL: "https://keep.example/rss?token=hush", Err: inner}))
+	if got != "fetch feed from keep.example: no such host" {
+		t.Errorf("error = %q", got)
 	}
 }

@@ -16,7 +16,10 @@ func TestStoryClustererJoinsTheSamePageWithoutAsking(t *testing.T) {
 		firstURL    string
 		firstAge    time.Duration
 		sameFeed    bool
-		repeatsPage bool
+		repeatsPage bool // the sharing feed has another entry at this address
+		firstTwice  bool // the original feed has another entry at this address
+		manual      bool
+		noEmbedding bool
 		wantJoin    bool
 	}{
 		"shared weeks later":              {firstURL: page, firstAge: 20 * 24 * time.Hour, wantJoin: true},
@@ -25,6 +28,9 @@ func TestStoryClustererJoinsTheSamePageWithoutAsking(t *testing.T) {
 		"home page":                       {firstURL: "https://news.example/", firstAge: 5 * 24 * time.Hour},
 		"same feed":                       {firstURL: page, firstAge: 5 * 24 * time.Hour, sameFeed: true},
 		"feed that reuses one page often": {firstURL: page, firstAge: 5 * 24 * time.Hour, repeatsPage: true},
+		"original feed reuses one page":   {firstURL: page, firstAge: 5 * 24 * time.Hour, firstTwice: true},
+		"page saved by address":           {firstURL: page, firstAge: 5 * 24 * time.Hour, manual: true},
+		"original is not embedded yet":    {firstURL: page, firstAge: 5 * 24 * time.Hour, noEmbedding: true, wantJoin: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool := db.NewTestDB(t)
@@ -32,7 +38,9 @@ func TestStoryClustererJoinsTheSamePageWithoutAsking(t *testing.T) {
 				id := storyTestInsertArticle(t, pool, storyTestArticleInput{
 					FeedID: feedID, Title: title, URL: pageURL, CanonicalURL: pageURL, ContentText: title, PublishedAt: publishedAt,
 				})
-				storyTestInsertEmbedding(t, pool, id, "test-embed", vector)
+				if vector != nil {
+					storyTestInsertEmbedding(t, pool, id, "test-embed", vector)
+				}
 				return id
 			}
 			original := storyTestFeed(t, pool, "Original", "https://news.example/rss")
@@ -44,7 +52,19 @@ func TestStoryClustererJoinsTheSamePageWithoutAsking(t *testing.T) {
 			if name == "home page" {
 				secondURL = test.firstURL
 			}
-			first := insert(original, "First", test.firstURL, now.Add(-test.firstAge), []float32{1, 0, 0})
+			if test.manual {
+				if err := pool.QueryRow(context.Background(), `SELECT id FROM feeds WHERE kind = 'manual'`).Scan(&original); err != nil {
+					t.Fatal(err)
+				}
+			}
+			vector := []float32{1, 0, 0}
+			if test.noEmbedding {
+				vector = nil
+			}
+			first := insert(original, "First", test.firstURL, now.Add(-test.firstAge), vector)
+			if test.firstTwice {
+				insert(original, "Later entry", page, now.Add(-4*24*time.Hour), []float32{0, 0, 1})
+			}
 			if test.repeatsPage {
 				insert(shares, "Earlier entry", page, now.Add(-60*24*time.Hour), []float32{0, 0, 1})
 			}

@@ -2,6 +2,7 @@ package feeds
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -182,6 +183,8 @@ func (p *Poller) PollFeedNow(ctx context.Context, feedID int64) error {
 		}
 	}
 
+	// A feed without a title is named after its site, not its full address.
+	title := cmp.Or(parsed.Title, siteName(feed.url))
 	now := time.Now().UTC()
 	newInterval := pollerNextInterval(feed.pollIntervalSec, len(newArticles) > 0)
 	_, err = tx.Exec(ctx, `
@@ -203,8 +206,8 @@ func (p *Poller) PollFeedNow(ctx context.Context, feedID int64) error {
 		WHERE id = ?`,
 		response.Header.Get("ETag"),
 		response.Header.Get("Last-Modified"),
-		parsed.Title,
-		parsed.Title,
+		title,
+		title,
 		parsed.Link,
 		parsed.Link,
 		newInterval,
@@ -326,7 +329,10 @@ func (p *Poller) insertArticle(ctx context.Context, tx db.DBTX, feedID int64, fe
 		articleURL = SafeHTTPURL(feedLink)
 	}
 	if articleURL == "" {
-		articleURL = SafeHTTPURL(feedURL)
+		// The feed's own address can hold a secret, so link to its site.
+		if u, err := url.Parse(SafeHTTPURL(feedURL)); err == nil && u.Host != "" {
+			articleURL = (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/"}).String()
+		}
 	}
 
 	guid := item.GUID
@@ -395,40 +401,25 @@ func (p *Poller) insertArticle(ctx context.Context, tx db.DBTX, feedID int64, fe
 }
 
 // keepReadPageRead marks a new article read when the reader already read the
-// same page through another feed. Two cases stay unread. A page cleared
-// together with other stories ("mark all read") was not read. A feed that
-// already used this address points several entries at one page, such as a
-// changelog, so its new entry is news.
+// same page in another feed. When any feed has several entries at this address,
+// such as a changelog, the address does not name one story and proves nothing.
 func (p *Poller) keepReadPageRead(ctx context.Context, tx db.DBTX, articleID int64, canonicalURL string, now time.Time) error {
 	if !IsSpecificStoryURL(canonicalURL) {
 		return nil
 	}
-	// Every read action stamps read_at and state_updated_at with one value, so
-	// the state_updated_at index finds what else that action cleared. The unary
-	// plus keeps SQLite on the canonical_url index.
 	_, err := tx.Exec(ctx, `
 		UPDATE articles
-		SET is_read = 1, read_at = ?
+		SET is_read = 1, read_at = ?, read_story = 1
 		WHERE id = ?
-		  AND NOT EXISTS (
-			SELECT 1 FROM articles sibling
-			WHERE sibling.canonical_url = articles.canonical_url
-			  AND +sibling.feed_id = articles.feed_id AND sibling.id <> articles.id
-		  )
 		  AND EXISTS (
 			SELECT 1 FROM articles seen
 			WHERE seen.canonical_url = articles.canonical_url
-			  AND +seen.feed_id <> articles.feed_id AND +seen.is_read = 1
-			  AND NOT EXISTS (
-				SELECT 1 FROM articles cleared
-				WHERE cleared.state_updated_at = seen.read_at
-				  AND cleared.read_at = seen.read_at AND cleared.id <> seen.id
-				  AND NOT EXISTS (
-					SELECT 1 FROM story_cluster_articles mine
-					JOIN story_cluster_articles theirs ON theirs.cluster_id = mine.cluster_id
-					WHERE mine.article_id = seen.id AND theirs.article_id = cleared.id
-				  )
-			  )
+			  AND +seen.is_read = 1 AND seen.read_story = 1
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM articles entry
+			WHERE entry.canonical_url = articles.canonical_url
+			GROUP BY +entry.feed_id HAVING COUNT(*) > 1
 		  )`, db.FormatTime(now), articleID)
 	if err != nil {
 		return fmt.Errorf("keep read page %d read: %w", articleID, err)
@@ -609,16 +600,26 @@ func pollerShortError(err error) string {
 	const limit = 200
 	var urlErr *url.Error
 	if errors.As(err, &urlErr) {
-		err = errors.New("feed address is not valid")
-		if u, parseErr := url.Parse(urlErr.URL); parseErr == nil {
-			err = fmt.Errorf("fetch feed from %s: %w", u.Hostname(), urlErr.Err)
+		site := "an invalid address"
+		for errors.As(err, &urlErr) {
+			site, err = cmp.Or(siteName(urlErr.URL), site), urlErr.Err
 		}
+		err = fmt.Errorf("fetch feed from %s: %w", site, err)
 	}
 	message := err.Error()
 	if len(message) <= limit {
 		return message
 	}
 	return strings.ToValidUTF8(message[:limit], "") + "..."
+}
+
+// siteName returns the host of an address, the only part that is never secret.
+func siteName(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 // pollerLogError reports a background poll failure unless it was caused by

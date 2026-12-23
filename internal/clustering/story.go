@@ -151,7 +151,7 @@ func (c *StoryClusterer) ClusterArticle(ctx context.Context, articleID int64) (i
 
 // samePage finds the page's own copy from another feed. The same address needs
 // no model. The window is wide because a page can be shared long after it was
-// published. Feeds that point several entries at one page are left to the model.
+// published. When any feed has several entries at this address, the model decides.
 func (c *StoryClusterer) samePage(ctx context.Context, article storyEmbeddedArticle) (storyCandidate, error) {
 	canonical := storySpecificURL(article.canonicalURL)
 	if canonical == "" {
@@ -172,16 +172,15 @@ func (c *StoryClusterer) samePage(ctx context.Context, article storyEmbeddedArti
 		WHERE a.canonical_url = ? AND +a.feed_id <> ? AND f.kind != 'manual'
 			AND +a.published_at >= ? AND +a.published_at <= ?
 			AND NOT EXISTS (
-				SELECT 1 FROM articles sibling
-				WHERE sibling.canonical_url = a.canonical_url
-					AND +sibling.feed_id = ? AND sibling.id <> ?
+				SELECT 1 FROM articles entry
+				WHERE entry.canonical_url = a.canonical_url
+				GROUP BY +entry.feed_id HAVING COUNT(*) > 1
 			)
 		ORDER BY sca.cluster_id IS NULL, a.published_at DESC, a.id
 		LIMIT 1`,
 		article.embeddingModel, article.dims, canonical, article.feedID,
 		db.FormatTime(article.publishedAt.Add(-storySamePageWindow)),
 		db.FormatTime(article.publishedAt.Add(storySamePageWindow)),
-		article.feedID, article.id,
 	).Scan(&candidate.id, &candidate.title, db.ScanTime(&candidate.publishedAt), &candidate.feedID, &clusterID, &embedding)
 	if errors.Is(err, db.ErrNoRows) {
 		return storyCandidate{}, nil

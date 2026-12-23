@@ -405,8 +405,8 @@ function seedFixtureDB() {
     db.prepare(`
       INSERT INTO articles (
         feed_id, guid, url, canonical_url, title, author, content_text, extraction_status, source_meta,
-        published_at, fetched_at, is_read, is_saved, saved_at
-      ) VALUES (?, 'e2e-ferry', 'https://fixture.invalid/harbor/quiet-ferries', 'https://fixture.invalid/harbor/quiet-ferries', ?, 'Priya Raman', ?, 'ok', ?, ?, ?, 1, 1, ?)
+        published_at, fetched_at, is_read, read_at, read_story, is_saved, saved_at
+      ) VALUES (?, 'e2e-ferry', 'https://fixture.invalid/harbor/quiet-ferries', 'https://fixture.invalid/harbor/quiet-ferries', ?, 'Priya Raman', ?, 'ok', ?, ?, ?, 1, ?, 1, 1, ?)
     `).run(
       ferryFeed,
       "Island route tries electric ferries",
@@ -414,6 +414,7 @@ function seedFixtureDB() {
       JSON.stringify({ note: "Compare with the lake crossing" }),
       iso(6 * 24 * 60),
       iso(6 * 24 * 60),
+      iso(5 * 24 * 60),
       iso(5 * 24 * 60),
     );
     const dockID = db.prepare(
@@ -494,13 +495,16 @@ async function main() {
 
   // Stands in for a Karakeep list with RSS on. The first page is new. The
   // second is the ferry story, which the reader already read in another feed.
+  // Two days old, so it never leads a list that another journey reads.
+  const sharedAt = new Date(Date.now() - 2 * 24 * 60 * 60_000).toUTCString();
   const shares = createServer((req, res) => {
-    if (req.url !== "/shares.xml?token=fixture") {
+    // Each run adds its own number, so a repeated run gets a new feed.
+    if (!req.url?.startsWith("/shares.xml?token=fixture&run=")) {
       res.writeHead(404).end();
       return;
     }
     const item = (id, title, link) => `<item><guid isPermaLink="false">${id}</guid><title>${title}</title>
-      <link>${link}</link><pubDate>${new Date().toUTCString()}</pubDate>
+      <link>${link}</link><pubDate>${sharedAt}</pubDate>
       <description>${"The museum will open its galleries after dark. ".repeat(20)}</description></item>`;
     res.writeHead(200, { "Content-Type": "application/rss+xml" }).end(`<?xml version="1.0"?>
       <rss version="2.0"><channel><title>For Edition</title>

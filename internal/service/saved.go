@@ -426,7 +426,7 @@ func (s *SavedService) saveExistingTarget(ctx context.Context, target savedTarge
 		now := db.Now()
 		if _, err := tx.Exec(ctx, `
 			UPDATE articles
-			SET is_saved = 1, is_read = 0, read_at = NULL, saved_at = ?, state_updated_at = ?,
+			SET is_saved = 1, is_read = 0, read_story = 0, read_at = NULL, saved_at = ?, state_updated_at = ?,
 				title = COALESCE(NULLIF(?, ''), title), source_meta = ?
 			WHERE id = ?`,
 			now, now, titleUpdate, encodeSavedMeta(meta), target.ID); err != nil {

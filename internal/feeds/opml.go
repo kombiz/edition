@@ -137,11 +137,11 @@ func (s *OPMLService) ImportOPML(ctx context.Context, r io.Reader) (int, error) 
 			entry.title, entry.title, entry.siteURL, entry.siteURL, categoryID, entry.url,
 		)
 		if err != nil {
-			return 0, fmt.Errorf("reactivate feed %q: %w", entry.url, err)
+			return 0, fmt.Errorf("reactivate feed: %w", err)
 		}
 		reactivated, err := tag.RowsAffected()
 		if err != nil {
-			return 0, fmt.Errorf("count reactivated feed %q: %w", entry.url, err)
+			return 0, fmt.Errorf("count reactivated feed: %w", err)
 		}
 		if reactivated > 0 {
 			inserted += int(reactivated)
@@ -154,11 +154,11 @@ func (s *OPMLService) ImportOPML(ctx context.Context, r io.Reader) (int, error) 
 			entry.url, entry.title, entry.siteURL, categoryID,
 		)
 		if err != nil {
-			return 0, fmt.Errorf("insert feed %q: %w", entry.url, err)
+			return 0, fmt.Errorf("insert feed: %w", err)
 		}
 		affected, err := tag.RowsAffected()
 		if err != nil {
-			return 0, fmt.Errorf("count inserted feed %q: %w", entry.url, err)
+			return 0, fmt.Errorf("count inserted feed: %w", err)
 		}
 		inserted += int(affected)
 	}
