@@ -30,7 +30,7 @@ export interface PinnedViews {
   /** Null until the list loads. A failed load keeps the last list. */
   views: PinnedView[] | null
   busy: boolean
-  /** The view whose pin could not be saved. */
+  /** The view whose pin could not be saved or removed. */
   failed: ViewShape | null
   toggle: (view: ViewShape) => Promise<void>
 }

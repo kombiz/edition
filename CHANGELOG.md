@@ -10,6 +10,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **One line per story on phones:** List now shows a line about each story under its headline on phones too.
 
 ### Changed
+- **Remove a pin:** On a view you already pinned, the button now says Remove pin.
 - **Pages you read stay read:** When a second feed brings a page you already read, it arrives as read. A page you only cleared with Mark all read still comes in as unread.
 - **Clearer lines in List:** The line starts with the news instead of "Bottom line". A grouped story without a summary yet shows a source's own words, with the source's name.
 

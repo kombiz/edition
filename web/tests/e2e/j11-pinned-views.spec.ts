@@ -10,6 +10,7 @@ test("J11 — Pin a view and come back to it @smoke", async ({ page, baseURL }) 
   const single = "County to test batteries at two substations";
   const results = page.getByTestId("stream-list");
   const pinButton = page.getByRole("button", { name: "Pin this view" });
+  const removeButton = page.getByRole("button", { name: "Remove pin" });
   const openLibrary = async () => {
     if (phone) await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: "Library" }).click();
   };
@@ -43,9 +44,8 @@ test("J11 — Pin a view and come back to it @smoke", async ({ page, baseURL }) 
   await page.locator("li.edition-story-open").getByRole("button", { name: "ai-safety", exact: true }).click();
   if (!phone) await page.getByTestId("desktop-header").getByRole("button", { name: /^Chrono/ }).click();
   await expectView();
-  await expect(pinButton).toHaveAttribute("aria-pressed", "false");
   await pinButton.click();
-  await expect(pinButton).toHaveAttribute("aria-pressed", "true");
+  await expect(removeButton).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await shot("list");
   if (!phone) {
@@ -68,11 +68,11 @@ test("J11 — Pin a view and come back to it @smoke", async ({ page, baseURL }) 
   await shot("sidebar");
   await pin.click();
   await expectView();
-  await expect(pinButton).toHaveAttribute("aria-pressed", "true");
+  await expect(removeButton).toBeVisible();
 
   // Removing the pin takes it off the list, and leaves the fixture clean.
-  await pinButton.click();
-  await expect(pinButton).toHaveAttribute("aria-pressed", "false");
+  await removeButton.click();
+  await expect(pinButton).toBeVisible();
   await openLibrary();
   await expect(pin).toHaveCount(0);
 });
