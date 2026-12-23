@@ -178,6 +178,23 @@ everything again.
   Nothing is sent until the reader asks. Notes and tags never leave Edition. A very
   long story says that intaked's keyword search can miss the end.
 
+## J11 — Pin a view and come back to it
+
+- **Who** A reader who checks one subject often, such as unread stories about energy.
+- **Start** Open a topic or a feed, or choose a tag, with
+  `EDITION_FEATURE_PINNED_VIEWS` enabled on the server.
+- **Steps** Choose the filter and the order, then select **Pin this view**. Later,
+  open it under **Pinned** in the sidebar.
+- **What they see** The same subject, filter and order, with new stories that match.
+  In a list filtered by tag, each story says whether your tag, the AI's tag or its
+  topic put it there. In List, each story has one line about it on a phone too. The
+  line is Edition's summary, or a source's own words with its name. A story whose
+  feed sent only a link has no line. Select **Pin this
+  view** again to remove it. A pinned
+  topic stays active when Edition tidies its automatic topics. Pins need a
+  connection, and a search is not part of a pin. Topic and feed pins work with
+  AI tags off.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.

@@ -1,10 +1,11 @@
 import type { JSX } from 'react'
 import type { Article, StreamItem } from '../api/types'
-import { articleExcerpt, formatAge } from '../lib/format'
+import { formatAge, storyLine } from '../lib/format'
 import type { SwipeAction } from '../lib/uxSettings'
 import { useFeatures } from '../state/features'
 import { CommentMatch } from './CommentMatch'
 import { IconBookmark, IconLayers } from './Icons'
+import { TagMatch } from './TagMatch'
 import { clusterSourceLabel, SwipeRowFrame, unreadDotClass } from './StoryCard'
 import type { SwipeRowHandlers } from './StreamList'
 
@@ -41,11 +42,7 @@ export function StoryRow({
   const features = useFeatures()
   const isCluster = item.kind === 'cluster'
   const headline = (features.ai_headlines && item.ai_headline) || item.headline
-  const brief = articleExcerpt({
-    snippet: item.snippet,
-    content_text: isCluster ? undefined : item.articles[0]?.content_text,
-    content_html: item.overview_html || item.preview_html,
-  })
+  const line = storyLine(item)
   const updates = features.tracked_updates && item.is_tracked ? item.updates : undefined
   const newCount = (updates?.article_ids?.length ?? 0) + (updates?.post_ids?.length ?? 0)
   const tag = features.ai_tags && onTagSelect ? (item.my_tags?.[0] ?? item.ai_tags?.[0]) : undefined
@@ -78,7 +75,7 @@ export function StoryRow({
           <span aria-hidden="true" className={unreadDotClass(item.is_read)} />
           <span className="sr-only">{item.is_read ? 'Read' : 'Unread'}</span>
 
-          <div className="col-start-2 flex min-w-0 items-baseline md:col-start-3">
+          <div className="col-start-2 min-w-0 items-baseline md:col-start-3 md:flex">
             <h2 className={`line-clamp-2 min-w-0 text-[15px] leading-snug md:block md:max-w-full md:shrink-0 md:truncate md:text-[14px] ${item.is_read ? 'font-normal text-muted' : 'font-semibold text-ink'}`}>
               {/* The headline button covers the row. Other controls sit above it. */}
               <button
@@ -91,7 +88,7 @@ export function StoryRow({
                 {headline}
               </button>
             </h2>
-            {brief ? <p className="ml-2 hidden min-w-0 flex-1 truncate text-[13px] text-muted md:block">{brief}</p> : null}
+            {line ? <p className={`min-w-0 flex-1 truncate text-[13px] text-muted md:ml-2 md:block ${features.pinned_views ? 'mt-0.5 md:mt-0' : 'hidden'}`}>{line}</p> : null}
           </div>
 
           <div className="col-start-2 row-start-2 flex min-w-0 items-center gap-1.5 text-[12px] text-muted md:row-start-1 md:text-[13px]">
@@ -104,7 +101,7 @@ export function StoryRow({
 
           <div className="hidden items-center gap-2 md:col-start-4 md:row-start-1 md:flex">
             {newCount > 0 ? <span className="shrink-0 text-[12px] font-semibold text-cobalt">{newCount} new</span> : null}
-            {tag ? (
+            {item.tag_match ? <TagMatch match={item.tag_match} className="hidden max-w-52 truncate lg:block" /> : tag ? (
               <button
                 type="button"
                 onClick={() => onTagSelect?.(tag)}
@@ -139,6 +136,8 @@ export function StoryRow({
               </button>
             )}
           </div>
+          {/* Below lg the headline needs the width, so the reason gets its own line. */}
+          {item.tag_match ? <TagMatch match={item.tag_match} className="col-start-2 min-w-0 truncate md:col-start-3 md:pb-2 lg:hidden" /> : null}
           {item.match ? <CommentMatch match={item.match} className="col-start-2 md:col-start-3 md:pb-2" /> : null}
         </div>
       </SwipeRowFrame>

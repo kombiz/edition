@@ -33,6 +33,7 @@ the local bridge.
 | `EDITION_FEATURE_SOCIAL_BRIEF` | `false` | Enables an on-demand AI brief of the most reposted posts in Social Links. Requires a configured text model. The homelab overlay enables it. |
 | `EDITION_FEATURE_TRACKED_UPDATES` | `false` | Adds Tracked Stories and marks new sources and discussion posts in Connections. Requires Connections and a configured archive. The homelab overlay enables it. |
 | `EDITION_FEATURE_PERSONAL_TAGS` | `false` | Lets you add your own tags to stories and lists them in the sidebar. They work in tag filters, follows, story copies and exports. Cleanup keeps articles you tagged. Requires AI tags. The homelab overlay enables it. |
+| `EDITION_FEATURE_PINNED_VIEWS` | `false` | Adds **Pin this view** to topics, feeds and tags, and lists pins in the sidebar. Lists filtered by tag say why each story matched, and List shows one line per story on phones. Pinned topics are never retired. No AI calls. Views with a tag need AI tags. The homelab overlay enables it. |
 | `EDITION_FEATURE_AI_TAGS` | `false` | Adds topic chips to cards and merges AI tags with topics in dossier exports. Click a chip to filter the stream. |
 | `EDITION_ARCHIVE_DIR` | Empty | Writes Markdown dossiers to this path. |
 | `EDITION_ARCHIVE_FULL_TEXT` | `false` | Includes up to 100,000 runes of cleaned text per source in each dossier. The default uses excerpts. |

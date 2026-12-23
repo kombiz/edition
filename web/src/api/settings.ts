@@ -13,6 +13,7 @@ export interface Features {
   tracked_updates: boolean
   ai_headlines: boolean
   ai_tags: boolean
+  pinned_views: boolean
   personal_tags: boolean
   social_most_shared: boolean
   story_archive: boolean

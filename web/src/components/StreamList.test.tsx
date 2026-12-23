@@ -204,6 +204,21 @@ describe('StreamList in List layout', () => {
     expect(screen.queryByTestId('story-context-toggle')).not.toBeInTheDocument()
   })
 
+  it('says why a story is in a tag list, and shows one line about it', () => {
+    renderList([
+      makeCluster({ ai_tags: ['ferries', 'grid-storage'], tag_match: { kind: 'ai', name: 'grid-storage' }, overview_html: '<p><strong>Bottom line:</strong> Packs got cheaper.</p>' }),
+      makeCluster({ id: 2, headline: 'No summary yet', overview_html: '', tag_match: { kind: 'topic', name: 'Power grid' } }),
+    ])
+    const row = screen.getByRole('heading', { name: 'Big story' }).closest('li')!
+    // One label for each screen size. The stylesheet shows one of them.
+    expect(within(row).getAllByTestId('tag-match').map((el) => el.textContent)).toEqual(Array(2).fill('Matches AI tag grid-storage'))
+    expect(within(row).queryByRole('button', { name: 'ferries' })).not.toBeInTheDocument()
+    expect(within(row).getByText('Packs got cheaper.')).toBeInTheDocument()
+    const other = screen.getByRole('heading', { name: 'No summary yet' }).closest('li')!
+    expect(within(other).getAllByText('Matches topic Power grid')).toHaveLength(2)
+    expect(within(other).getByText('Techmeme: Techmeme brief text')).toBeInTheDocument()
+  })
+
   it('opens a story without reading or saving it, and saves only from the bookmark', () => {
     const onToggleStory = vi.fn()
     const props = renderList([makeItem({ snippet: 'Short brief' }), makeCluster()], { onToggleStory })
@@ -240,6 +255,11 @@ describe('StreamList', () => {
     expect(lines.map((line) => line.textContent)).toEqual(Array(2).fill('Comment by @alice.example: the second night'))
     expect(within(lines[0]).getByRole('link')).toHaveAttribute('href', 'https://bsky.app/1')
     expect(within(lines[1]).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('says on a card why it is in a tag list', () => {
+    render(<StreamList {...baseProps([makeItem({ tag_match: { kind: 'mine', name: 'energy' } })])} />)
+    expect(screen.getByTestId('tag-match')).toHaveTextContent('Matches your tag energy')
   })
 
   it('TestClusterExpandsOverviewAndNestedThreeLineBriefs', () => {

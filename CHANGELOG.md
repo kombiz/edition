@@ -2,6 +2,16 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-23: Pinned views
+
+### Added
+- **Pin a view:** Open a topic, a feed or a tag, choose the filter and order, and select Pin this view. It waits under Pinned in the sidebar, for example unread stories tagged energy, newest first. A topic you pin stays active when Edition tidies its automatic topics. Enable it with `EDITION_FEATURE_PINNED_VIEWS`.
+- **Why a story matched:** In a list filtered by tag, each story says whether your tag, the AI's tag or its topic put it there. That explains stories found through a narrower tag.
+- **One line per story on phones:** List now shows a line about each story under its headline on phones too.
+
+### Changed
+- **Clearer lines in List:** The line starts with the news instead of "Bottom line". A grouped story without a summary yet shows a source's own words, with the source's name.
+
 ## 2026-12-22: Find what you saved, List view and story copies
 
 ### Added

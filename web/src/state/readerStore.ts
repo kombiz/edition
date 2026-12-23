@@ -8,6 +8,7 @@ import type {
   Edition,
   EditionSummary,
   PasskeyRecord,
+  PinnedView,
   PreviousCoverage,
   ReadStateResult,
   SaveUrlInput,
@@ -56,6 +57,8 @@ export interface ReaderToast {
 
 export type StoryPatch = Pick<StreamItem, 'is_tracked'> | Pick<StreamItem, 'updates'> | Pick<StreamItem, 'my_tags'>
 
+export type ViewOptions = Pick<PinnedView, 'filter' | 'sort'>
+
 export interface ReaderStore {
   auth: AuthStatus | null
   authLoading: boolean
@@ -79,7 +82,8 @@ export interface ReaderStore {
   tag: string
   setTag: (tag: string) => void
   /** With a tag, opens every story that has it, read or not. */
-  selectScope: (scope: StreamScope, scopeId?: number | null, tag?: string) => void
+  /** A pinned view also sets the filter and the order. */
+  selectScope: (scope: StreamScope, scopeId?: number | null, tag?: string, view?: ViewOptions) => void
   setSort: (sort: StreamSort) => void
   setShareWindow: (window: ShareWindow) => void
   toggleSort: () => void
@@ -534,6 +538,8 @@ export function useReaderStore(
   const scopeRef = useRef<StreamScope>(initialScope)
   const filterRef = useRef<StreamFilter>(defaultFilterForScope(initialScope))
   const scopeIdRef = useRef<number | null>(null)
+  // A pinned view brings its own order. Leaving it restores the reader's.
+  const sortBeforeViewRef = useRef<StreamSort | null>(null)
   const [query, setQueryState] = useState('')
   const [tag, setTagState] = useState('')
   const queryRef = useRef('')
@@ -952,9 +958,9 @@ export function useReaderStore(
   clearLocalSessionRef.current = clearLocalSession
 
   const selectScope = useCallback(
-    (nextScope: StreamScope, nextScopeId: number | null = null, nextTag = '') => {
+    (nextScope: StreamScope, nextScopeId: number | null = null, nextTag = '', view?: ViewOptions) => {
       const previousScope = scopeRef.current
-      const nextFilter = nextTag ? 'all' : defaultFilterForScope(nextScope)
+      const nextFilter = view?.filter ?? (nextTag ? 'all' : defaultFilterForScope(nextScope))
       const newTag = Boolean(nextTag) && nextTag !== streamQueryRef.current.tag
       if (newTag || (nextScope !== previousScope && (nextScope === 'tracked' || previousScope === 'tracked'))) {
         refreshGenRef.current++
@@ -973,16 +979,28 @@ export function useReaderStore(
       setFilterState(nextFilter)
       const leavingSaved = streamQueryRef.current.scope === 'saved' &&
         (nextScope === 'all' || nextScope === 'topic' || nextScope === 'social')
+      const sortBeforeView = sortBeforeViewRef.current
+      if (view) {
+        const { scope: from, sort: current = 'ranked' } = streamQueryRef.current
+        // Saved, Tracked and Most shared bring an order that belongs only there.
+        sortBeforeViewRef.current = sortBeforeView ??
+          (from === 'saved' || from === 'tracked' || current === 'shares' ? 'ranked' : current)
+        setSortState(view.sort)
+        return
+      }
+      sortBeforeViewRef.current = null
       setSortState((prev) => {
+        const base = sortBeforeView ?? prev
         if (nextScope === 'saved' || nextScope === 'tracked') return 'chrono'
-        if (prev === 'shares' && nextScope !== 'social') return 'ranked'
-        return leavingSaved ? 'ranked' : prev
+        if (base === 'shares' && nextScope !== 'social') return 'ranked'
+        return leavingSaved && !sortBeforeView ? 'ranked' : base
       })
     },
     [],
   )
 
   const setSort = useCallback((nextSort: StreamSort) => {
+    sortBeforeViewRef.current = null
     setSortState(nextSort)
   }, [])
 
@@ -991,6 +1009,7 @@ export function useReaderStore(
   }, [])
 
   const toggleSort = useCallback(() => {
+    sortBeforeViewRef.current = null
     setSortState((prev) => (prev === 'ranked' ? 'chrono' : 'ranked'))
   }, [])
 
@@ -1017,6 +1036,10 @@ export function useReaderStore(
     itemsRef.current = []
     setItems([])
     setTagState(nextTag)
+    if (sortBeforeViewRef.current) {
+      setSortState(scopeRef.current === 'saved' ? 'chrono' : sortBeforeViewRef.current)
+      sortBeforeViewRef.current = null
+    }
   }, [tag])
 
   const refreshSidebar = useCallback(async () => {
