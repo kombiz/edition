@@ -48,4 +48,8 @@ test("J3 — Capture a story dossier and copy Markdown", async ({ page }) => {
       name: /Copied Markdown|Downloaded MD/,
     }),
   ).toBeVisible();
+
+  // Stop tracking, so journeys that run later find the fixture unchanged.
+  await reloadedPanel.getByRole("button", { name: /^Tracking live.*Stop$/ }).click();
+  await expect(page.getByRole("button", { name: "Captured story dossier options" })).toHaveCount(0);
 });
