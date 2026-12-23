@@ -222,7 +222,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"001_init.sql", "002_custom_topics.sql", "003_editions_and_coverage.sql",
 		"004_prompt_settings.sql", "005_read_it_later.sql", "006_feed_unsubscribe.sql",
 		"007_auth_passkeys_device_codes.sql", "008_social_voices_and_links.sql",
-		"009_feedback_social_integration.sql",
+		"009_feedback_social_integration.sql", "010_offline_reader.sql",
 	}
 	if len(versions) != len(wantVersions) {
 		t.Fatalf("applied migrations = %v, want %v", versions, wantVersions)
@@ -244,7 +244,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"social_sources", "social_accounts", "social_follows", "social_posts",
 		"social_post_attachments", "social_backlink_cache",
 		"social_post_embeddings", "social_post_topics",
-		"schema_migrations",
+		"schema_migrations", "offline_library", "offline_items",
 	}
 	for _, table := range tables {
 		if got := queryInt64(t, ctx, d,
@@ -827,6 +827,7 @@ func TestSchemaColumnInventory(t *testing.T) {
 			"author", "content_html", "content_text", "extracted_html", "extracted_text",
 			"extraction_status", "source_meta", "published_at", "fetched_at", "is_read",
 			"read_at", "is_saved", "saved_at", "state_updated_at", "freshrss_id",
+			"read_revision", "content_revision",
 		},
 		"article_links":           {"article_id", "url"},
 		"article_embeddings":      {"article_id", "model", "dims", "embedding", "created_at"},
