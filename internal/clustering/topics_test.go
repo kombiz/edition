@@ -295,6 +295,10 @@ func TestDiscoverTopicsPreservesExistingSlugsAndArchivesDead(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO pinned_views (scope, topic_id, filter, sort, pinned_at) VALUES ('topic', 900, 'unread', 'ranked', ?)`, db.Now()); err != nil {
 		t.Fatalf("pin pinned-topic: %v", err)
 	}
+	// A pin without a topic must not stop the others from being archived.
+	if _, err := pool.Exec(ctx, `INSERT INTO pinned_views (scope, tag, filter, sort, pinned_at) VALUES ('all', 'energy', 'unread', 'ranked', ?)`, db.Now()); err != nil {
+		t.Fatalf("pin tag: %v", err)
+	}
 
 	llm := &topicStubLLM{planJSON: `{
 		"keep": [{"slug": "ai-agents", "name": "AI Agents", "description": "Agents, tools, and models", "cluster_indices": [0]}],
