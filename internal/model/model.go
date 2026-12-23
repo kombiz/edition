@@ -148,6 +148,7 @@ type StreamItem struct {
 	AIHeadline        string              `json:"ai_headline,omitempty"`
 	AITags            []string            `json:"ai_tags,omitempty"`
 	MyTags            []string            `json:"my_tags,omitempty"`
+	TagMatch          *TagMatch           `json:"tag_match,omitempty"`
 	Kind              string              `json:"kind"`
 	ID                int64               `json:"id"`
 	Headline          string              `json:"headline"`
@@ -178,6 +179,13 @@ type StreamItem struct {
 	Articles          []Article           `json:"articles,omitempty"`
 	Voices            *StoryVoicesSummary `json:"voices,omitempty"`
 	Match             *CommentMatch       `json:"match,omitempty"`
+}
+
+// TagMatch is why a story is in a list filtered by tag. Kind is "mine", "ai" or
+// "topic".
+type TagMatch struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
 }
 
 // CommentMatch is the comment that put a saved article in the search results.

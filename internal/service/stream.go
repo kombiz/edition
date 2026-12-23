@@ -467,6 +467,9 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 	if err == nil && q.Scope == "saved" && q.Query != "" {
 		err = s.attachCommentMatches(ctx, page.Items, q.Query)
 	}
+	if err == nil && q.Tag != "" && s.features.AITags && s.features.PinnedViews {
+		err = s.attachTagMatches(ctx, page.Items, q.Tag)
+	}
 	if err != nil {
 		return nil, err
 	}

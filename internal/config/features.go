@@ -21,6 +21,7 @@ type Features struct {
 	AIHeadlines          bool     `json:"ai_headlines"`
 	AITags               bool     `json:"ai_tags"`
 	PersonalTags         bool     `json:"personal_tags"`
+	PinnedViews          bool     `json:"pinned_views"`
 	SocialBrief          bool     `json:"social_brief"`
 	SocialMostShared     bool     `json:"social_most_shared"`
 	StoryArchive         bool     `json:"story_archive"`
@@ -32,6 +33,7 @@ type Features struct {
 func (c Config) Features() Features {
 	features := Features{
 		ListView:         c.FeatureListView,
+		PinnedViews:      c.FeaturePinnedViews,
 		SocialBrief:      c.FeatureSocialBrief,
 		SocialMostShared: c.FeatureSocialMostShared,
 		AIHeadlines:      c.FeatureAIHeadlines,
@@ -101,6 +103,9 @@ func (c *Config) loadFeatures() error {
 		return err
 	}
 	if c.FeaturePersonalTags, err = boolEnv("EDITION_FEATURE_PERSONAL_TAGS", false); err != nil {
+		return err
+	}
+	if c.FeaturePinnedViews, err = boolEnv("EDITION_FEATURE_PINNED_VIEWS", false); err != nil {
 		return err
 	}
 	if c.FeatureSocialBrief, err = boolEnv("EDITION_FEATURE_SOCIAL_BRIEF", false); err != nil {

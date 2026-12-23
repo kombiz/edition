@@ -360,7 +360,7 @@ func (m *TopicManager) topicLoadActiveTopics(ctx context.Context) ([]topicExisti
 	return topics, nil
 }
 
-// topicApplyPlan archives requested slugs and upserts every keep/create entry
+// topicApplyPlan archives requested slugs, except topics the reader pinned, and upserts every keep/create entry
 // in one transaction. It preserves existing ids and slugs.
 func (m *TopicManager) topicApplyPlan(ctx context.Context, modelName string, clusters []topicRawCluster, plan topicPlan) error {
 	tx, err := m.db.Begin(ctx)
@@ -372,7 +372,8 @@ func (m *TopicManager) topicApplyPlan(ctx context.Context, modelName string, clu
 	if len(plan.Archive) > 0 {
 		if _, err := tx.Exec(ctx,
 			`UPDATE topics SET status = 'archived', updated_at = ?
-			 WHERE slug IN (SELECT value FROM json_each(?)) AND source = 'auto'`,
+			 WHERE slug IN (SELECT value FROM json_each(?)) AND source = 'auto'
+			   AND id NOT IN (SELECT topic_id FROM pinned_views WHERE topic_id IS NOT NULL)`,
 			db.Now(), db.JSONStrings(plan.Archive)); err != nil {
 			return fmt.Errorf("archive topics: %w", err)
 		}
