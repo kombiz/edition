@@ -1,0 +1,276 @@
+package api_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/obra/edition/internal/api"
+	"github.com/obra/edition/internal/model"
+)
+
+func offlineJSON(t *testing.T, resp *http.Response, out any) {
+	t.Helper()
+	body := readAPIResponse(t, resp)
+	if resp.StatusCode != 200 || len(body) > 65536 || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("%s status=%d length=%d cache=%q", resp.Request.URL, resp.StatusCode, len(body), resp.Header.Get("Cache-Control"))
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (a *apiTestApp) offlinePage(t *testing.T, cursor string) model.OfflinePage {
+	t.Helper()
+	var page model.OfflinePage
+	offlineJSON(t, a.request(t, "GET", "/api/offline/sync?cursor="+cursor, "", nil), &page)
+	if page.NextCursor == "" || page.Generation == "" || page.LibraryID == "" || (page.HasMore && page.NextCursor == cursor) {
+		t.Fatal("invalid continuation")
+	}
+	return page
+}
+
+func (a *apiTestApp) offlineBatch(t *testing.T, library model.OfflineLibrary, path string, args any) *http.Response {
+	t.Helper()
+	key := "article_ids"
+	if path == "read" {
+		key = "reads"
+	}
+	return a.requestJSON(t, "POST", "/api/offline/"+path, map[string]any{
+		"library_id": library.LibraryID, "generation": library.Generation, key: args,
+	})
+}
+
+func (a *apiTestApp) offlineResults(t *testing.T, library model.OfflineLibrary, path string, args any) []model.OfflineItem {
+	t.Helper()
+	var result model.OfflineResults
+	offlineJSON(t, a.offlineBatch(t, library, path, args), &result)
+	if result.OfflineLibrary != library {
+		t.Fatal("incorrect library")
+	}
+	return result.Results
+}
+
+func (a *apiTestApp) offlineExec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if _, err := a.db.Exec(t.Context(), query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOfflineReadAfterLostReply(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	phone := *app
+	phone.client = &http.Client{}
+	ctx := t.Context()
+	f := app.seedFeed(t, ctx, "https://unit.invalid", "Feed")
+	a := app.seedArticle(t, ctx, f, "a", time.Now(), false)
+	b := app.seedArticle(t, ctx, f, "b", time.Now(), false)
+	group := app.seedCluster(t, ctx, "headline", a, b)
+	library := app.offlinePage(t, "").OfflineLibrary
+	first := app.offlineResults(t, library, "revalidate", []int64{a, b})
+	if len(first) != 2 || first[0].Article.ClusterID != group || first[0].Article.ReadRevision != 0 {
+		t.Fatalf("first: %+v", first)
+	}
+	input := []model.OfflineRead{{ArticleID: a, ReadRevision: &first[0].Article.ReadRevision}}
+	decodeAPIResponse(t, phone.requestJSON(t, "POST", fmt.Sprintf("/api/articles/%d/save", a), map[string]bool{"is_saved": true}), 200, nil)
+	app.offlineExec(t, "UPDATE articles SET extracted_text='new body' WHERE id=?", a)
+	// Discard the reply after commit. The reader retries with its original observation.
+	resp := app.offlineBatch(t, library, "read", input)
+	resp.Body.Close()
+	readAt := func() string {
+		var stamp string
+		if err := app.db.QueryRow(ctx, "SELECT read_at FROM articles WHERE id=?", a).Scan(&stamp); err != nil {
+			t.Fatal(err)
+		}
+		return stamp
+	}
+	stamp := readAt()
+	retry := app.offlineResults(t, library, "read", input)[0]
+	if retry.Status != "already_read" || !retry.Article.IsSaved || retry.Article.ReadRevision != 1 ||
+		stamp != readAt() || app.articleReadState(t, ctx, b) {
+		t.Fatalf("lost or duplicate decision: %+v", retry)
+	}
+	decodeAPIResponse(t, phone.requestJSON(t, "POST", fmt.Sprintf("/api/clusters/%d/read", group), map[string]bool{"is_read": false}), 200, nil)
+	input = append(input, model.OfflineRead{ArticleID: b, ReadRevision: &first[1].Article.ReadRevision})
+	conflicts := app.offlineResults(t, library, "read", input)
+	for i, row := range conflicts {
+		if row.Status != "conflict" || row.Article.IsRead || row.Article.ReadRevision != int64(2-i) {
+			t.Fatalf("stale read of %d: %+v", i, row)
+		}
+	}
+	input[0].ReadRevision = &conflicts[0].Article.ReadRevision
+	fresh := app.offlineResults(t, library, "read", input[:1])[0]
+	if fresh.Status != "applied" || fresh.Article.ReadRevision != 3 || !fresh.Article.IsRead || app.articleReadState(t, ctx, b) {
+		t.Fatalf("fresh single-source read: %+v", fresh)
+	}
+	decodeAPIResponse(t, phone.requestJSON(t, "POST", "/api/articles/read-bulk", map[string]any{"article_ids": []int64{b}, "is_read": true}), 200, nil)
+	if got := app.offlineResults(t, library, "read", input[1:])[0]; got.Status != "already_read" || got.Article.ReadRevision != 2 {
+		t.Fatalf("bulk: %+v", got)
+	}
+}
+
+func TestOfflineDeletionAndReset(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	ctx := t.Context()
+	f := app.seedFeed(t, ctx, "https://unit.invalid", "Feed")
+	a := app.seedArticle(t, ctx, f, "a", time.Now(), false)
+	b := app.seedArticle(t, ctx, f, "b", time.Now(), false)
+	app.offlineExec(t, "UPDATE articles SET is_saved=1 WHERE id=?", a)
+	page := app.offlinePage(t, "")
+	lib := page.OfflineLibrary
+	unsub := app.request(t, "DELETE", fmt.Sprintf("/api/feeds/%d", f), "", nil)
+	if data := readAPIResponse(t, unsub); unsub.StatusCode != 204 || len(data) != 0 {
+		t.Fatalf("unsubscribe status %d", unsub.StatusCode)
+	}
+	app.offlineExec(t, "DELETE FROM articles WHERE id=?", b)
+	rows := app.offlineResults(t, lib, "revalidate", []int64{b, a})
+	if rows[0].ID != b || rows[0].Status != "missing" || rows[0].Article != nil || rows[1].Status != "present" ||
+		rows[1].Article.Subscribed || !rows[1].Article.IsSaved || rows[1].Article.IsRead {
+		t.Fatalf("unsubscription: %+v", rows)
+	}
+	v := int64(0)
+	aRead := model.OfflineRead{ArticleID: a, ReadRevision: &v}
+	if r := app.offlineResults(t, lib, "read", []model.OfflineRead{{ArticleID: b, ReadRevision: &v}})[0]; r.Status != "missing" {
+		t.Fatal(r)
+	}
+	for _, invalid := range [][]model.OfflineRead{{}, {aRead, aRead}, {aRead, {ArticleID: b}}} {
+		decodeAPIError(t, app.offlineBatch(t, lib, "read", invalid), 400)
+	}
+	wrong := lib
+	wrong.LibraryID = "another"
+	decodeAPIError(t, app.offlineBatch(t, wrong, "read", []model.OfflineRead{aRead}), 409)
+	app.offlineExec(t, "UPDATE offline_library SET generation=lower(hex(randomblob(16)))")
+	decodeAPIError(t, app.offlineBatch(t, lib, "read", []model.OfflineRead{aRead}), 409)
+	decodeAPIError(t, app.offlineBatch(t, lib, "revalidate", []int64{a}), 409)
+	decodeAPIError(t, app.request(t, "GET", "/api/offline/sync?cursor="+page.NextCursor, "", nil), 409)
+	if app.articleReadState(t, ctx, a) {
+		t.Fatal("invalid batch or wrong library mutated state")
+	}
+}
+
+func TestOfflineAuthorization(t *testing.T) {
+	auth, err := api.NewAuthManager("example", "", "test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newAPITestApp(t, auth.WithAPIToken("fixture"))
+	for path, method := range map[string]string{"sync": "GET", "articles/1": "GET", "read": "POST", "revalidate": "POST"} {
+		decodeAPIError(t, app.request(t, method, "/api/offline/"+path, "", nil), http.StatusUnauthorized)
+	}
+	req, err := http.NewRequest("GET", app.server.URL+"/api/offline/sync", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer fixture")
+	resp, err := app.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page model.OfflinePage
+	offlineJSON(t, resp, &page)
+}
+
+func TestOfflineText(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	f := app.seedFeed(t, t.Context(), "https://unit.invalid", "Feed")
+	id := app.seedArticle(t, t.Context(), f, "a", time.Now(), false)
+	body := strings.Repeat("<", 10239) + "語" + strings.Repeat("🔥&", 180000)
+	app.offlineExec(t, "UPDATE articles SET extracted_text=?, content_text='feed' WHERE id=?", body, id)
+	lib := app.offlinePage(t, "").OfflineLibrary
+	article := func() *model.OfflineArticle { return app.offlineResults(t, lib, "revalidate", []int64{id})[0].Article }
+	metadata := article()
+	if int64(len(body)) != metadata.BodyBytes {
+		t.Fatal("wrong text size")
+	}
+	path := fmt.Sprintf("/api/offline/articles/%d?version=%s", id, metadata.ContentVersion)
+	var joined strings.Builder
+	for {
+		var chunk model.OfflineText
+		offlineJSON(t, app.request(t, "GET", fmt.Sprintf("%s&offset=%d", path, joined.Len()), "", nil), &chunk)
+		joined.WriteString(chunk.Text)
+		if int64(joined.Len()) != chunk.NextOffset || chunk.Text == "" || chunk.ContentVersion != metadata.ContentVersion {
+			t.Fatal("invalid chunk")
+		}
+		if !chunk.HasMore {
+			break
+		}
+	}
+	if joined.String() != body {
+		t.Fatal("split text lost data")
+	}
+	for _, bad := range []string{"-1", "10240", "invalid", "50000000"} {
+		decodeAPIError(t, app.request(t, "GET", path+"&offset="+bad, "", nil), 400)
+	}
+	app.offlineExec(t, "UPDATE articles SET extracted_text='' WHERE id=?", id)
+	decodeAPIError(t, app.request(t, "GET", path, "", nil), 409)
+	var chunk model.OfflineText
+	offlineJSON(t, app.request(t, "GET", fmt.Sprintf("/api/offline/articles/%d?version=%s", id, article().ContentVersion), "", nil), &chunk)
+	if chunk.Text != "feed" || chunk.HasMore {
+		t.Fatal("missing fallback")
+	}
+}
+
+func TestOfflineBoundedChanges(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	f := app.seedFeed(t, t.Context(), "https://unit.invalid", "Feed")
+	initial := app.offlinePage(t, "")
+	// Saved posts and every member of a large story share the page budget.
+	app.offlineExec(t, `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<701)
+       INSERT INTO articles (feed_id,guid,url,title,content_text,published_at,is_saved)
+       SELECT ?,i,'https://unit.invalid/',?,CASE WHEN i<=50 THEN ? ELSE 'body' END,
+              '2026-01-01T01:02:03Z',i<=50 FROM n`, f, strings.Repeat("&", 500), strings.Repeat("a", 16384))
+	group := app.seedCluster(t, t.Context(), strings.Repeat(">", 400))
+	app.offlineExec(t, `INSERT INTO story_cluster_articles(cluster_id,article_id) SELECT ?,id FROM articles`, group)
+	first := app.offlinePage(t, initial.NextCursor)
+	if !first.HasMore || len(first.Changes) == 0 || len(first.Changes) >= 128 {
+		t.Fatalf("expected byte-limited first page, got %d", len(first.Changes))
+	}
+	// Insert concurrently after the first page. Resume from the previous
+	// durable cursor, then fetch changes newer than that pass.
+	extra := app.seedArticle(t, t.Context(), f, "late", time.Now(), false)
+	cursor := first.NextCursor
+	ids := map[int64]bool{}
+	saved := 0
+	var batch []int64
+	page := first
+	for {
+		for _, row := range page.Changes {
+			if row.Article == nil {
+				continue
+			}
+			if ids[row.ID] || row.ID == extra || row.Article.ClusterID != group || row.Article.Headline == "" {
+				t.Fatalf("unexpected article %d", row.ID)
+			}
+			ids[row.ID] = true
+			if len(batch) < 16 {
+				batch = append(batch, row.ID)
+			}
+			if row.Article.IsSaved {
+				saved++
+			}
+		}
+		cursor = page.NextCursor
+		if !page.HasMore {
+			break
+		}
+		page = app.offlinePage(t, cursor)
+	}
+	if len(ids) != 701 || saved != 50 {
+		t.Fatalf("received %d rows, %d saved", len(ids), saved)
+	}
+	if got := app.offlineResults(t, initial.OfflineLibrary, "revalidate", batch); len(got) != 16 {
+		t.Fatalf("got %d results", len(got))
+	}
+	decodeAPIError(t, app.offlineBatch(t, initial.OfflineLibrary, "revalidate", append(batch, extra)), 400)
+	delta := app.offlinePage(t, cursor)
+	if len(delta.Changes) != 2 || delta.Changes[0].ID != extra || delta.Changes[1].Feed.UnreadCount != 702 {
+		t.Fatalf("delta: %+v", delta)
+	}
+	if next := app.offlinePage(t, delta.NextCursor); next.HasMore || len(next.Changes) != 0 {
+		t.Fatal("unchanged library produced more data")
+	}
+}

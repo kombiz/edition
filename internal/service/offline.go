@@ -1,0 +1,270 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/obra/edition/internal/db"
+	"github.com/obra/edition/internal/model"
+)
+
+const (
+	OfflineMaxBytes = 64 * 1024
+	offlineBatch    = 16
+	offlineChunk    = 10 * 1024 // Even a six-byte JSON escape per byte fits.
+)
+
+func offlineLibrary(ctx context.Context, q db.Querier) (model.OfflineLibrary, int64, error) {
+	var library model.OfflineLibrary
+	var latest int64
+	err := q.QueryRow(ctx, `SELECT library_id,generation,
+        COALESCE((SELECT seq FROM sqlite_sequence WHERE name='offline_items'),0)
+        FROM offline_library WHERE id=1`).Scan(&library.LibraryID, &library.Generation, &latest)
+	return library, latest, err
+}
+
+func contentVersion(library model.OfflineLibrary, id, revision int64) string {
+	return fmt.Sprintf("%s-%s-%d-%d", library.LibraryID, library.Generation, id, revision)
+}
+
+const offlineBody = `CAST(COALESCE(NULLIF(a.extracted_text,''),a.content_text,'') AS BLOB)`
+
+// Restrict user-provided labels in SQLite. Two 192-character fields per row
+// leave room for 16 results even with six-byte JSON escapes throughout.
+const offlineSelect = `
+SELECT i.seq, f.id, f.unsubscribed_at IS NULL AND f.kind != 'manual',
+       COALESCE(i.article_id,0), substr(CASE WHEN a.id IS NULL THEN f.title ELSE a.title END,1,192),
+       f.kind, COALESCE(substr(c.name,1,192),''),
+       CASE WHEN i.feed_id IS NULL THEN 0 ELSE
+           (SELECT count(*) FROM articles x WHERE x.feed_id=f.id AND x.is_read=0) END,
+       COALESCE(substr(a.published_at,1,32),''), COALESCE(a.is_read,0), COALESCE(a.read_revision,0),
+       COALESCE(a.is_saved,0), COALESCE(substr(a.saved_at,1,32),''), COALESCE(a.content_revision,0),
+       length(` + offlineBody + `), COALESCE(sc.id,0), COALESCE(substr(sc.headline,1,192),'')
+FROM offline_items i
+LEFT JOIN articles a ON a.id=i.article_id
+JOIN feeds f ON f.id=COALESCE(i.feed_id,a.feed_id)
+LEFT JOIN categories c ON c.id=f.category_id
+LEFT JOIN story_cluster_articles m ON m.article_id=i.article_id
+LEFT JOIN story_clusters sc ON sc.id=m.cluster_id
+`
+
+func scanOffline(row rowScanner, library model.OfflineLibrary) (int64, model.OfflineItem, error) {
+	var seq, id, revision int64
+	var feed model.OfflineFeed
+	var article model.OfflineArticle
+	err := row.Scan(&seq, &article.FeedID, &article.Subscribed, &id, &article.Title,
+		&feed.FeedKind, &feed.Category, &feed.UnreadCount,
+		&article.PublishedAt, &article.IsRead, &article.ReadRevision, &article.IsSaved, &article.SavedAt,
+		&revision, &article.BodyBytes, &article.ClusterID, &article.Headline)
+	if err != nil {
+		return 0, model.OfflineItem{}, err
+	}
+	if id == 0 {
+		feed.Title, feed.Subscribed = article.Title, article.Subscribed
+		return seq, model.OfflineItem{Kind: "feed", ID: article.FeedID, Feed: &feed}, nil
+	}
+	article.ContentVersion = contentVersion(library, id, revision)
+	return seq, model.OfflineItem{Kind: "article", ID: id, Article: &article}, nil
+}
+
+// Each pass has a fixed upper bound. An updated row moves above it and will
+// reappear in the next pass. A terminal cursor resumes with a fresh bound.
+func (s *StreamService) OfflineSync(ctx context.Context, cursor string) (*model.OfflinePage, error) {
+	library, latest, err := offlineLibrary(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	prefix := library.LibraryID + "-" + library.Generation + "-"
+	after, through := int64(0), latest
+	if cursor != "" {
+		tail, ok := strings.CutPrefix(cursor, prefix)
+		if !ok {
+			return nil, ErrConflict
+		}
+		first, last, more := strings.Cut(tail, "-")
+		after, err = strconv.ParseInt(first, 10, 64)
+		if err != nil || after < 0 {
+			return nil, ErrInvalidInput
+		}
+		if more {
+			through, err = strconv.ParseInt(last, 10, 64)
+			if err != nil || through <= after {
+				return nil, ErrInvalidInput
+			}
+		}
+		if through > latest || after > latest {
+			return nil, ErrConflict
+		}
+	}
+	rows, err := s.db.Query(ctx, offlineSelect+`WHERE i.seq>? AND i.seq<=? ORDER BY i.seq LIMIT 129`, after, through)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	page := &model.OfflinePage{OfflineLibrary: library, Changes: []model.OfflineItem{}}
+	left := OfflineMaxBytes - 512 // library, generation, cursors, punctuation and trailing newline
+	for rows.Next() {
+		seq, item, err := scanOffline(rows, library)
+		if err != nil {
+			return nil, err
+		}
+		data, err := json.Marshal(item)
+		if err != nil {
+			return nil, err
+		}
+		if len(page.Changes) == 128 || len(data)+1 > left {
+			page.HasMore = true
+			break
+		}
+		left -= len(data) + 1
+		page.Changes = append(page.Changes, item)
+		after = seq
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if page.HasMore {
+		page.NextCursor = fmt.Sprintf("%s%d-%d", prefix, after, through)
+	} else {
+		page.NextCursor = prefix + strconv.FormatInt(through, 10)
+	}
+	return page, nil
+}
+
+func (s *StreamService) OfflineText(ctx context.Context, id int64, version string, offset int64) (*model.OfflineText, error) {
+	if offset < 0 || offset > 1<<31 || version == "" {
+		return nil, ErrInvalidInput
+	}
+	text := &model.OfflineText{ArticleID: id}
+	var revision, size int64
+	var chunk []byte
+	err := s.db.QueryRow(ctx, `SELECT library_id,generation,a.content_revision,
+           length(`+offlineBody+`),substr(`+offlineBody+`,?,?)
+           FROM articles a CROSS JOIN offline_library WHERE a.id=?`, offset+1, offlineChunk, id).
+		Scan(&text.LibraryID, &text.Generation, &revision, &size, &chunk)
+	if errors.Is(err, db.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	text.ContentVersion = contentVersion(text.OfflineLibrary, id, revision)
+	if text.ContentVersion != version {
+		return nil, ErrConflict
+	}
+	if offset > size || (len(chunk) > 0 && !utf8.RuneStart(chunk[0])) {
+		return nil, ErrInvalidInput
+	}
+	// Trim an incomplete final rune without advancing past its leading byte.
+	for cut := 0; cut < utf8.UTFMax-1 && len(chunk) > 0 && !utf8.Valid(chunk); cut++ {
+		chunk = chunk[:len(chunk)-1]
+	}
+	if !utf8.Valid(chunk) || (len(chunk) == 0 && offset < size) {
+		return nil, ErrInvalidInput
+	}
+	text.Text = string(chunk)
+	text.NextOffset = offset + int64(len(chunk))
+	text.HasMore = text.NextOffset < size
+	return text, nil
+}
+
+func checkOfflineBatch(ctx context.Context, q db.Querier, library model.OfflineLibrary, ids []int64) error {
+	if len(ids) == 0 || len(ids) > offlineBatch || library.LibraryID == "" || library.Generation == "" {
+		return ErrInvalidInput
+	}
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if id < 1 || seen[id] {
+			return ErrInvalidInput
+		}
+		seen[id] = true
+	}
+	current, _, err := offlineLibrary(ctx, q)
+	if err != nil {
+		return err
+	}
+	if current != library {
+		return ErrConflict
+	}
+	return nil
+}
+
+func offlineArticle(ctx context.Context, q db.Querier, library model.OfflineLibrary, id int64) (model.OfflineItem, error) {
+	_, item, err := scanOffline(q.QueryRow(ctx, offlineSelect+`WHERE i.article_id=?`, id), library)
+	if errors.Is(err, db.ErrNoRows) {
+		return model.OfflineItem{ID: id, Kind: "article", Status: "missing"}, nil
+	}
+	item.Status = "present"
+	return item, err
+}
+
+func (s *StreamService) OfflineRevalidate(ctx context.Context, library model.OfflineLibrary, ids []int64) (*model.OfflineResults, error) {
+	if err := checkOfflineBatch(ctx, s.db, library, ids); err != nil {
+		return nil, err
+	}
+	out := &model.OfflineResults{OfflineLibrary: library}
+	for _, id := range ids {
+		item, err := offlineArticle(ctx, s.db, library, id)
+		if err != nil {
+			return nil, err
+		}
+		out.Results = append(out.Results, item)
+	}
+	return out, nil
+}
+
+// OfflineRead checks the observed revision at the write itself. Replaying a
+// batch after a lost reply leaves the first read time and later unreads intact.
+func (s *MutationService) OfflineRead(ctx context.Context, library model.OfflineLibrary, reads []model.OfflineRead) (*model.OfflineResults, error) {
+	ids := make([]int64, len(reads))
+	for i, read := range reads {
+		if read.ReadRevision == nil || *read.ReadRevision < 0 {
+			return nil, ErrInvalidInput
+		}
+		ids[i] = read.ArticleID
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := checkOfflineBatch(ctx, tx, library, ids); err != nil {
+		return nil, err
+	}
+	out := &model.OfflineResults{OfflineLibrary: library}
+	now := db.Now()
+	for _, read := range reads {
+		result, err := tx.Exec(ctx, `UPDATE articles SET is_read=1,read_at=?,state_updated_at=?
+               WHERE id=? AND read_revision=? AND is_read=0`, now, now, read.ArticleID, *read.ReadRevision)
+		if err != nil {
+			return nil, err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		// SQLite RETURNING precedes AFTER triggers. Read the final revision
+		// in this transaction before letting any other writer proceed.
+		item, err := offlineArticle(ctx, tx, library, read.ArticleID)
+		if err != nil {
+			return nil, err
+		}
+		if item.Article != nil {
+			switch {
+			case count != 0:
+				item.Status = "applied"
+			case item.Article.IsRead:
+				item.Status = "already_read"
+			default:
+				item.Status = "conflict"
+			}
+		}
+		out.Results = append(out.Results, item)
+	}
+	return out, tx.Commit()
+}

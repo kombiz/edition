@@ -1,0 +1,66 @@
+package model
+
+// OfflineLibrary identifies both the library and its current history.
+type OfflineLibrary struct {
+	LibraryID  string `json:"library_id"`
+	Generation string `json:"generation"`
+}
+
+// OfflineItem is one feed or source. Each cluster member is a separate
+// article so even a very large story can be split across pages.
+type OfflineItem struct {
+	Kind    string          `json:"kind"`
+	ID      int64           `json:"id"`
+	Status  string          `json:"status,omitempty"`
+	Feed    *OfflineFeed    `json:"feed,omitempty"`
+	Article *OfflineArticle `json:"article,omitempty"`
+}
+
+type OfflineFeed struct {
+	Title       string `json:"title"`
+	FeedKind    string `json:"feed_kind"`
+	Category    string `json:"category"`
+	Subscribed  bool   `json:"subscribed"`
+	UnreadCount int64  `json:"unread_count"`
+}
+
+type OfflineArticle struct {
+	Title          string `json:"title"`
+	FeedID         int64  `json:"feed_id"`
+	Subscribed     bool   `json:"subscribed"`
+	PublishedAt    string `json:"published_at"`
+	IsRead         bool   `json:"is_read"`
+	ReadRevision   int64  `json:"read_revision"`
+	IsSaved        bool   `json:"is_saved"`
+	SavedAt        string `json:"saved_at,omitempty"`
+	ContentVersion string `json:"content_version"`
+	BodyBytes      int64  `json:"body_bytes"`
+	ClusterID      int64  `json:"cluster_id,omitempty"`
+	Headline       string `json:"headline,omitempty"`
+}
+
+type OfflinePage struct {
+	OfflineLibrary
+	Changes    []OfflineItem `json:"changes"`
+	NextCursor string        `json:"next_cursor"`
+	HasMore    bool          `json:"has_more"`
+}
+
+type OfflineText struct {
+	OfflineLibrary
+	ArticleID      int64  `json:"article_id"`
+	ContentVersion string `json:"content_version"`
+	Text           string `json:"text"`
+	NextOffset     int64  `json:"next_offset"`
+	HasMore        bool   `json:"has_more"`
+}
+
+type OfflineRead struct {
+	ArticleID    int64  `json:"article_id"`
+	ReadRevision *int64 `json:"read_revision"`
+}
+
+type OfflineResults struct {
+	OfflineLibrary
+	Results []OfflineItem `json:"results"`
+}
