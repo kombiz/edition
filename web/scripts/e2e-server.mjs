@@ -12,6 +12,8 @@ const repoRoot = path.resolve(webDir, "..");
 const port = process.env.PLAYWRIGHT_PORT ?? "4173";
 const addr = `127.0.0.1:${port}`;
 const baseURL = `http://${addr}`;
+// J12 pastes this feed's address, so it has to be known before the run.
+const sharesPort = Number(port) + 1;
 
 // Every run gets a fresh temp directory so no DB or archive state leaks across runs.
 // Locally use ~/.cache/agent-tmp to avoid RAM-backed /tmp; in CI use os.tmpdir().
@@ -102,6 +104,7 @@ function serverEnv(listenAddr, llmBaseURL, intakedURL) {
     EDITION_AUTH_DISABLED: "true",
     EDITION_PUBLIC_URL: baseURL,
     EDITION_POLLER_WORKERS: "1",
+    EDITION_ALLOW_PRIVATE_FEEDS: "true",
     EDITION_EMBED_BACKFILL: "false",
     LUNAROUTE_API_KEY: "",
     LUNAROUTE_BASE_URL: "",
@@ -401,9 +404,9 @@ function seedFixtureDB() {
     ).lastInsertRowid;
     db.prepare(`
       INSERT INTO articles (
-        feed_id, guid, url, title, author, content_text, extraction_status, source_meta,
+        feed_id, guid, url, canonical_url, title, author, content_text, extraction_status, source_meta,
         published_at, fetched_at, is_read, is_saved, saved_at
-      ) VALUES (?, 'e2e-ferry', 'https://fixture.invalid/harbor/quiet-ferries', ?, 'Priya Raman', ?, 'ok', ?, ?, ?, 1, 1, ?)
+      ) VALUES (?, 'e2e-ferry', 'https://fixture.invalid/harbor/quiet-ferries', 'https://fixture.invalid/harbor/quiet-ferries', ?, 'Priya Raman', ?, 'ok', ?, ?, ?, 1, 1, ?)
     `).run(
       ferryFeed,
       "Island route tries electric ferries",
@@ -489,6 +492,24 @@ async function main() {
   });
   await new Promise((resolve) => intaked.listen(0, "127.0.0.1", resolve));
 
+  // Stands in for a Karakeep list with RSS on. The first page is new. The
+  // second is the ferry story, which the reader already read in another feed.
+  const shares = createServer((req, res) => {
+    if (req.url !== "/shares.xml?token=fixture") {
+      res.writeHead(404).end();
+      return;
+    }
+    const item = (id, title, link) => `<item><guid isPermaLink="false">${id}</guid><title>${title}</title>
+      <link>${link}</link><pubDate>${new Date().toUTCString()}</pubDate>
+      <description>${"The museum will open its galleries after dark. ".repeat(20)}</description></item>`;
+    res.writeHead(200, { "Content-Type": "application/rss+xml" }).end(`<?xml version="1.0"?>
+      <rss version="2.0"><channel><title>For Edition</title>
+      ${item("share-1", "Museum tries a night tour", "https://fixture.invalid/museum/night-tour?utm_source=phone")}
+      ${item("share-2", "Electric ferries on the island route", "https://fixture.invalid/harbor/quiet-ferries")}
+      </channel></rss>`);
+  });
+  await new Promise((resolve) => shares.listen(sharesPort, "127.0.0.1", resolve));
+
   const provider = createServer(async (req, res) => {
     if (req.method !== "POST" || req.url !== "/responses") {
       res.writeHead(404).end();
@@ -526,6 +547,7 @@ async function main() {
   liveProc.on("exit", (code) => {
     provider.close();
     intaked.close();
+    shares.close();
     cleanup();
     process.exit(code ?? 0);
   });

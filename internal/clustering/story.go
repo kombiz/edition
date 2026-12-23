@@ -23,6 +23,7 @@ const (
 	storyVectorLimit            = 5
 	storyMaxCandidates          = 10
 	storyCandidateExcerptRunes  = 400
+	storySamePageWindow         = 30 * 24 * time.Hour
 )
 
 // StoryConfig pins the models and decision thresholds used for story
@@ -109,45 +110,16 @@ func (c *StoryClusterer) ClusterArticle(ctx context.Context, articleID int64) (i
 	if err != nil {
 		return 0, err
 	}
-	window := time.Duration(c.cfg.WindowHours) * time.Hour
-	windowStart := article.publishedAt.Add(-window)
-	windowEnd := article.publishedAt.Add(window)
-
-	linkCandidates, err := c.linkCandidates(ctx, article, windowStart, windowEnd)
+	best, err := c.samePage(ctx, article)
 	if err != nil {
 		return 0, err
 	}
-	clusterCandidates, err := c.vectorClusterCandidates(ctx, article, windowStart, windowEnd)
-	if err != nil {
-		return 0, err
-	}
-	articleCandidates, err := c.vectorArticleCandidates(ctx, article, windowStart, windowEnd)
-	if err != nil {
-		return 0, err
-	}
-
-	candidates := storyCombineCandidates(linkCandidates, clusterCandidates, articleCandidates)
-	if len(candidates) == 0 {
-		return 0, nil
-	}
-
-	state, prompts := storyDecisionState(article, candidates)
-	scores, err := c.decider.Decide(ctx, c.cfg.DeciderModel, state, prompts)
-	if err != nil {
-		return 0, fmt.Errorf("decide story candidates for article %d: %w", articleID, err)
-	}
-
-	bestIndex := -1
-	bestScore := 0.0
-	for i := range candidates {
-		score := scores[fmt.Sprintf("cand_%d", i+1)]
-		if score >= c.cfg.DecideThreshold && score > bestScore {
-			bestIndex = i
-			bestScore = score
+	bestScore := 1.0
+	if best.id == 0 {
+		best, bestScore, err = c.bestCandidate(ctx, article)
+		if err != nil || best.id == 0 {
+			return 0, err
 		}
-	}
-	if bestIndex == -1 {
-		return 0, nil
 	}
 
 	var (
@@ -155,7 +127,6 @@ func (c *StoryClusterer) ClusterArticle(ctx context.Context, articleID int64) (i
 		articleCount         int
 		overviewArticleCount int
 	)
-	best := candidates[bestIndex]
 	switch best.kind {
 	case "cluster":
 		clusterID, articleCount, overviewArticleCount, err = c.attachToCluster(ctx, best, article, bestScore)
@@ -176,6 +147,100 @@ func (c *StoryClusterer) ClusterArticle(ctx context.Context, articleID int64) (i
 		}
 	}
 	return clusterID, nil
+}
+
+// samePage finds the page's own copy from another feed. The same address needs
+// no model. The window is wide because a page can be shared long after it was
+// published. Feeds that point several entries at one page are left to the model.
+func (c *StoryClusterer) samePage(ctx context.Context, article storyEmbeddedArticle) (storyCandidate, error) {
+	canonical := storySpecificURL(article.canonicalURL)
+	if canonical == "" {
+		return storyCandidate{}, nil
+	}
+	var (
+		candidate storyCandidate
+		clusterID int64
+		embedding []byte
+	)
+	err := c.db.QueryRow(ctx, `
+		SELECT a.id, a.title, a.published_at, a.feed_id, COALESCE(sca.cluster_id, 0), e.embedding
+		FROM articles a
+		JOIN feeds f ON f.id = a.feed_id
+		LEFT JOIN story_cluster_articles sca ON sca.article_id = a.id
+		LEFT JOIN article_embeddings e
+			ON e.article_id = a.id AND e.model = ? AND e.dims = ?
+		WHERE a.canonical_url = ? AND +a.feed_id <> ? AND f.kind != 'manual'
+			AND +a.published_at >= ? AND +a.published_at <= ?
+			AND NOT EXISTS (
+				SELECT 1 FROM articles sibling
+				WHERE sibling.canonical_url = a.canonical_url
+					AND +sibling.feed_id = ? AND sibling.id <> ?
+			)
+		ORDER BY sca.cluster_id IS NULL, a.published_at DESC, a.id
+		LIMIT 1`,
+		article.embeddingModel, article.dims, canonical, article.feedID,
+		db.FormatTime(article.publishedAt.Add(-storySamePageWindow)),
+		db.FormatTime(article.publishedAt.Add(storySamePageWindow)),
+		article.feedID, article.id,
+	).Scan(&candidate.id, &candidate.title, db.ScanTime(&candidate.publishedAt), &candidate.feedID, &clusterID, &embedding)
+	if errors.Is(err, db.ErrNoRows) {
+		return storyCandidate{}, nil
+	}
+	if err != nil {
+		return storyCandidate{}, fmt.Errorf("find the same page for article %d: %w", article.id, err)
+	}
+	candidate.kind = "article"
+	candidate.vector = storyDecodeVector(embedding)
+	if clusterID != 0 {
+		candidate.kind, candidate.id = "cluster", clusterID
+	}
+	return candidate, nil
+}
+
+// bestCandidate asks the model which nearby story, if any, the article belongs
+// to. It returns a zero candidate when none passes the threshold.
+func (c *StoryClusterer) bestCandidate(ctx context.Context, article storyEmbeddedArticle) (storyCandidate, float64, error) {
+	window := time.Duration(c.cfg.WindowHours) * time.Hour
+	windowStart := article.publishedAt.Add(-window)
+	windowEnd := article.publishedAt.Add(window)
+
+	linkCandidates, err := c.linkCandidates(ctx, article, windowStart, windowEnd)
+	if err != nil {
+		return storyCandidate{}, 0, err
+	}
+	clusterCandidates, err := c.vectorClusterCandidates(ctx, article, windowStart, windowEnd)
+	if err != nil {
+		return storyCandidate{}, 0, err
+	}
+	articleCandidates, err := c.vectorArticleCandidates(ctx, article, windowStart, windowEnd)
+	if err != nil {
+		return storyCandidate{}, 0, err
+	}
+
+	candidates := storyCombineCandidates(linkCandidates, clusterCandidates, articleCandidates)
+	if len(candidates) == 0 {
+		return storyCandidate{}, 0, nil
+	}
+
+	state, prompts := storyDecisionState(article, candidates)
+	scores, err := c.decider.Decide(ctx, c.cfg.DeciderModel, state, prompts)
+	if err != nil {
+		return storyCandidate{}, 0, fmt.Errorf("decide story candidates for article %d: %w", article.id, err)
+	}
+
+	bestIndex := -1
+	bestScore := 0.0
+	for i := range candidates {
+		score := scores[fmt.Sprintf("cand_%d", i+1)]
+		if score >= c.cfg.DecideThreshold && score > bestScore {
+			bestIndex = i
+			bestScore = score
+		}
+	}
+	if bestIndex == -1 {
+		return storyCandidate{}, 0, nil
+	}
+	return candidates[bestIndex], bestScore, nil
 }
 
 func (c *StoryClusterer) loadArticle(ctx context.Context, articleID int64) (storyEmbeddedArticle, error) {
@@ -685,8 +750,9 @@ func storyDecisionState(article storyEmbeddedArticle, candidates []storyCandidat
 		if candidate.url != "" {
 			fmt.Fprintf(&state, "URL: %s\n", candidate.url)
 		}
-		if candidate.feedURL != "" {
-			fmt.Fprintf(&state, "Feed: %s\n", candidate.feedURL)
+		// A private feed's address can hold a secret. Send the site name only.
+		if feed, err := url.Parse(candidate.feedURL); err == nil && feed.Hostname() != "" {
+			fmt.Fprintf(&state, "Feed: %s\n", feed.Hostname())
 		}
 		state.WriteString("\n")
 		prompts[fmt.Sprintf("cand_%d", number)] = storyCandidateQuestion(number)

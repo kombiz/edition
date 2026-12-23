@@ -388,7 +388,52 @@ func (p *Poller) insertArticle(ctx context.Context, tx db.DBTX, feedID int64, fe
 	if err != nil {
 		return pollNewArticle{}, false, fmt.Errorf("insert article %q: %w", guid, err)
 	}
+	if err := p.keepReadPageRead(ctx, tx, articleID, CanonicalizeURL(articleURL), now); err != nil {
+		return pollNewArticle{}, false, err
+	}
 	return pollNewArticle{id: articleID, contentText: contentText}, true, nil
+}
+
+// keepReadPageRead marks a new article read when the reader already read the
+// same page through another feed. Two cases stay unread. A page cleared
+// together with other stories ("mark all read") was not read. A feed that
+// already used this address points several entries at one page, such as a
+// changelog, so its new entry is news.
+func (p *Poller) keepReadPageRead(ctx context.Context, tx db.DBTX, articleID int64, canonicalURL string, now time.Time) error {
+	if !IsSpecificStoryURL(canonicalURL) {
+		return nil
+	}
+	// Every read action stamps read_at and state_updated_at with one value, so
+	// the state_updated_at index finds what else that action cleared. The unary
+	// plus keeps SQLite on the canonical_url index.
+	_, err := tx.Exec(ctx, `
+		UPDATE articles
+		SET is_read = 1, read_at = ?
+		WHERE id = ?
+		  AND NOT EXISTS (
+			SELECT 1 FROM articles sibling
+			WHERE sibling.canonical_url = articles.canonical_url
+			  AND +sibling.feed_id = articles.feed_id AND sibling.id <> articles.id
+		  )
+		  AND EXISTS (
+			SELECT 1 FROM articles seen
+			WHERE seen.canonical_url = articles.canonical_url
+			  AND +seen.feed_id <> articles.feed_id AND +seen.is_read = 1
+			  AND NOT EXISTS (
+				SELECT 1 FROM articles cleared
+				WHERE cleared.state_updated_at = seen.read_at
+				  AND cleared.read_at = seen.read_at AND cleared.id <> seen.id
+				  AND NOT EXISTS (
+					SELECT 1 FROM story_cluster_articles mine
+					JOIN story_cluster_articles theirs ON theirs.cluster_id = mine.cluster_id
+					WHERE mine.article_id = seen.id AND theirs.article_id = cleared.id
+				  )
+			  )
+		  )`, db.FormatTime(now), articleID)
+	if err != nil {
+		return fmt.Errorf("keep read page %d read: %w", articleID, err)
+	}
+	return nil
 }
 
 func (p *Poller) updateExistingArticle(ctx context.Context, tx db.DBTX, feedID int64, guid, title, contentHTML, contentText, linkedJSON string, updatedParsed *time.Time, now time.Time) error {
@@ -559,8 +604,16 @@ func pollerAuthorName(item *gofeed.Item) string {
 
 // pollerShortError flattens an error into one line capped at 200 bytes so
 // feeds.last_error stays readable. ToValidUTF8 avoids cutting a rune in half.
+// A feed address can hold a secret, so only its site name is kept.
 func pollerShortError(err error) string {
 	const limit = 200
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		err = errors.New("feed address is not valid")
+		if u, parseErr := url.Parse(urlErr.URL); parseErr == nil {
+			err = fmt.Errorf("fetch feed from %s: %w", u.Hostname(), urlErr.Err)
+		}
+	}
 	message := err.Error()
 	if len(message) <= limit {
 		return message
