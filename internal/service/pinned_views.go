@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/obra/edition/internal/db"
@@ -46,7 +45,7 @@ func (s *StreamService) ListPinnedViews(ctx context.Context) ([]PinnedView, erro
 }
 
 // PinView saves a view and returns every pin. Pinning the same view again
-// changes nothing.
+// changes nothing, also when its tag was renamed in between.
 func (s *StreamService) PinView(ctx context.Context, v PinnedView) ([]PinnedView, error) {
 	if v.Tag != "" {
 		tags := normalizeAITags([]string{v.Tag})
@@ -58,13 +57,11 @@ func (s *StreamService) PinView(ctx context.Context, v PinnedView) ([]PinnedView
 		return nil, ErrInvalidInput
 	}
 	var topicID, feedID *int64
-	found := `SELECT 1`
-	var args []any
 	switch v.Scope {
 	case "topic":
-		topicID, found, args = &v.ScopeID, `SELECT 1 FROM topics WHERE id = ? AND status = 'active'`, []any{v.ScopeID}
+		topicID = &v.ScopeID
 	case "feed":
-		feedID, found, args = &v.ScopeID, `SELECT 1 FROM feeds WHERE id = ? AND unsubscribed_at IS NULL`, []any{v.ScopeID}
+		feedID = &v.ScopeID
 	case "all", "saved":
 		if v.Tag == "" || v.ScopeID != 0 {
 			return nil, ErrInvalidInput
@@ -72,16 +69,38 @@ func (s *StreamService) PinView(ctx context.Context, v PinnedView) ([]PinnedView
 	default:
 		return nil, ErrInvalidInput
 	}
-	var one int
-	err := s.db.WriteQueryRow(ctx, `
-		INSERT INTO pinned_views (scope, topic_id, feed_id, tag, filter, sort, pinned_at)
-		SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (`+found+`)
-		ON CONFLICT DO UPDATE SET pinned_at = pinned_at
-		RETURNING 1`, append([]any{v.Scope, topicID, feedID, v.Tag, v.Filter, v.Sort, db.Now()}, args...)...).Scan(&one)
-	if errors.Is(err, db.ErrNoRows) {
-		return nil, ErrNotFound
+	if topicID != nil || feedID != nil {
+		if v.ScopeID <= 0 {
+			return nil, ErrInvalidInput
+		}
+		// Only what the sidebar lists: active topics, and feeds the reader has.
+		var found bool
+		if err := s.db.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM topics WHERE id = ? AND status = 'active')
+				OR EXISTS (SELECT 1 FROM feeds WHERE id = ? AND unsubscribed_at IS NULL
+					AND (kind NOT IN ('manual', 'social') OR (kind = 'social' AND url LIKE 'edition://social-links/%')))`,
+			topicID, feedID).Scan(&found); err != nil {
+			return nil, fmt.Errorf("find %s %d: %w", v.Scope, v.ScopeID, err)
+		}
+		if !found {
+			return nil, ErrNotFound
+		}
 	}
-	if err != nil {
+	current := func(term string) string {
+		if s.features.TagTaxonomy {
+			return canonicalTagSQL(term)
+		}
+		return term
+	}
+	if _, err := s.db.Exec(ctx, `
+		INSERT INTO pinned_views (scope, topic_id, feed_id, tag, filter, sort, pinned_at)
+		SELECT n.scope, n.topic_id, n.feed_id, `+current("n.tag")+`, n.filter, n.sort, ?
+		FROM (SELECT ? AS scope, ? AS topic_id, ? AS feed_id, ? AS tag, ? AS filter, ? AS sort) n
+		WHERE NOT EXISTS (SELECT 1 FROM pinned_views v
+			WHERE v.scope = n.scope AND v.topic_id IS n.topic_id AND v.feed_id IS n.feed_id
+				AND `+current("v.tag")+` = `+current("n.tag")+` AND v.filter = n.filter AND v.sort = n.sort)
+		ON CONFLICT DO NOTHING`,
+		db.Now(), v.Scope, topicID, feedID, v.Tag, v.Filter, v.Sort); err != nil {
 		return nil, fmt.Errorf("pin view: %w", err)
 	}
 	return s.ListPinnedViews(ctx)

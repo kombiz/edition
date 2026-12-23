@@ -61,6 +61,9 @@ func TestPinnedViews(t *testing.T) {
 		{service.PinnedView{Scope: "social", Tag: "energy", Filter: "unread", Sort: "ranked"}, service.ErrInvalidInput},
 		{service.PinnedView{Scope: "all", Tag: "energy", Filter: "updates", Sort: "ranked"}, service.ErrInvalidInput},
 		{service.PinnedView{Scope: "all", Tag: "energy", Filter: "all", Sort: "shares"}, service.ErrInvalidInput},
+		{service.PinnedView{Scope: "feed", Filter: "all", Sort: "ranked"}, service.ErrInvalidInput}, // no feed named
+		{service.PinnedView{Scope: "saved", Filter: "all", Sort: "chrono"}, service.ErrInvalidInput},
+		{service.PinnedView{Scope: "feed", ScopeID: loadManualFeedID(t, d), Filter: "all", Sort: "ranked"}, service.ErrNotFound}, // holds saved pages
 		{service.PinnedView{Scope: "topic", ScopeID: 9999, Filter: "all", Sort: "ranked"}, service.ErrNotFound},
 		{service.PinnedView{Scope: "topic", ScopeID: retired, Filter: "all", Sort: "ranked"}, service.ErrNotFound},
 		{service.PinnedView{Scope: "feed", ScopeID: 9999, Filter: "all", Sort: "ranked"}, service.ErrNotFound},
@@ -76,6 +79,10 @@ func TestPinnedViews(t *testing.T) {
 		t.Errorf("without tags = %+v, %v", got, err)
 	}
 
+	if _, err := noTags.PinView(ctx, energy); !errors.Is(err, service.ErrInvalidInput) {
+		t.Errorf("pinning a tag without tags = %v", err)
+	}
+
 	// A renamed tag shows its new name, and deleting a topic takes its pin along.
 	execSeed(t, d, `INSERT INTO tag_rules (slug, alias_of) VALUES ('energy', 'power')`)
 	execSeed(t, d, `DELETE FROM topics WHERE id = ?`, topic)
@@ -83,11 +90,32 @@ func TestPinnedViews(t *testing.T) {
 	if err != nil || len(views) != 2 || views[0].Tag != "power" || views[1].Scope != "feed" {
 		t.Fatalf("after rename and delete = %+v, %v", views, err)
 	}
+	// Pinning it again, by its new or its old name, adds nothing.
+	for _, tag := range []string{"power", "energy"} {
+		again := energy
+		again.Tag = tag
+		if got := pin(again); !slices.Equal(got, views) {
+			t.Errorf("pinning %q again = %+v, want %+v", tag, got, views)
+		}
+	}
+	// A new pin takes the current name, and Saved is a view of its own.
+	saved := pin(service.PinnedView{Scope: "saved", Tag: "energy", Filter: "all", Sort: "chrono"})
+	if len(saved) != 3 || saved[2].Tag != "power" || saved[2].Scope != "saved" {
+		t.Fatalf("saved view = %+v", saved)
+	}
+	if _, err := svc.UnpinView(ctx, saved[2].ID); err != nil {
+		t.Fatal(err)
+	}
 	// An unsubscribed feed's pin is hidden and returns with the feed.
 	execSeed(t, d, `UPDATE feeds SET unsubscribed_at = ? WHERE id = ?`, db.Now(), feed)
 	if got, err := svc.ListPinnedViews(ctx); err != nil || len(got) != 1 {
 		t.Errorf("after unsubscribing = %+v, %v", got, err)
 	}
+	execSeed(t, d, `UPDATE feeds SET unsubscribed_at = NULL WHERE id = ?`, feed)
+	if got, err := svc.ListPinnedViews(ctx); err != nil || !slices.Equal(got, views) {
+		t.Errorf("after subscribing again = %+v, %v", got, err)
+	}
+	execSeed(t, d, `DELETE FROM feeds WHERE id = ?`, feed)
 	if got, err := svc.UnpinView(ctx, views[0].ID); err != nil || len(got) != 0 {
 		t.Errorf("after unpinning = %+v, %v", got, err)
 	}
