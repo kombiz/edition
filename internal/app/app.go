@@ -372,6 +372,12 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		stream.WithEnricher(archiveService)
 	}
 
+	storyCopies := service.NewStoryCopyService(d, features)
+	var intaked *service.IntakedSender
+	if features.Intaked {
+		intaked = service.NewIntakedSender(d, storyCopies, cfg.IntakedURL, cfg.IntakedToken)
+	}
+
 	handler := api.NewRouter(api.RouterDeps{
 		Auth:                 auth,
 		AuthService:          authService,
@@ -395,7 +401,8 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		SocialBrief:          socialBrief,
 		Social:               socialService,
 		Archive:              archiveService,
-		StoryCopies:          service.NewStoryCopyService(d, features),
+		StoryCopies:          storyCopies,
+		Intaked:              intaked,
 		Enrichment:           enrichment,
 		Features:             features,
 		OIDC:                 oidcLogin,

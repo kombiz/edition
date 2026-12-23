@@ -95,6 +95,9 @@ func TestFeatureValidation(t *testing.T) {
 		{"EDITION_EXPORT_WEBHOOK_URL", "/relative"},
 		{"EDITION_EXPORT_WEBHOOK_URL", "ftp://example.org"},
 		{"EDITION_EXPORT_WEBHOOK_URL", "https:///path"},
+		{"EDITION_FEATURE_INTAKED", "sometimes"},
+		{"EDITION_INTAKED_URL", "intaked.example"},
+		{"EDITION_INTAKED_URL", "https://user:pass@intaked.example"},
 	} {
 		t.Run(tc.key+"/"+tc.value, func(t *testing.T) {
 			clearEnv(t)
@@ -103,5 +106,31 @@ func TestFeatureValidation(t *testing.T) {
 				t.Fatalf("Load error = %v, want validation failure for %s", err, tc.key)
 			}
 		})
+	}
+}
+
+// Sending needs the switch, story copies, an address and a key.
+func TestFeatureIntaked(t *testing.T) {
+	all := map[string]string{
+		"EDITION_FEATURE_INTAKED": "true", "EDITION_FEATURE_STORY_COPIES": "true", "EDITION_FEATURE_STORY_ARCHIVE": "true",
+		"EDITION_INTAKED_URL": "https://intaked.example/", "EDITION_INTAKED_AUTH_TOKEN": "test-key",
+	}
+	for _, missing := range []string{"", "EDITION_FEATURE_INTAKED", "EDITION_FEATURE_STORY_COPIES", "EDITION_INTAKED_URL", "EDITION_INTAKED_AUTH_TOKEN"} {
+		clearEnv(t)
+		for key, value := range all {
+			if key != missing {
+				t.Setenv(key, value)
+			}
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Features().Intaked; got != (missing == "") {
+			t.Errorf("without %q Intaked = %v", missing, got)
+		}
+		if missing == "" && cfg.IntakedURL != "https://intaked.example" {
+			t.Errorf("IntakedURL = %q", cfg.IntakedURL)
+		}
 	}
 }
