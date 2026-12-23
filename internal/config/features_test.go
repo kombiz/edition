@@ -17,7 +17,7 @@ func TestFeatureDefaults(t *testing.T) {
 	}
 	features := cfg.Features()
 	if cfg.LunaRouteAPIKey != "" || cfg.ArchiveDir != "" || cfg.KarakeepURL != "" ||
-		features.ListView || features.StoryCopies || features.WeeklyBriefing || features.StoryGraph || features.SocialMostShared || features.StoryArchive || features.StoryArchiveFullText ||
+		features.ListView || features.PinnedViews || features.StoryCopies || features.WeeklyBriefing || features.StoryGraph || features.SocialMostShared || features.StoryArchive || features.StoryArchiveFullText ||
 		features.Exporters == nil || len(features.Exporters) != 0 || features.KarakeepMode != "" {
 		t.Fatal("optional features must be disabled on a stock install")
 	}
@@ -96,6 +96,7 @@ func TestFeatureValidation(t *testing.T) {
 		{"EDITION_EXPORT_WEBHOOK_URL", "ftp://example.org"},
 		{"EDITION_EXPORT_WEBHOOK_URL", "https:///path"},
 		{"EDITION_FEATURE_INTAKED", "sometimes"},
+		{"EDITION_FEATURE_PINNED_VIEWS", "sometimes"},
 		{"EDITION_INTAKED_URL", "intaked.example"},
 		{"EDITION_INTAKED_URL", "https://user:pass@intaked.example"},
 	} {

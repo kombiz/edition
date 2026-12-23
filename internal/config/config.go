@@ -56,6 +56,7 @@ type Config struct {
 	FeatureAIHeadlines      bool
 	FeatureAITags           bool
 	FeaturePersonalTags     bool
+	FeaturePinnedViews      bool
 	FeatureStoryGraph       bool
 	FeatureTagTaxonomy      bool
 	FeatureWeeklyBriefing   bool
