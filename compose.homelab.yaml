@@ -26,6 +26,8 @@ services:
       LUNAROUTE_API_KEY: bridge-managed
       EDITION_FEATURE_LIST_VIEW: "true"
       EDITION_FEATURE_STORY_COPIES: "true"
+      EDITION_FEATURE_INTAKED: "true"
+      EDITION_INTAKED_URL: https://intaked.onlyarag.com
       EDITION_FEATURE_SOCIAL_MOST_SHARED: "true"
       EDITION_FEATURE_SOCIAL_BRIEF: "true"
       EDITION_FEATURE_AI_HEADLINES: "true"

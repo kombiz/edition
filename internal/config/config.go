@@ -47,6 +47,8 @@ type Config struct {
 	ArchiveDir           string
 	KarakeepURL          string
 	KarakeepAPIKey       string
+	IntakedURL           string
+	IntakedToken         string
 
 	FeatureSocialBrief      bool
 	FeatureSocialMostShared bool
@@ -59,6 +61,7 @@ type Config struct {
 	FeatureWeeklyBriefing   bool
 	FeatureListView         bool
 	FeatureStoryCopies      bool
+	FeatureIntaked          bool
 	FeatureSubjectFollows   bool
 	FeatureFollowedUpdates  bool
 	FeatureTrackedUpdates   bool
@@ -238,6 +241,8 @@ func Load() (Config, error) {
 		ArchiveDir:       strings.TrimSpace(stringEnv("EDITION_ARCHIVE_DIR", defaultArchiveDir)),
 		KarakeepURL:      strings.TrimRight(strings.TrimSpace(stringEnv("EDITION_KARAKEEP_URL", defaultKarakeepURL)), "/"),
 		KarakeepAPIKey:   strings.TrimSpace(os.Getenv("EDITION_KARAKEEP_API_KEY")),
+		IntakedURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("EDITION_INTAKED_URL")), "/"),
+		IntakedToken:     strings.TrimSpace(os.Getenv("EDITION_INTAKED_AUTH_TOKEN")),
 	}
 
 	var err error

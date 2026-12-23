@@ -22,7 +22,7 @@ const full: StoryCopy = {
 function mockApi(items: StoryCopySummary[]) {
   return {
     list: vi.spyOn(apiClient, 'listStoryCopies').mockResolvedValue(items),
-    get: vi.spyOn(apiClient, 'getStoryCopy').mockResolvedValue(full),
+    get: vi.spyOn(apiClient, 'getStoryCopy').mockResolvedValue({ copy: full }),
     save: vi.spyOn(apiClient, 'saveStoryCopy'),
     remove: vi.spyOn(apiClient, 'deleteStoryCopy').mockResolvedValue(undefined),
   }

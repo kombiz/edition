@@ -51,10 +51,40 @@ func TestStoryCopiesAPI(t *testing.T) {
 	if got := call(http.MethodGet, "/api/copies/1"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"kept":"feed"`) {
 		t.Errorf("get = %d %s", got.Code, got.Body)
 	}
+	if got := call(http.MethodPost, "/api/copies/1/send"); got.Code != http.StatusNotFound && got.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("disabled send = %d %s", got.Code, got.Body)
+	}
+	up := false
+	intaked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !up {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":true,"data":{"document_id":"doc-1","status":"created"}}`))
+	}))
+	defer intaked.Close()
+	deps.Intaked = service.NewIntakedSender(d, deps.StoryCopies, intaked.URL, "test-key")
+	if got := call(http.MethodGet, "/api/copies/1"); !strings.Contains(got.Body.String(), `"sent":null`) {
+		t.Errorf("unsent copy = %s", got.Body)
+	}
+	if got := call(http.MethodPost, "/api/copies/1/send"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"error":"Intaked refused`) {
+		t.Errorf("refused send = %d %s", got.Code, got.Body)
+	}
+	up = true
+	link := `"url":"` + intaked.URL + `/flow/doc/doc-1"`
+	if got := call(http.MethodPost, "/api/copies/1/send"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), link) {
+		t.Errorf("send = %d %s", got.Code, got.Body)
+	}
+	for method, path := range map[string]string{http.MethodGet: "/api/copies/1", http.MethodPost: "/api/stories/article/60/copies"} {
+		if got := call(method, path); !strings.Contains(got.Body.String(), link) {
+			t.Errorf("%s %s lost the send: %s", method, path, got.Body)
+		}
+	}
 	for _, tc := range []struct {
 		method, path string
 		want         int
 	}{
+		{http.MethodPost, "/api/copies/999/send", http.StatusNotFound},
 		{http.MethodPost, "/api/stories/topic/1/copies", http.StatusBadRequest},
 		{http.MethodPost, "/api/stories/cluster/999/copies", http.StatusNotFound},
 		{http.MethodDelete, "/api/copies/1", http.StatusNoContent},
