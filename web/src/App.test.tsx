@@ -3378,7 +3378,7 @@ describe('App', () => {
     fireEvent.click(pin)
     await waitFor(() => expect(lastStream()).toMatchObject({ scope: 'all', tag: 'energy', filter: 'unread', sort: 'chrono' }))
     expect(pin).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByRole('button', { name: 'Pin this view' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: 'Remove pin' })).toBeInTheDocument()
 
     fireEvent.click(sidebar.getByRole('button', { name: 'Saved · energy All, newest' }))
     await waitFor(() => expect(lastStream()).toMatchObject({ scope: 'saved', tag: 'energy', filter: 'all' }))
@@ -3386,7 +3386,7 @@ describe('App', () => {
     await waitFor(() => expect(lastStream()).toMatchObject({ scope: 'all', filter: 'unread', sort: 'ranked' }))
     expect(lastStream()).not.toHaveProperty('tag')
     expect(pin).not.toHaveAttribute('aria-current')
-    expect(screen.queryByRole('button', { name: 'Pin this view' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(Pin this view|Remove pin)$/ })).not.toBeInTheDocument()
 
     // Clearing the tag leaves the pin too.
     fireEvent.click(pin)

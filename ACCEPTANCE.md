@@ -189,8 +189,8 @@ everything again.
   In a list filtered by tag, each story says whether your tag, the AI's tag or its
   topic put it there. In List, each story has one line about it on a phone too. The
   line is Edition's summary, or a source's own words with its name. A story whose
-  feed sent only a link has no line. Select **Pin this
-  view** again to remove it. A pinned
+  feed sent only a link has no line. On a pinned
+  view the button says **Remove pin**. A pinned
   topic stays active when Edition tidies its automatic topics. Pins need a
   connection, and a search is not part of a pin. Topic and feed pins work with
   AI tags off.

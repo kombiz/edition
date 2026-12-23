@@ -15,19 +15,22 @@ function Harness({ enabled = true, open = view }: { enabled?: boolean; open?: Vi
   return <PinViewButton view={open} pins={usePinnedViews(enabled, 'a')} />
 }
 
-it('pins the open view, removes it, and says when saving fails', async () => {
+it('pins the open view, removes it, and says when either fails', async () => {
   vi.spyOn(apiClient, 'getPinnedViews').mockResolvedValueOnce([]).mockResolvedValue([energy])
-  const pin = vi.spyOn(apiClient, 'pinView').mockResolvedValue([energy])
+  const pin = vi.spyOn(apiClient, 'pinView').mockRejectedValueOnce(new Error('down')).mockResolvedValue([energy])
   const unpin = vi.spyOn(apiClient, 'unpinView').mockRejectedValueOnce(new Error('down')).mockResolvedValue([])
   const { rerender } = render(<Harness />)
   const button = await screen.findByRole('button', { name: 'Pin this view' })
-  expect(button).toHaveAttribute('aria-pressed', 'false')
-  await userEvent.click(button)
-  expect(pin).toHaveBeenCalledWith({ scope: 'all', tag: 'energy', filter: 'unread', sort: 'ranked' })
-  expect(button).toHaveAttribute('aria-pressed', 'true')
   await userEvent.click(button)
   expect(screen.getByRole('status')).toHaveTextContent('Couldn’t save this pin. Try again.')
-  expect(button).toHaveAttribute('aria-pressed', 'true')
+  expect(button).toHaveAccessibleName('Pin this view')
+  await userEvent.click(button)
+  expect(pin).toHaveBeenCalledWith({ scope: 'all', tag: 'energy', filter: 'unread', sort: 'ranked' })
+  expect(button).toHaveAccessibleName('Remove pin')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  await userEvent.click(button)
+  expect(screen.getByRole('status')).toHaveTextContent('Couldn’t remove this pin. Try again.')
+  expect(button).toHaveAccessibleName('Remove pin')
   // The notice belongs to that view only.
   rerender(<Harness open={{ ...view, tag: 'ferries' }} />)
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
@@ -37,9 +40,9 @@ it('pins the open view, removes it, and says when saving fails', async () => {
   rerender(<Harness enabled={false} />)
   rerender(<Harness />)
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
-  await userEvent.click(screen.getByRole('button', { name: 'Pin this view' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove pin' }))
   expect(unpin).toHaveBeenLastCalledWith(3)
-  expect(screen.getByRole('button', { name: 'Pin this view' })).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByRole('button')).toHaveAccessibleName('Pin this view')
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
 })
 
