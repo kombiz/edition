@@ -2,6 +2,11 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-23: Offline reader sync
+
+### Added
+- **Offline reader API** allows connected reading apps to download feeds and articles in small pieces, catch up after a disconnect, and send read decisions without overwriting a newer mark as unread.
+
 ## 2026-12-19: v2026.12.19 - Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
 
 ### Added

@@ -214,6 +214,8 @@ The migrator preserves primary keys, rebuilds FTS and vector statistics, verifie
 
 ## Development
 
+The [offline reader API](docs/offline-reader.md) explains how to cache a personal library in small pages, resume interrupted downloads and reconcile reads across devices.
+
 Requires Go 1.26+ and Node.js 22+ only. No external database server is needed; backend tests create temporary SQLite files and clean up after themselves.
 
 ```bash
