@@ -15,6 +15,7 @@ export const disabledFeatures: Features = {
   ai_headlines: false,
   ai_tags: false,
   personal_tags: false,
+  pinned_views: false,
   social_most_shared: false,
   social_brief: false,
   story_archive: false,
@@ -25,10 +26,12 @@ export const disabledFeatures: Features = {
 
 // Features that still work without a network, and where each browser remembers
 // them. List must survive, because Cards would mark stories read on scroll.
-// Story copies are read from the service worker's cache.
+// Story copies are read from the service worker's cache. Pinned views keeps the
+// line under each headline. The pins themselves need a connection.
 const offlineFeatures = {
   list_view: 'edition.listView.v1',
   story_copies: 'edition.storyCopies.v1',
+  pinned_views: 'edition.pinnedViews.v1',
 } as const
 const offlineFeatureNames = Object.keys(offlineFeatures) as (keyof typeof offlineFeatures)[]
 

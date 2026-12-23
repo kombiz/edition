@@ -1,3 +1,4 @@
+import type { StreamItem } from '../api/types'
 import { safeExternalUrl } from './url'
 
 export interface ExcerptSource {
@@ -80,6 +81,24 @@ export function articleExcerpt(source: ExcerptSource): string {
     source.extracted_text?.trim()
   const text = preferred || stripTags(source.content_html ?? '')
   return cleanExcerptText(text)
+}
+
+/**
+ * One line about a story: its summary or excerpt, or else the first source that
+ * sent text, by name. Empty when no source sent any.
+ */
+export function storyLine(item: StreamItem): string {
+  const own = articleExcerpt({
+    snippet: item.snippet,
+    content_text: item.kind === 'cluster' ? undefined : item.articles[0]?.content_text,
+    content_html: item.overview_html || item.preview_html,
+  }).replace(/^bottom line:\s*/i, '')
+  if (own || item.kind !== 'cluster') return own
+  for (const article of item.articles) {
+    const text = articleExcerpt(article)
+    if (text) return `${article.feed_title}: ${text}`
+  }
+  return ''
 }
 
 const IMG_TAG = /<img\b[^>]*>/gi

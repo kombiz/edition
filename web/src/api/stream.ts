@@ -87,6 +87,8 @@ export interface StreamItem {
   topics: TopicBadge[]
   articles: Article[]
   voices?: StoryVoicesSummary
+  /** In a list filtered by tag: what put the story there. */
+  tag_match?: { kind: 'mine' | 'ai' | 'topic'; name: string }
   /** On a Saved search result: the comment that matched. */
   match?: { author: string; url: string; snippet: string }
 }

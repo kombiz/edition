@@ -288,11 +288,22 @@ func TestDiscoverTopicsPreservesExistingSlugsAndArchivesDead(t *testing.T) {
 	).Scan(&deadTopicID); err != nil {
 		t.Fatalf("seed dead-topic: %v", err)
 	}
+	// The reader pinned this one, so it keeps collecting stories.
+	if _, err := pool.Exec(ctx, `INSERT INTO topics (id, slug, name, description) VALUES (900, 'pinned-topic', 'Pinned Topic', '')`); err != nil {
+		t.Fatalf("seed pinned-topic: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO pinned_views (scope, topic_id, filter, sort, pinned_at) VALUES ('topic', 900, 'unread', 'ranked', ?)`, db.Now()); err != nil {
+		t.Fatalf("pin pinned-topic: %v", err)
+	}
+	// A pin without a topic must not stop the others from being archived.
+	if _, err := pool.Exec(ctx, `INSERT INTO pinned_views (scope, tag, filter, sort, pinned_at) VALUES ('all', 'energy', 'unread', 'ranked', ?)`, db.Now()); err != nil {
+		t.Fatalf("pin tag: %v", err)
+	}
 
 	llm := &topicStubLLM{planJSON: `{
 		"keep": [{"slug": "ai-agents", "name": "AI Agents", "description": "Agents, tools, and models", "cluster_indices": [0]}],
 		"create": [{"slug": "photography-gear", "name": "Photography Gear", "description": "Cameras, lenses, and lighting", "cluster_indices": [1]}],
-		"archive": ["dead-topic"]
+		"archive": ["dead-topic", "pinned-topic"]
 	}`}
 	mgr := NewTopicManager(pool, &topicStubDecider{scores: map[string]float64{}}, llm, TopicConfig{
 		EmbedModel:   topicTestModel,
@@ -391,6 +402,12 @@ func TestDiscoverTopicsPreservesExistingSlugsAndArchivesDead(t *testing.T) {
 	}
 	if gotStatus != "archived" {
 		t.Fatalf("dead-topic status = %q, want archived", gotStatus)
+	}
+	if err := pool.QueryRow(ctx, `SELECT status FROM topics WHERE slug = 'pinned-topic'`).Scan(&gotStatus); err != nil {
+		t.Fatalf("load pinned-topic: %v", err)
+	}
+	if gotStatus != "active" {
+		t.Fatalf("pinned-topic status = %q, want active", gotStatus)
 	}
 }
 

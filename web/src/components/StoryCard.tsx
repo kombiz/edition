@@ -23,6 +23,7 @@ import { safeExternalUrl } from '../lib/url'
 import { useFeatures } from '../state/features'
 import type { StoryPatch } from '../state/readerStore'
 import { CommentMatch } from './CommentMatch'
+import { TagMatch } from './TagMatch'
 import { StoryTags } from './StoryTags'
 import { CaptureToggle, CaptureTray, useCapture } from './CaptureTray'
 import { ExpandedArticle } from './ExpandedArticle'
@@ -643,6 +644,7 @@ export function StoryCard({
 
         {features.ai_tags && onTagSelect ? <StoryTags item={item} onTagSelect={onTagSelect} onStoryPatch={onStoryPatch} /> : null}
 
+        {item.tag_match ? <TagMatch match={item.tag_match} className="mt-1 block" /> : null}
         {item.match ? <CommentMatch match={item.match} className="mt-1" /> : null}
 
         {item.note?.trim() && !standaloneOpen ? (

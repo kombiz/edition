@@ -3,6 +3,7 @@ import { apiClient } from '../api/client'
 import type {
   Category,
   PersonalTags,
+  PinnedView,
   SidebarData,
   SidebarFeed,
   SidebarTopic,
@@ -32,6 +33,9 @@ export interface SidebarProps {
   onSelectScope: (scope: StreamScope, scopeId?: number | null) => void
   activeTag?: string
   onSelectTag?: (tag: string) => void
+  pinnedViews?: PinnedView[] | null
+  isOpenView?: (view: PinnedView) => boolean
+  onOpenView?: (view: PinnedView) => void
   onTopicFeedback: (topicId: number, value: -1 | 0 | 1) => void
   onAddFeed?: () => void
   onOpenSettings?: () => void
@@ -100,6 +104,15 @@ const feedbackBase =
   'flex h-11 w-11 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt md:h-6 md:w-6 md:rounded-md'
 const feedbackIdle = 'text-subtle hover:bg-surface-hover hover:text-ink'
 
+function viewName(view: PinnedView): string {
+  const subject = view.title || (view.scope === 'saved' ? 'Saved' : '')
+  return [subject, view.tag].filter(Boolean).join(' · ')
+}
+
+function viewDetail(view: PinnedView): string {
+  return `${view.filter === 'unread' ? 'Unread' : 'All'}${view.sort === 'chrono' ? ', newest' : ''}`
+}
+
 /** Your tags, or null until they load. A failed load keeps the last list. */
 function useMyTags(enabled: boolean): PersonalTags['mine'] | null {
   const [mine, setMine] = useState<PersonalTags['mine'] | null>(null)
@@ -133,6 +146,9 @@ export function Sidebar({
   onSelectScope,
   activeTag = '',
   onSelectTag,
+  pinnedViews,
+  isOpenView,
+  onOpenView,
   onTopicFeedback,
   onAddFeed,
   onOpenSettings,
@@ -258,6 +274,29 @@ export function Sidebar({
               </button>
             ) : null}
           </nav>
+
+          {pinnedViews?.length && onOpenView ? (
+            <section aria-labelledby="pinned-heading" className="mt-6">
+              <h2 id="pinned-heading" className="px-2.5 pb-1.5 text-[13px] font-medium text-muted">Pinned</h2>
+              <div className="space-y-0.5">
+                {pinnedViews.map((view) => {
+                  const open = isOpenView?.(view) ?? false
+                  return (
+                    <button
+                      key={view.id}
+                      type="button"
+                      aria-current={open ? 'page' : undefined}
+                      onClick={() => onOpenView(view)}
+                      className={`${rowBase} ${open ? rowSelected : rowIdle}`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{viewName(view)}</span>{' '}
+                      <span className="shrink-0 text-[12px] text-muted">{viewDetail(view)}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          ) : null}
 
           <section className="mt-6">
             <div className="flex items-center justify-between px-2.5 pb-1.5">

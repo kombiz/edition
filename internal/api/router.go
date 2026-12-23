@@ -181,6 +181,11 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("POST /api/editions/refresh", auth.RequireAuth(http.HandlerFunc(h.refreshEdition)))
 	mux.Handle("GET /api/clusters/{id}/previous-coverage", auth.RequireAuth(http.HandlerFunc(h.clusterPreviousCoverage)))
 	mux.Handle("GET /api/articles/{id}/previous-coverage", auth.RequireAuth(http.HandlerFunc(h.articlePreviousCoverage)))
+	if h.features.PinnedViews {
+		mux.Handle("GET /api/pinned-views", auth.RequireAuth(http.HandlerFunc(h.listPinnedViews)))
+		mux.Handle("POST /api/pinned-views", auth.RequireAuth(http.HandlerFunc(h.pinView)))
+		mux.Handle("DELETE /api/pinned-views/{id}", auth.RequireAuth(http.HandlerFunc(h.unpinView)))
+	}
 	if h.features.PersonalTags {
 		mux.Handle("GET /api/tags", auth.RequireAuth(http.HandlerFunc(h.listPersonalTags)))
 		mux.Handle("PUT /api/stories/{kind}/{id}/tags/{tag}", auth.RequireAuth(http.HandlerFunc(h.setPersonalTag)))
