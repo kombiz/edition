@@ -16,7 +16,7 @@ function Harness({ enabled = true, open = view }: { enabled?: boolean; open?: Vi
 }
 
 it('pins the open view, removes it, and says when saving fails', async () => {
-  vi.spyOn(apiClient, 'getPinnedViews').mockResolvedValue([])
+  vi.spyOn(apiClient, 'getPinnedViews').mockResolvedValueOnce([]).mockResolvedValue([energy])
   const pin = vi.spyOn(apiClient, 'pinView').mockResolvedValue([energy])
   const unpin = vi.spyOn(apiClient, 'unpinView').mockRejectedValueOnce(new Error('down')).mockResolvedValue([])
   const { rerender } = render(<Harness />)
@@ -32,9 +32,14 @@ it('pins the open view, removes it, and says when saving fails', async () => {
   rerender(<Harness open={{ ...view, tag: 'ferries' }} />)
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
   rerender(<Harness />)
-  await userEvent.click(button)
+  expect(screen.getByRole('status')).not.toBeEmptyDOMElement()
+  // It does not come back after a spell offline.
+  rerender(<Harness enabled={false} />)
+  rerender(<Harness />)
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  await userEvent.click(screen.getByRole('button', { name: 'Pin this view' }))
   expect(unpin).toHaveBeenLastCalledWith(3)
-  expect(button).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByRole('button', { name: 'Pin this view' })).toHaveAttribute('aria-pressed', 'false')
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
 })
 

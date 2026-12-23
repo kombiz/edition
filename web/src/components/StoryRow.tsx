@@ -116,7 +116,7 @@ export function StoryRow({
             {formatAge(item.published_at)}
           </time>
 
-          <div className="col-start-3 row-span-2 row-start-1 flex h-full w-11 items-center justify-center md:col-start-6 md:row-span-1 md:w-9">
+          <div className="col-start-3 row-span-2 row-start-1 flex h-full w-11 items-center justify-center md:col-start-6 md:row-span-1 md:min-h-9 md:w-9">
             {isCluster ? (
               // Saving needs a named source, so a grouped row only shows state.
               isSaved ? (

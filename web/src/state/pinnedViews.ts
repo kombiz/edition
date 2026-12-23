@@ -43,7 +43,10 @@ export function usePinnedViews(enabled: boolean, subjects: string): PinnedViews 
   const loading = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) {
+      setFailed(null)
+      return
+    }
     const controller = new AbortController()
     loading.current = controller
     apiClient.getPinnedViews(controller.signal)
