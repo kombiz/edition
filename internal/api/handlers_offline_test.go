@@ -372,3 +372,28 @@ func TestOfflineMetadataChanges(t *testing.T) {
 		t.Fatalf("ungrouped: %+v", row)
 	}
 }
+
+func TestOfflineReadBatchInterruption(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	ctx := t.Context()
+	f := app.seedFeed(t, ctx, "https://unit.invalid", "Feed")
+	a := app.seedArticle(t, ctx, f, "a", time.Now(), false)
+	b := app.seedArticle(t, ctx, f, "b", time.Now(), false)
+	page := app.offlinePage(t, "")
+	v := int64(0)
+	reads := []model.OfflineRead{{ArticleID: a, ReadRevision: &v}, {ArticleID: b, ReadRevision: &v}}
+	// A failure on the second write must also roll back the earlier article,
+	// read revision and catalog entries in this transaction.
+	app.offlineExec(t, `CREATE TRIGGER interrupt_read BEFORE UPDATE OF is_read ON articles
+        WHEN OLD.guid='b' BEGIN SELECT RAISE(ABORT,'interrupted read'); END`)
+	decodeAPIError(t, app.offlineBatch(t, page.OfflineLibrary, "read", reads), 500)
+	if delta := app.offlinePage(t, page.NextCursor); len(delta.Changes) != 0 || app.articleReadState(t, ctx, a) {
+		t.Fatal("incomplete batch left a permanent change")
+	}
+	app.offlineExec(t, "DROP TRIGGER interrupt_read")
+	for _, result := range app.offlineResults(t, page.OfflineLibrary, "read", reads) {
+		if result.Status != "applied" || result.Article.ReadRevision != 1 {
+			t.Fatalf("retry failed: %+v", result)
+		}
+	}
+}
