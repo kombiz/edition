@@ -11,6 +11,7 @@ import (
 type Features struct {
 	ListView             bool     `json:"list_view"`
 	StoryCopies          bool     `json:"story_copies"`
+	Intaked              bool     `json:"intaked"`
 	WeeklyBriefing       bool     `json:"weekly_briefing"`
 	TagTaxonomy          bool     `json:"tag_taxonomy"`
 	SubjectFollows       bool     `json:"subject_follows"`
@@ -53,6 +54,7 @@ func (c Config) Features() Features {
 	}
 	features.StoryArchive = c.FeatureStoryArchive || len(features.Exporters) > 0
 	features.StoryCopies = c.FeatureStoryCopies && features.StoryArchive
+	features.Intaked = c.FeatureIntaked && features.StoryCopies && c.IntakedURL != "" && c.IntakedToken != ""
 	features.TrackedUpdates = c.FeatureTrackedUpdates && features.StoryGraph && features.StoryArchive
 	features.FollowedUpdates = c.FeatureFollowedUpdates && features.TrackedUpdates
 	features.SubjectFollows = c.FeatureSubjectFollows && features.FollowedUpdates
@@ -69,6 +71,9 @@ func (c *Config) loadFeatures() error {
 		return err
 	}
 	if c.FeatureStoryCopies, err = boolEnv("EDITION_FEATURE_STORY_COPIES", false); err != nil {
+		return err
+	}
+	if c.FeatureIntaked, err = boolEnv("EDITION_FEATURE_INTAKED", false); err != nil {
 		return err
 	}
 	if c.FeatureWeeklyBriefing, err = boolEnv("EDITION_FEATURE_WEEKLY_BRIEFING", false); err != nil {
@@ -115,11 +120,17 @@ func (c *Config) loadFeatures() error {
 		return fmt.Errorf("EDITION_KARAKEEP_MODE must be note or list")
 	}
 	c.ExportWebhookURL = strings.TrimSpace(os.Getenv("EDITION_EXPORT_WEBHOOK_URL"))
-	if c.ExportWebhookURL != "" {
-		endpoint, err := url.Parse(c.ExportWebhookURL)
+	for name, value := range map[string]string{
+		"EDITION_EXPORT_WEBHOOK_URL": c.ExportWebhookURL,
+		"EDITION_INTAKED_URL":        c.IntakedURL,
+	} {
+		if value == "" {
+			continue
+		}
+		endpoint, err := url.Parse(value)
 		if err != nil || endpoint.Hostname() == "" || endpoint.User != nil ||
 			(endpoint.Scheme != "http" && endpoint.Scheme != "https") {
-			return fmt.Errorf("EDITION_EXPORT_WEBHOOK_URL must be an absolute HTTP or HTTPS URL without userinfo")
+			return fmt.Errorf("%s must be an absolute HTTP or HTTPS URL without userinfo", name)
 		}
 	}
 	c.ExportWebhookSecret = os.Getenv("EDITION_EXPORT_WEBHOOK_SECRET")

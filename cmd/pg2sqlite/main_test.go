@@ -283,6 +283,7 @@ var derivedSQLiteTables = map[string]bool{
 	"social_post_embeddings":  true, // SQLite-only social embeddings; Postgres has no source rows
 	"social_post_topics":      true, // SQLite-only social topics; Postgres has no source rows
 	"story_copies":            true, // SQLite-only dated story copies (migration 906)
+	"story_copy_sends":        true, // SQLite-only intaked results (migration 911)
 	"story_copy_parts":        true, // SQLite-only dated story copies (migration 906)
 	"personal_tags":           true, // SQLite-only reader tags (migration 910)
 	"tag_rules":               true, // SQLite-only tag standards (migration 905)
