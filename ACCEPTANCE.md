@@ -195,6 +195,18 @@ everything again.
   connection, and a search is not part of a pin. Topic and feed pins work with
   AI tags off.
 
+## J12 — Read what you shared from your phone
+
+- **Who** A reader who shares pages to Karakeep from a phone or a browser.
+- **Start** Turn on RSS for a Karakeep list and copy its address.
+- **Steps** Select **Add feed**, paste the address, select **Find feeds** and
+  subscribe. Then open **Unread**.
+- **What they see** Each shared page once. A page they already read in Edition stays
+  read and does not come back to Unread. A page cleared by **Mark all read** was not
+  read, so it does come back. A page that another feed also carries is one story, up
+  to 30 days apart. If the feed fails, the message names the site and never shows the
+  address, because the address holds a secret.
+
 ## Social brief in J4
 
 Open **Social Links**, select a time window, and choose **Summarize shared posts**.

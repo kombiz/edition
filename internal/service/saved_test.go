@@ -409,7 +409,7 @@ func TestSavedServiceDeduplicatesManualBookmark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first SaveURL: %v", err)
 	}
-	if _, err := d.Exec(ctx, `UPDATE articles SET is_read = true WHERE id = ?`, first.Article.ID); err != nil {
+	if _, err := d.Exec(ctx, `UPDATE articles SET is_read = true, read_story = 1 WHERE id = ?`, first.Article.ID); err != nil {
 		t.Fatalf("mark saved read: %v", err)
 	}
 	time.Sleep(2 * time.Millisecond)
@@ -430,6 +430,10 @@ func TestSavedServiceDeduplicatesManualBookmark(t *testing.T) {
 	}
 	if second.Article.IsRead {
 		t.Error("resave left is_read = true, want false")
+	}
+	var readStory bool
+	if err := d.QueryRow(ctx, `SELECT read_story FROM articles WHERE id = ?`, first.Article.ID).Scan(&readStory); err != nil || readStory {
+		t.Errorf("resave left read_story = %t, %v; want false", readStory, err)
 	}
 	if second.Article.SavedAt == nil || !second.Article.SavedAt.After(*first.Article.SavedAt) {
 		t.Errorf("resave SavedAt = %v, want after %v", second.Article.SavedAt, first.Article.SavedAt)

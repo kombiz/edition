@@ -130,18 +130,18 @@ func (s *OPMLService) ImportOPML(ctx context.Context, r io.Reader) (int, error) 
 			    next_poll_at = NULL,
 			    etag = NULL,
 			    last_modified = NULL,
-			    title = CASE WHEN ? <> '' THEN ? ELSE title END,
+			    title = CASE WHEN ? NOT IN ('', url) THEN ? ELSE title END,
 			    site_url = CASE WHEN ? <> '' THEN ? ELSE site_url END,
 			    category_id = COALESCE(?, category_id)
 			WHERE url = ? AND kind NOT IN ('manual', 'social') AND unsubscribed_at IS NOT NULL`,
 			entry.title, entry.title, entry.siteURL, entry.siteURL, categoryID, entry.url,
 		)
 		if err != nil {
-			return 0, fmt.Errorf("reactivate feed %q: %w", entry.url, err)
+			return 0, fmt.Errorf("reactivate feed: %w", err)
 		}
 		reactivated, err := tag.RowsAffected()
 		if err != nil {
-			return 0, fmt.Errorf("count reactivated feed %q: %w", entry.url, err)
+			return 0, fmt.Errorf("count reactivated feed: %w", err)
 		}
 		if reactivated > 0 {
 			inserted += int(reactivated)
@@ -154,11 +154,11 @@ func (s *OPMLService) ImportOPML(ctx context.Context, r io.Reader) (int, error) 
 			entry.url, entry.title, entry.siteURL, categoryID,
 		)
 		if err != nil {
-			return 0, fmt.Errorf("insert feed %q: %w", entry.url, err)
+			return 0, fmt.Errorf("insert feed: %w", err)
 		}
 		affected, err := tag.RowsAffected()
 		if err != nil {
-			return 0, fmt.Errorf("count inserted feed %q: %w", entry.url, err)
+			return 0, fmt.Errorf("count inserted feed: %w", err)
 		}
 		inserted += int(affected)
 	}

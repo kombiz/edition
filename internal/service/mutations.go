@@ -36,9 +36,10 @@ func (s *MutationService) SetArticleRead(ctx context.Context, articleID int64, i
 	tag, err := s.db.Exec(ctx, `
 		UPDATE articles
 		SET is_read = ?,
+			read_story = ?,
 			read_at = ?,
 			state_updated_at = ?
-		WHERE id = ?`, isRead, readAt, now, articleID)
+		WHERE id = ?`, isRead, isRead, readAt, now, articleID)
 	if err != nil {
 		return fmt.Errorf("set article %d read=%t: %w", articleID, isRead, err)
 	}
@@ -82,10 +83,11 @@ func (s *MutationService) SetClusterRead(ctx context.Context, clusterID int64, i
 	rows, err := tx.WriteQuery(ctx, `
 		UPDATE articles
 		SET is_read = ?,
+			read_story = ?,
 			read_at = ?,
 			state_updated_at = ?
 		WHERE id IN (SELECT article_id FROM story_cluster_articles WHERE cluster_id = ?)
-		RETURNING id`, isRead, readAt, now, clusterID)
+		RETURNING id`, isRead, isRead, readAt, now, clusterID)
 	if err != nil {
 		return nil, fmt.Errorf("set cluster %d read=%t: %w", clusterID, isRead, err)
 	}
@@ -127,6 +129,7 @@ func (s *MutationService) MarkStreamRead(ctx context.Context, scope string, scop
 // read regardless of published_at, including future-dated articles with
 // timestamps skewed ahead of the server clock. It returns the newly marked
 // article ids sorted ascending. Scope and scopeID follow MarkStreamRead.
+// Clearing a stream leaves read_story alone, because nobody read those stories.
 func (s *MutationService) MarkStreamReadAll(ctx context.Context, scope string, scopeID int64) ([]int64, error) {
 	return s.markStreamRead(ctx, scope, scopeID, time.Time{}, false)
 }
@@ -230,7 +233,8 @@ func (s *MutationService) markStreamRead(ctx context.Context, scope string, scop
 }
 
 // SetArticlesReadBulk marks exactly the given articles read or unread and
-// returns the number of rows affected. An empty id list is a no-op returning
+// returns the number of rows affected. A list can hold many stories, so marking
+// it read does not count as reading them. An empty id list is a no-op returning
 // zero.
 func (s *MutationService) SetArticlesReadBulk(ctx context.Context, articleIDs []int64, isRead bool) (int, error) {
 	if len(articleIDs) == 0 {
@@ -244,10 +248,11 @@ func (s *MutationService) SetArticlesReadBulk(ctx context.Context, articleIDs []
 	tag, err := s.db.Exec(ctx, `
 		UPDATE articles
 		SET is_read = ?,
+			read_story = CASE WHEN ? THEN read_story ELSE 0 END,
 			read_at = ?,
 			state_updated_at = ?
 		WHERE id IN (SELECT value FROM json_each(?))`,
-		isRead, readAt, now, db.JSONInt64s(articleIDs))
+		isRead, isRead, readAt, now, db.JSONInt64s(articleIDs))
 	if err != nil {
 		return 0, fmt.Errorf("set %d articles read=%t: %w", len(articleIDs), isRead, err)
 	}

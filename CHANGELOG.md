@@ -2,7 +2,7 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
-## 2026-12-23: Pinned views
+## 2026-12-23: Pinned views and shared pages
 
 ### Added
 - **Pin a view:** Open a topic, a feed or a tag, choose the filter and order, and select Pin this view. It waits under Pinned in the sidebar, for example unread stories tagged energy, newest first. A topic you pin stays active when Edition tidies its automatic topics. Enable it with `EDITION_FEATURE_PINNED_VIEWS`.
@@ -10,7 +10,12 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **One line per story on phones:** List now shows a line about each story under its headline on phones too.
 
 ### Changed
+- **Pages you read stay read:** When a second feed brings a page you already read, it arrives as read. A page you only cleared with Mark all read still comes in as unread.
 - **Clearer lines in List:** The line starts with the news instead of "Bottom line". A grouped story without a summary yet shows a source's own words, with the source's name.
+
+### Fixed
+- **One page, one story:** The same page from two feeds is now always one story when the copies are up to 30 days apart. Before, Edition could miss some of them. This suits a Karakeep list you follow as a feed.
+- **Private feed addresses stay private:** A feed address can hold a secret. Error messages and the text Edition sends to the AI now name only the site.
 
 ## 2026-12-22: Find what you saved, List view and story copies
 
