@@ -6,6 +6,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 
 ### Added
 - **Search and read intaked documents:** Open Saved and use **Search intaked** to run hybrid, keyword, or semantic searches across intaked sources without adding anything to All Unread. Pick a source to narrow results, open a hit to read its stored text inside Edition, and jump to the original or intaked page. Documents Edition sent to intaked itself are left out. Enable it with `EDITION_FEATURE_INTAKED` and `EDITION_INTAKED_URL`.
+- **Remove a story from intaked:** Select Remove from intaked and confirm to delete a story document you previously sent to intaked, including documents sent before the update change if you still have the copy you sent.
 - **Update a story in intaked:** Save a newer copy of a story you already sent to intaked and select Update in intaked to replace the old document in place, including documents sent before this change if you still have the copy you sent. Your notes and tags still stay in Edition.
 - **Pin a view:** Open a topic, a feed or a tag, choose the filter and order, and select Pin this view. It waits under Pinned in the sidebar, for example unread stories tagged energy, newest first. A topic you pin stays active when Edition tidies its automatic topics. Enable it with `EDITION_FEATURE_PINNED_VIEWS`.
 - **Why a story matched:** In a list filtered by tag, each story says whether your tag, the AI's tag or its topic put it there. That explains stories found through a narrower tag.

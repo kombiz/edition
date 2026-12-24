@@ -71,9 +71,27 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }, te
   await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
   await screenshot("intaked-updated");
 
-  // Delete the second copy to keep Saved clean; the story keeps its intaked link.
+  // Removing asks first, keeps the link when intaked fails, and clears it once
+  // intaked confirms removal.
+  await capture.getByRole("button", { name: "Remove from intaked" }).click();
+  await capture.getByRole("button", { name: "Keep it" }).click();
+  await capture.getByRole("button", { name: "Remove from intaked" }).click();
+  await capture.getByRole("button", { name: "Remove from intaked for good" }).click();
+  await expect(capture.getByText("Not removed. Intaked had a problem (HTTP 503).")).toBeVisible();
+  await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
+
+  await capture.getByRole("button", { name: "Remove from intaked" }).click();
+  await capture.getByRole("button", { name: "Remove from intaked for good" }).click();
+  await expect(capture.getByText("Removed from intaked.")).toBeVisible();
+  await expect(capture.getByRole("link", { name: "Open it there" })).toHaveCount(0);
+  await expect(capture.getByRole("button", { name: "Send to intaked" })).toBeVisible();
+  await screenshot("intaked-removed");
+
+  // Reloading Saved confirms the link is gone, then delete the copy cleanly.
   await openSaved();
   await copies.getByRole("button", { name: headline }).click();
+  await expect(copy.getByRole("button", { name: "Send to intaked" })).toBeVisible();
+  await expect(copy.getByText(/Sent to intaked|Updated in intaked/)).toHaveCount(0);
   await copy.getByRole("button", { name: "Delete copy" }).click();
   await copy.getByRole("button", { name: "Delete this copy for good" }).click();
   await expect(copies.getByRole("button", { name: headline })).toHaveCount(0);

@@ -209,6 +209,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		mux.Handle("DELETE /api/copies/{id}", auth.RequireAuth(http.HandlerFunc(h.deleteStoryCopy)))
 		if h.intaked != nil {
 			mux.Handle("POST /api/copies/{id}/send", auth.RequireAuth(http.HandlerFunc(h.sendStoryCopy)))
+			mux.Handle("DELETE /api/copies/{id}/send", auth.RequireAuth(http.HandlerFunc(h.removeStoryCopySend)))
 		}
 	}
 	if h.intakedReader != nil {

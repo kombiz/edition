@@ -60,6 +60,10 @@ func TestStoryCopiesAPI(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		if r.Method == http.MethodDelete {
+			_, _ = w.Write([]byte(`{"success":true,"data":{"document_id":"doc-1","status":"deleted"}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"success":true,"data":{"document_id":"doc-1","status":"created"}}`))
 	}))
 	defer intaked.Close()
@@ -94,11 +98,18 @@ func TestStoryCopiesAPI(t *testing.T) {
 	if got := call(http.MethodGet, "/api/copies/1"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"newer_in_intaked":true`) {
 		t.Errorf("v1 after v2 update = %d %s", got.Code, got.Body)
 	}
+	if got := call(http.MethodDelete, "/api/copies/2/send"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"sent":null`) {
+		t.Errorf("remove send v2 = %d %s", got.Code, got.Body)
+	}
+	if got := call(http.MethodGet, "/api/copies/2"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"sent":null`) {
+		t.Errorf("v2 after remove = %d %s", got.Code, got.Body)
+	}
 	for _, tc := range []struct {
 		method, path string
 		want         int
 	}{
 		{http.MethodPost, "/api/copies/999/send", http.StatusNotFound},
+		{http.MethodDelete, "/api/copies/999/send", http.StatusNotFound},
 		{http.MethodPost, "/api/stories/topic/1/copies", http.StatusBadRequest},
 		{http.MethodPost, "/api/stories/cluster/999/copies", http.StatusNotFound},
 		{http.MethodDelete, "/api/copies/1", http.StatusNoContent},

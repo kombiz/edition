@@ -173,17 +173,21 @@ everything again.
 - **Start** Save a story copy, with `EDITION_FEATURE_INTAKED`, an intaked address
   and a key set on the server.
 - **Steps** Select **Send to intaked**, right after saving or on a copy in **Saved**.
-  Save a newer copy of the same story and select **Update in intaked**.
+  Save a newer copy of the same story and select **Update in intaked**. Then select
+  **Remove from intaked** and confirm.
 - **What they see** **Sent to intaked** with a link to the document. If it did not
   arrive, Edition says why and offers **Try again**. On a newer copy of a story that
   already arrived, Edition shows **An older copy is in intaked** with a link to the
   existing document and offers **Update in intaked**, which replaces that document in
   place (including documents sent before this change if you still have the copy you
   sent). An older copy shows **A newer copy is in intaked** with the link and does
-  not overwrite it. If updating fails, the existing link stays visible and Edition
-  offers **Try again**. The copy remembers the result. Nothing is sent until the
-  reader asks. Notes and tags never leave Edition. A very long story says that
-  intaked's keyword search can miss the end.
+  not overwrite or remove it. If updating fails, the existing link stays visible and
+  Edition offers **Try again**. **Remove from intaked** asks before deleting the
+  document in intaked; if removal fails, the link stays visible, and once intaked
+  confirms removal Edition shows **Removed from intaked** and offers **Send to
+  intaked** again. The copy remembers the result. Nothing is sent until the reader
+  asks. Notes and tags never leave Edition. A very long story says that intaked's
+  keyword search can miss the end.
 
 ## J11 — Pin a view and come back to it
 

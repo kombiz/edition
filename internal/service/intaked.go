@@ -58,6 +58,14 @@ type StoryCopySend struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
+// StoryCopyRemove is the result of removing a story's document from intaked.
+// Error is empty once it is gone (Sent is then nil). When removal fails, Sent
+// keeps the existing intaked state so the reader keeps the link.
+type StoryCopyRemove struct {
+	Sent  *StoryCopySend `json:"sent"`
+	Error string         `json:"error,omitempty"`
+}
+
 // Status returns the intaked state for this copy, or nil when neither this
 // copy nor another copy of the same story has been sent or tried.
 func (s *IntakedSender) Status(ctx context.Context, copyID int64) (*StoryCopySend, error) {
@@ -339,4 +347,148 @@ func (s *IntakedSender) post(ctx context.Context, body []byte) (documentID, prob
 		}
 	}
 	return "", "Intaked’s answer didn’t confirm the copy.", true
+}
+
+// Remove deletes the story's document from intaked and clears Edition's local
+// link once intaked confirms removal (or reports it already gone). If a newer
+// copy is already in intaked, an older copy refuses to remove it. A failed
+// removal is a result with Error set and leaves local state unchanged.
+func (s *IntakedSender) Remove(ctx context.Context, copyID int64) (*StoryCopyRemove, error) {
+	var kind, sourceID, priorDocUpdated string
+	var targetID, docCopyID int64
+	err := s.db.QueryRow(ctx, `SELECT
+			c.kind,
+			c.target_id,
+			COALESCE(d.source_id, ''),
+			COALESCE(d.copy_id, 0),
+			COALESCE(d.updated_at, '')
+		FROM story_copies c
+		LEFT JOIN story_intaked_documents d ON d.kind = c.kind AND d.target_id = c.target_id
+		WHERE c.id = ?`, copyID).
+		Scan(&kind, &targetID, &sourceID, &docCopyID, &priorDocUpdated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load intaked state for story copy %d: %w", copyID, err)
+	}
+	if sourceID == "" {
+		return &StoryCopyRemove{Sent: nil}, nil
+	}
+	if docCopyID > copyID {
+		status, err := s.Status(ctx, copyID)
+		return &StoryCopyRemove{Sent: status}, err
+	}
+
+	// Finish and clear local state even if the reader closes the page.
+	removeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), intakedTimeout)
+	defer cancel()
+	problem := s.removeRemote(removeCtx, sourceID)
+
+	recordCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
+	if problem != "" {
+		var exists int
+		if err := s.db.QueryRow(recordCtx, `SELECT 1 FROM story_copies WHERE id = ?`, copyID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		} else if err != nil {
+			return nil, fmt.Errorf("check story copy %d after failed remove: %w", copyID, err)
+		}
+		status, err := s.Status(recordCtx, copyID)
+		if err != nil {
+			return nil, err
+		}
+		return &StoryCopyRemove{Sent: status, Error: problem}, nil
+	}
+
+	if err := s.clearDocument(recordCtx, kind, targetID, sourceID, priorDocUpdated); err != nil {
+		return nil, fmt.Errorf("clear intaked record for story copy %d: %w", copyID, err)
+	}
+	var exists int
+	if err := s.db.QueryRow(recordCtx, `SELECT 1 FROM story_copies WHERE id = ?`, copyID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	} else if err != nil {
+		return nil, fmt.Errorf("check story copy %d after remove: %w", copyID, err)
+	}
+	status, err := s.Status(recordCtx, copyID)
+	if err != nil {
+		return nil, err
+	}
+	return &StoryCopyRemove{Sent: status}, nil
+}
+
+func (s *IntakedSender) clearDocument(ctx context.Context, kind string, targetID int64, sourceID, priorDocUpdated string) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(ctx, `DELETE FROM story_intaked_documents
+		WHERE kind = ? AND target_id = ? AND source_id = ? AND updated_at = ?`,
+		kind, targetID, sourceID, priorDocUpdated)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM story_copy_sends
+			WHERE copy_id IN (SELECT id FROM story_copies WHERE kind = ? AND target_id = ?)`,
+			kind, targetID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *IntakedSender) removeRemote(ctx context.Context, sourceID string) string {
+	for attempt := 1; ; attempt++ {
+		problem, retry := s.deleteDocument(ctx, sourceID)
+		if !retry || attempt == intakedAttempts {
+			return problem
+		}
+		select {
+		case <-ctx.Done():
+			return problem
+		case <-time.After(time.Duration(attempt) * s.retryDelay):
+		}
+	}
+}
+
+func (s *IntakedSender) deleteDocument(ctx context.Context, sourceID string) (problem string, retry bool) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, s.endpoint+"/documents/edition/"+url.PathEscape(sourceID), nil)
+	if err != nil {
+		return "Edition’s intaked address isn’t valid.", false
+	}
+	req.Header.Set("Authorization", "Bearer "+s.token)
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return "Intaked didn’t answer.", true
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return "", false
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return "Intaked refused Edition’s key.", false
+	case resp.StatusCode == http.StatusMethodNotAllowed:
+		return "Intaked doesn’t support removing documents yet.", false
+	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
+		return fmt.Sprintf("Intaked had a problem (HTTP %d).", resp.StatusCode), true
+	case resp.StatusCode != http.StatusOK:
+		return fmt.Sprintf("Intaked didn’t remove this copy (HTTP %d).", resp.StatusCode), false
+	}
+	var receipt struct {
+		Success bool `json:"success"`
+		Data    struct {
+			Status string `json:"status"`
+		} `json:"data"`
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&receipt)
+	if err == nil && receipt.Success && receipt.Data.Status == "deleted" {
+		return "", false
+	}
+	return "Intaked’s answer didn’t confirm removal.", true
 }

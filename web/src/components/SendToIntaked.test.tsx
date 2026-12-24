@@ -40,7 +40,8 @@ describe('SendToIntaked', () => {
     send.mockResolvedValueOnce({ url, updated_at: '' })
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send to intaked' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove from intaked' })).toBeInTheDocument()
   })
 
   it('follows a newer answer from the server', () => {
@@ -81,13 +82,43 @@ describe('SendToIntaked', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Updated in intaked. Open it there')
     expect(screen.getByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Update in intaked' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove from intaked' })).toBeInTheDocument()
   })
 
-  it('does not offer to overwrite a newer copy in intaked', () => {
+  it('does not offer to overwrite or remove a newer copy in intaked', () => {
     render(button({ url, newer_in_intaked: true, updated_at: '' }))
     expect(screen.getByRole('status')).toHaveTextContent('A newer copy is in intaked. Open it there')
     expect(screen.getByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('asks before removing from intaked and keeps the link if removal fails', async () => {
+    const remove = vi.spyOn(apiClient, 'removeStoryCopyFromIntaked')
+      .mockResolvedValueOnce({ sent: { url, updated_at: '' }, error: 'Intaked had a problem (HTTP 503).' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ sent: null })
+
+    render(button({ url, updated_at: '' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from intaked' }))
+    expect(remove).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(screen.getByRole('button', { name: 'Remove from intaked' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from intaked' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from intaked for good' }))
+    expect(remove).toHaveBeenCalledWith(7)
+    expect(await screen.findByRole('status')).toHaveTextContent('Not removed. Intaked had a problem (HTTP 503). Open it there')
+    expect(screen.getByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from intaked' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from intaked for good' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Not removed. Edition didn’t answer. Open it there')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from intaked' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from intaked for good' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Removed from intaked.')
+    expect(screen.queryByRole('link', { name: 'Open it there' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send to intaked' })).toBeInTheDocument()
   })
 })
