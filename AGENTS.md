@@ -1,40 +1,44 @@
-# Edition Agent Guidelines
+# Edition: agent guide
 
-Edition is a single-user, self-hosted editorial feed reader written in Go (pure-Go SQLite via `modernc.org/sqlite`, `CGO_ENABLED=0`) and React + TypeScript + Tailwind CSS v4 (`web/`), embedded into one binary with `-tags embed`.
+Edition is a single-user, self-hosted news reader: a Go server with SQLite and a React app in `web/`, shipped as one binary.
+This fork adds story keeping, tags, pins and export connectors.
 
-## Changelog and Release Notes (Required)
+## Branches
 
-Edition renders **Settings -> Releases** directly from the repository root `CHANGELOG.md` (bundled offline via Vite `?raw` import). Keep `CHANGELOG.md` updated as you work:
+- Start from `origin/homelab` and open PRs to `homelab`. It is the released branch.
+- A feature with several PRs goes through one `stack/<ID>/<slug>` branch and one combined PR. PRs into a stack run only the light `stack-check` job.
+- Never commit to `main`. It is a fast-forward mirror of upstream, and also the GitHub default branch.
+- Pass `-R kombiz/edition --base homelab` to `gh pr create`. In a fork, `gh` can pick upstream.
+- Bring upstream in with a merge PR. Do not rebase `homelab`. Keep the `github.com/obra/edition` Go module path.
 
-- **When to add an entry:** Add a concise bullet whenever you ship a user-facing feature, UI or UX change, CLI command, configuration change, or bugfix. Skip pure internal refactors, test-only tweaks, and WIP checkpoints.
-- **Where to put it:** Add bullets under the top `## YYYY-MM-DD: Short title` section if today's date already has a heading, or add a new dated heading at the top of `CHANGELOG.md` (strictly newest date first). Always use a dated heading rather than `## Unreleased`; `changelog.test.ts` rejects non-dated `##` headings so entries cannot be silently hidden from the UI.
-- **Required format (parsed by `web/src/lib/changelog.ts`):**
-  ```markdown
-  ## YYYY-MM-DD: Short release title
+## Checks
 
-  ### Added
-  - **Feature name:** Short plain-English summary for a reader.
+- Go: `go vet ./...`, then `go test -race -count=1 ./internal/<package>`
+- `ai-bridge/` is its own Go module. Run its checks from that folder; the root `./...` skips it.
+- Web: `npm --prefix web run typecheck`, then `npm --prefix web test -- --run <spec>`
+- The gate is three CI jobs: `go-test`, `web-test` and `e2e-smoke`. A skipped `e2e-smoke` is a failure. No branch protection enforces this, so check it yourself.
+- CI runs only the `@smoke` journeys. When you touch another journey, run its spec: `npm --prefix web run test:e2e -- tests/e2e/<spec>`.
+- For a UI change, update `ACCEPTANCE.md` and save a screenshot from the seeded server before release.
 
-  ### Changed
-  - **Behavior change:** What changed and why it helps.
+## Traps
 
-  ### Fixed
-  - **Bug fixed:** What was broken and what works now.
-  ```
-- **Style:** Write for a human reader, lead with what changed in plain English, use inline `**bold**` and `` `code` `` sparingly, and avoid emdashes (`—`).
-- **Verify:** Run `npm --prefix web test -- --run src/lib/changelog.test.ts` to confirm `CHANGELOG.md` parses cleanly and stays ordered newest-first.
+- A fork feature needs an `EDITION_FEATURE_*` setting that is off by default. Add it to `internal/config/features.go`, `web/src/state/features.ts`, `.env.example` and `HOMELAB.md`. Turn it on for production in `compose.homelab.yaml`. A stock install must not change.
+- Number fork migrations from 900 up. Upstream owns the low numbers. Take the next free number just before merge, because parallel PRs collide.
+- List each new table or column in `cmd/pg2sqlite`, or its schema test fails.
+- `is_read` is not proof that someone read a page. Any code that marks one story read or unread must also set `read_story`. The Karakeep archive depends on it. Marking a list or **Mark all read** must never set it.
+- `web/public/sw.js` caches API GET responses for offline use. Exclude any route that returns private notes or data from another service.
+- Never send the reader's notes or tags to intaked. Never log or show feed addresses: some hold a secret.
+- Put new API calls in `web/src/api/<area>.ts` and new state in its own file. `App.tsx`, `readerStore.ts`, `stream.go` and `app.go` are already too large.
 
-## Build and deploy
+## Release
 
-Follow the [release runbook](docs/releasing.md) for changes targeting `origin/homelab`.
-Run the focused regression test and the affected vet or typecheck before pushing.
-Use the CI `go-test`, `web-test`, and `e2e-smoke` jobs for the full build, test, and smoke gate.
+- A merge does not deploy. Follow `docs/releasing.md`. Its commands are in `.repo-ready.toml`.
+- Deploy takes the tip of `homelab`, not a chosen commit. Run one release at a time and check the tip first.
+- Migrations run at startup. Rollback restores code only, never the database. Back up the database before a release that has a migration.
+- Never run `docker compose down -v`. It deletes the reader's database.
 
-For any UI change, follow the `e2e-journeys` skill and update [ACCEPTANCE.md](ACCEPTANCE.md).
-Use `test:e2e:smoke` for the per-PR journeys and `test:e2e` for the full browser suite.
-Before deploying, verify the changed flow and save a PNG of the result from the
-seeded preview. Include desktop and mobile when both are affected. Record the
-tested SHA, viewport, and image path in the release evidence.
+## Read when needed
 
-Use a GitHub PR and the exact-head merge gate. Run the deploy, ref, health, and
-smoke commands from [.repo-ready.toml](.repo-ready.toml). Preserve the SQLite volume.
+- User-facing change: add a bullet to `CHANGELOG.md` (rules in `docs/changelog.md`). The app shows this file in Settings.
+- Settings, connectors, upstream sync and rollback: `HOMELAB.md`.
+- What to build next: `.plan/V1.md` and `.plan/BLOCKERS.md`.
