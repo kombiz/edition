@@ -87,6 +87,38 @@ describe('useReaderStore', () => {
     expect(result.current.storageFailed).toBe(true)
   })
 
+  it('keeps the live counts when a sync cannot store its stories', async () => {
+    const store = createMemoryOfflineStore()
+    const snapshot: SyncSnapshot = {
+      server_time: new Date().toISOString(), full: true, sidebar: { ...clone(sidebarFixture), all_unread: 99 },
+      clusters: [], articles: [articleFixture(1, 1, 'Kept earlier')], active_cluster_ids: [],
+    }
+    await store.applySyncSnapshot(snapshot)
+    // The disk is now full, so the old library stays as it was.
+    vi.spyOn(store, 'saveSidebar').mockResolvedValue()
+    const apply = vi.spyOn(store, 'applySyncSnapshot').mockResolvedValue(null)
+    installFetch(readerRoutes({ 'GET /api/sync': () => jsonResponse(snapshot) }))
+    const { result } = renderHook(() => useReaderStore(store))
+    await waitFor(() => expect(result.current.storageFailed).toBe(true))
+    await act(() => result.current.refresh())
+    expect(result.current.sidebar?.all_unread).toBe(sidebarFixture.all_unread)
+    // An automatic sync does not load the page again afterwards.
+    const syncByItself = () => act(async () => {
+      const before = apply.mock.calls.length
+      window.dispatchEvent(new Event('online'))
+      await vi.waitFor(() => expect(apply.mock.calls.length).toBeGreaterThan(before))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    await syncByItself()
+    expect(result.current.sidebar?.all_unread).toBe(sidebarFixture.all_unread)
+    expect(result.current.syncMeta?.articleCount).toBe(1)
+
+    // When the old library cannot be read either, there is nothing to report.
+    vi.spyOn(store, 'loadSyncMeta').mockResolvedValue(null)
+    await syncByItself()
+    expect(result.current.syncMeta).toBeNull()
+  })
+
   it('TestOptimisticReadAndRollbackOnFailure', async () => {
     let settleRead: { resolve: (response: Response) => void; reject: (error: unknown) => void }
     const readResponse = new Promise<Response>((resolve, reject) => {

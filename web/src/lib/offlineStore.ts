@@ -546,7 +546,7 @@ export function createIndexedDBOfflineStore(): OfflineStore {
 
   function openDB(): Promise<IDBDatabase> {
     if (dbPromise) return dbPromise
-    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open(OFFLINE_DB_NAME, OFFLINE_DB_VERSION)
       req.onupgradeneeded = () => {
         const db = req.result
@@ -563,12 +563,12 @@ export function createIndexedDBOfflineStore(): OfflineStore {
         }
       }
       req.onsuccess = () => resolve(req.result)
-      req.onerror = () => {
-        dbPromise = null
-        reject(req.error ?? new Error('Failed to open IndexedDB'))
-      }
+      req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'))
     })
-    return dbPromise
+    dbPromise = opening
+    // A failed open is tried again next time, also when the browser throws at once.
+    opening.catch(() => { dbPromise = null })
+    return opening
   }
 
   async function safe<T>(

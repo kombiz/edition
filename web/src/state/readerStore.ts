@@ -749,7 +749,7 @@ export function useReaderStore(
       const previousPending = prevPendingRef.current
       prevPendingRef.current = status.pendingOutbox
       setPendingSyncCount(status.pendingOutbox)
-      if (status.syncMeta !== null || (status.dataChanged && status.phase === 'idle')) {
+      if (status.syncMeta !== null || status.storageFailed || (status.dataChanged && status.phase === 'idle')) {
         setSyncMeta(status.syncMeta)
       }
       if (status.storageFailed) {

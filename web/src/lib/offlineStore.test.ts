@@ -128,6 +128,17 @@ describe('stories the browser cannot keep', () => {
     expect(kept).toHaveLength(4)
   })
 
+  it('opens the database again after the browser refused at once', async () => {
+    vi.stubGlobal('indexedDB', { open: () => { throw new Error('blocked') } })
+    const store = createIndexedDBOfflineStore()
+    const kept: boolean[] = []
+    store.onStoryWrite((ok) => kept.push(ok))
+    await store.saveStream('a', page)
+    stubIndexedDB({ works: true })
+    await store.saveStream('a', page)
+    expect(kept).toEqual([false, true])
+  })
+
   it('reports at once when the browser has no database', async () => {
     const kept = vi.fn()
     defaultOfflineStore.onStoryWrite(kept)

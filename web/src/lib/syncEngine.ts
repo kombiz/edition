@@ -340,27 +340,28 @@ export async function runSyncCycle(options: RunSyncOptions): Promise<SyncStatus>
   }
 
   const keptMeta = await store.applySyncSnapshot(snapshot)
-  const nextMeta = keptMeta ?? prevMeta
 
-  const snapshotChanged =
+  // Stories that were not kept leave the old library as it was, so nothing changed.
+  const snapshotChanged = keptMeta !== null && (
     snapshot.full ||
     (snapshot.clusters?.length ?? 0) > 0 ||
     (snapshot.articles?.length ?? 0) > 0 ||
-    (prevMeta?.clusterCount ?? -1) !== (nextMeta?.clusterCount ?? -1) ||
-    (prevMeta?.articleCount ?? -1) !== (nextMeta?.articleCount ?? -1)
+    (prevMeta?.clusterCount ?? -1) !== keptMeta.clusterCount ||
+    (prevMeta?.articleCount ?? -1) !== keptMeta.articleCount
+  )
 
   if (snapshotChanged) {
     dataChanged = true
   }
 
   // Phase 3: Best-effort lead thumbnail warming into Cache Storage.
-  if (warmImages) {
+  if (warmImages && keptMeta) {
     void warmThumbnailCache(snapshot, fetchFn)
   }
 
   return makeStatus({
     phase: 'idle',
-    syncMeta: nextMeta,
+    syncMeta: keptMeta ?? prevMeta,
     authExpired: false,
     dataChanged,
     error: null,

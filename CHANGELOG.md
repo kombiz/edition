@@ -18,6 +18,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ### Fixed
 - **One page, one story:** The same page from two feeds is now always one story when the copies are up to 30 days apart. Before, Edition could miss some of them. This suits a Karakeep list you follow as a feed.
 - **Private feed addresses stay private:** A feed address can hold a secret. Error messages and the text Edition sends to the AI now name only the site.
+- **Counts when storage is full:** If your browser has no room for new stories, a background sync no longer puts old counts and stories back on the page.
 - **My tags after a delete:** Deleting a tagged page you saved by URL now updates the counts under My tags at once.
 - **Pin errors:** When a pin can't be saved or removed, the message now always names the one that failed.
 

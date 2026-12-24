@@ -76,14 +76,14 @@ describe('runSyncCycle', () => {
     const apply = vi.spyOn(store, 'applySyncSnapshot').mockResolvedValueOnce(null)
 
     const failed = await runSyncCycle({ store, fetchFn })
-    expect(failed).toMatchObject({ phase: 'idle', storageFailed: true, syncMeta: null, dataChanged: true })
+    expect(failed).toMatchObject({ phase: 'idle', storageFailed: true, syncMeta: null, dataChanged: false })
     const worked = await runSyncCycle({ store, fetchFn })
     expect(worked).toMatchObject({ phase: 'idle', storageFailed: false, syncMeta: { articleCount: 1 } })
 
     // An older library is still there, so it is the one to report.
     apply.mockResolvedValueOnce(null)
     const full = await runSyncCycle({ store, fetchFn, forceFull: true })
-    expect(full).toMatchObject({ storageFailed: true, syncMeta: worked.syncMeta })
+    expect(full).toMatchObject({ storageFailed: true, syncMeta: worked.syncMeta, dataChanged: false })
     // Sending changes alone stores no stories.
     expect((await runSyncCycle({ store, fetchFn, flushOnly: true })).storageFailed).toBeUndefined()
   })
