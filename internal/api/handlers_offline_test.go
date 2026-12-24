@@ -466,26 +466,56 @@ func TestOfflinePaper(t *testing.T) {
 	a := app.seedArticle(t, t.Context(), f, "a", time.Now(), false)
 	b := app.seedArticle(t, t.Context(), f, "b", time.Now(), false)
 	group := app.seedCluster(t, t.Context(), "Two views", a, b)
-	app.offlineExec(t, "UPDATE story_clusters SET overview_md='Coverage across outlets' WHERE id=?", group)
+	world := app.seedTopic(t, t.Context(), "world", "World")
+	coast := app.seedTopic(t, t.Context(), "coast", "Coast")
+	app.assignTopic(t, t.Context(), a, world)
+	app.assignTopic(t, t.Context(), a, coast)
+	app.assignTopic(t, t.Context(), b, coast)
+	app.offlineExec(t, "UPDATE articles SET url='https://unit.invalid/report',title='Harbor report' WHERE id=?", a)
+	app.offlineExec(t, "UPDATE story_clusters SET overview_md='Coverage from the [harbor](https://unit.invalid/report)' WHERE id=?", group)
 	app.offlineExec(t, "INSERT INTO editions(title,period_start,period_end,summary_md,summary_html,source_article_count) VALUES ('Thursday','2026-12-23','2026-12-24','*News* today','',2)")
 	app.offlineExec(t, "INSERT INTO edition_topic_briefs(edition_id,topic_name,topic_slug,summary_md,summary_html,cited_article_ids) SELECT id,'World','world','International news','',json_array(?) FROM editions", a)
+	app.offlineExec(t, "UPDATE edition_topic_briefs SET topic_id=?", world)
+	app.offlineExec(t, "INSERT INTO edition_topic_briefs(edition_id,topic_id,topic_name,topic_slug,summary_md,summary_html,sort_order) SELECT id,?,'Coast','coast','Rising tides','',1 FROM editions", coast)
 	var got struct {
 		model.OfflineLibrary
 		Sections []struct {
-			Kind, Title, Text string
-			Sources           []int64
+			Kind, Title, Text, Topic string
+			Credits                  []struct{ Outlet, Title string }
+			Sources                  []int64
 		}
 	}
 	offlineJSON(t, app.request(t, "GET", "/api/offline/paper", "", nil), &got)
-	if got.OfflineLibrary != app.offlinePage(t, "").OfflineLibrary || len(got.Sections) != 3 {
+	if got.OfflineLibrary != app.offlinePage(t, "").OfflineLibrary || len(got.Sections) != 4 {
 		t.Fatal("expected front page, topic and cluster")
 	}
 	s := got.Sections
 	if s[0].Title != "Thursday" || s[0].Text != "*News* today" || s[1].Kind != "topic" || len(s[1].Sources) != 1 || s[1].Sources[0] != a ||
-		s[2].Kind != "story" || s[2].Text != "Coverage across outlets" || len(s[2].Sources) != 2 {
+		s[3].Kind != "story" || s[3].Topic != "Coast" || len(s[3].Sources) != 2 ||
+		len(s[3].Credits) != 2 || s[3].Credits[1].Title != "Harbor report" || s[3].Credits[1].Outlet != "Feed" ||
+		s[3].Sources[1] != a || s[3].Text != fmt.Sprintf("Coverage from the [harbor](article:%d)", a) {
 		t.Fatal("lost briefing or citations")
 	}
 	if app.articleReadState(t, t.Context(), a) {
 		t.Fatal("opening the newspaper marked a source read")
+	}
+
+	// Under pressure the first story in a different section should beat
+	// a second, newer story in a busy section. Keep unassigned stories too.
+	for i := 0; i < 5; i++ {
+		article := app.seedArticle(t, t.Context(), f, fmt.Sprintf("extra-%d", i), time.Now(), false)
+		g := app.seedCluster(t, t.Context(), fmt.Sprintf("Story %d", i), article)
+		if i == 0 {
+			app.assignTopic(t, t.Context(), article, coast)
+		} else if i != 1 {
+			app.assignTopic(t, t.Context(), article, world)
+		}
+		app.offlineExec(t, "UPDATE story_clusters SET overview_md=? WHERE id=?", strings.Repeat("a", 19000), g)
+	}
+	offlineJSON(t, app.request(t, "GET", "/api/offline/paper", "", nil), &got)
+	stories := got.Sections[3:]
+	if len(stories) != 4 || stories[0].Topic != "World" || stories[1].Topic != "Coast" ||
+		stories[2].Topic != "Coast" || stories[3].Topic != "" {
+		t.Fatal("expected topic order, balanced selection and unassigned stories")
 	}
 }

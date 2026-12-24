@@ -66,12 +66,19 @@ type OfflineResults struct {
 	Results []OfflineItem `json:"results"`
 }
 
+type PaperCredit struct {
+	Outlet string `json:"outlet"`
+	Title  string `json:"title"`
+}
+
 type PaperSection struct {
-	Kind    string  `json:"kind"`
-	Title   string  `json:"title"`
-	Text    string  `json:"text"`
-	Count   int     `json:"count"`
-	Sources []int64 `json:"sources,omitempty"`
+	Topic   string        `json:"topic,omitempty"`
+	Credits []PaperCredit `json:"credits,omitempty"`
+	Kind    string        `json:"kind"`
+	Title   string        `json:"title"`
+	Text    string        `json:"text"`
+	Count   int           `json:"count"`
+	Sources []int64       `json:"sources,omitempty"`
 }
 
 type OfflinePaper struct {

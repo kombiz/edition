@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -340,7 +341,15 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 		defer rows.Close()
 		for rows.Next() {
 			section := model.PaperSection{Kind: kind}
-			if err := rows.Scan(&section.Title, &section.Text, &section.Count, db.ScanInt64Slice(&section.Sources)); err != nil {
+			if kind == "story" {
+				var members string
+				if err := rows.Scan(&section.Title, &section.Text, &section.Count, &section.Topic, &members); err != nil {
+					return err
+				}
+				if err := paperCredits(&section, members); err != nil {
+					return err
+				}
+			} else if err := rows.Scan(&section.Title, &section.Text, &section.Count, db.ScanInt64Slice(&section.Sources)); err != nil {
 				return err
 			}
 			if strings.TrimSpace(section.Text) == "" {
@@ -363,10 +372,71 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 	if err != nil {
 		return nil, err
 	}
-	err = add("story", `SELECT c.headline,c.overview_md,c.article_count,
-        (SELECT json_group_array(article_id) FROM
-            (SELECT article_id FROM story_cluster_articles WHERE cluster_id=c.id ORDER BY article_id DESC LIMIT 32))
-        FROM story_clusters c WHERE length(c.overview_md)>0
-        ORDER BY c.last_published_at DESC,c.id DESC LIMIT 32`, 0)
-	return out, err
+	// Assign a cluster once, using its members' published topics. Give each
+	// section a turn before a busy topic can exhaust the response budget.
+	start := len(out.Sections)
+	err = add("story", `WITH recent AS (
+		SELECT id,headline,overview_md,article_count,last_published_at
+		FROM story_clusters WHERE length(overview_md)>0
+		ORDER BY last_published_at DESC,id DESC LIMIT 32
+	), stories AS (
+		SELECT c.*, COALESCE((
+			SELECT b.topic_name FROM story_cluster_articles m
+			JOIN article_topics t ON t.article_id=m.article_id
+			JOIN edition_topic_briefs b ON b.topic_id=t.topic_id AND b.edition_id=?
+			WHERE m.cluster_id=c.id GROUP BY b.id
+			ORDER BY COUNT(*) DESC,SUM(t.confidence) DESC,b.sort_order,b.id LIMIT 1
+		),'') AS topic FROM recent c
+	)
+	SELECT headline,overview_md,article_count,topic,
+		(SELECT json_group_array(json_object('id',id,'outlet',outlet,'title',title,'url',url)) FROM (
+			SELECT a.id,f.title AS outlet,a.title,a.url FROM story_cluster_articles m
+			JOIN articles a ON a.id=m.article_id JOIN feeds f ON f.id=a.feed_id
+			WHERE m.cluster_id=s.id ORDER BY a.id DESC LIMIT 32
+		))
+	FROM stories s
+	ORDER BY row_number() OVER (PARTITION BY topic ORDER BY last_published_at DESC,id DESC),
+		last_published_at DESC,id DESC`, 0, id)
+	if err != nil {
+		return nil, err
+	}
+	order := map[string]int{}
+	for i, section := range out.Sections[:start] {
+		if section.Kind == "topic" {
+			order[section.Title] = i
+		}
+	}
+	stories := out.Sections[start:]
+	sort.SliceStable(stories, func(i, j int) bool {
+		a, b := stories[i].Topic, stories[j].Topic
+		if a == "" || b == "" {
+			return b == "" && a != ""
+		}
+		if order[a] != order[b] {
+			return order[a] < order[b]
+		}
+		return a < b
+	})
+	return out, nil
+}
+
+// Only link a citation to a reader article if the URL identifies an actual
+// member of this story. The remaining links retain their published wording.
+func paperCredits(section *model.PaperSection, members string) error {
+	var articles []struct {
+		model.PaperCredit
+		ID  int64
+		URL string
+	}
+	if err := json.Unmarshal([]byte(members), &articles); err != nil {
+		return err
+	}
+	for _, a := range articles {
+		section.Sources = append(section.Sources, a.ID)
+		section.Credits = append(section.Credits, a.PaperCredit)
+		if a.URL != "" {
+			section.Text = strings.ReplaceAll(section.Text, "]("+a.URL+")", "](article:"+strconv.FormatInt(a.ID, 10)+")")
+		}
+	}
+	return nil
 }

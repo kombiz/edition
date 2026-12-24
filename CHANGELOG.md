@@ -8,6 +8,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Newspaper view** lets connected readers download the published front page, topic briefs, story overviews and source references together.
 
 ### Changed
+- **Newspaper stories** are grouped by topic, with publication names, source headlines and links to the original articles in each briefing.
 - **Offline downloads** can deliver several articles in one compressed response. Readers can skip text already on the device while still checking for changed read marks and saved posts.
 
 ## 2026-12-23: Offline reader sync
