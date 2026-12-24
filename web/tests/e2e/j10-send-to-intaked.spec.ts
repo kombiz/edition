@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { openPagingReports } from "./paging-reports";
 
-test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) => {
+test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }, testInfo) => {
   test.skip(!baseURL || new URL(baseURL).hostname !== "127.0.0.1", "Changes fixture story copies");
   const phone = page.viewportSize()!.width < 768;
-  // Both screen sizes share one fixture, so each uses its own story.
-  const headline = phone ? "Paging report 23" : "Paging report 22";
+  // Both screen sizes and retries share one fixture, so each uses its own story.
+  const headline = `Paging report ${(phone ? 23 : 22) + testInfo.retry * 2}`;
   await page.addInitScript(() => localStorage.setItem("edition.uxSettings.v1", JSON.stringify({ streamLayout: "list" })));
   const openSaved = async () => {
     await page.reload();
@@ -49,7 +49,31 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) =>
   await expect(copy.getByText("Sent to intaked.")).toBeVisible();
   await expect(copy.getByRole("button", { name: "Send to intaked" })).toHaveCount(0);
 
-  // Leave the fixture clean.
+  // Delete the first copy and save a fresh one: Edition remembers the document
+  // in intaked and updates it in place instead of creating a second document.
+  await copy.getByRole("button", { name: "Delete copy" }).click();
+  await copy.getByRole("button", { name: "Delete this copy for good" }).click();
+  await expect(copies.getByRole("button", { name: headline })).toHaveCount(0);
+
+  await openPagingReports(page);
+  await page.getByRole("button", { name: headline, exact: true }).click();
+  await page.locator("li.edition-story-open").getByRole("button", { name: /^Captur/ }).click();
+  await capture.getByRole("button", { name: "Save story copy" }).click();
+  await expect(capture.getByText("An older copy is in intaked.")).toBeVisible();
+  await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
+
+  await capture.getByRole("button", { name: "Update in intaked" }).click();
+  await expect(capture.getByText("Not updated. Intaked didn’t accept this copy (HTTP 422).")).toBeVisible();
+  await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
+
+  await capture.getByRole("button", { name: "Try again" }).click();
+  await expect(capture.getByText("Updated in intaked.")).toBeVisible();
+  await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
+  await screenshot("intaked-updated");
+
+  // Delete the second copy to keep Saved clean; the story keeps its intaked link.
+  await openSaved();
+  await copies.getByRole("button", { name: headline }).click();
   await copy.getByRole("button", { name: "Delete copy" }).click();
   await copy.getByRole("button", { name: "Delete this copy for good" }).click();
   await expect(copies.getByRole("button", { name: headline })).toHaveCount(0);

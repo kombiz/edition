@@ -408,7 +408,11 @@ func (r *IntakedReader) sentDocumentIDs(ctx context.Context) (map[string]struct{
 	if r.db == nil {
 		return out, nil
 	}
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT document_id FROM story_copy_sends WHERE document_id <> ''`)
+	rows, err := r.db.Query(ctx, `
+		SELECT document_id FROM story_copy_sends WHERE document_id <> ''
+		UNION
+		SELECT document_id FROM story_intaked_documents WHERE document_id <> ''
+	`)
 	if err != nil {
 		return nil, fmt.Errorf("load edition intaked sends: %w", err)
 	}

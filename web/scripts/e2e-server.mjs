@@ -471,10 +471,12 @@ async function main() {
 
   seedFixtureDB();
 
-  // Stands in for intaked. POST /ingest refuses each copy once so J10 can try
-  // again; read/search routes serve fixture documents (including an edition
-  // source entry that Edition must hide) so J14 can search and read inline.
+  // Stands in for intaked. POST /ingest refuses each first send and first update
+  // once so J10 can try again and verify same-story updates; read/search routes
+  // serve fixture documents (including an edition source entry that Edition must
+  // hide) so J14 can search and read inline.
   const refused = new Set();
+  const storySourceIds = new Map();
   const intakedIso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
   const intakedDocs = [
     {
@@ -609,15 +611,26 @@ async function main() {
       res.writeHead(401).end();
       return;
     }
-    const id = JSON.parse(requestBody).source_id;
-    if (!refused.has(id)) {
-      refused.add(id);
+    const body = JSON.parse(requestBody);
+    const id = body.source_id;
+    const story = body.meta?.edition_story ?? id;
+    const alreadySent = storySourceIds.has(story);
+    const attemptKey = `${id}:${alreadySent ? "update" : "create"}`;
+    if (!refused.has(attemptKey)) {
+      refused.add(attemptKey);
       res.writeHead(422).end();
       return;
     }
-    refused.delete(id);
+    refused.delete(attemptKey);
+    const sameSource = !alreadySent || storySourceIds.get(story) === id;
+    if (!alreadySent) storySourceIds.set(story, id);
     json(200, {
-      success: true, data: { canonical_id: `edition:${id}`, document_id: "fixture-document", status: "created" },
+      success: true,
+      data: {
+        canonical_id: `edition:${id}`,
+        document_id: sameSource ? "fixture-document" : "unexpected-second-document",
+        status: alreadySent ? "updated" : "created",
+      },
     });
   });
   await new Promise((resolve) => intaked.listen(0, "127.0.0.1", resolve));

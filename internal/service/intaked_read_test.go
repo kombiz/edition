@@ -153,6 +153,8 @@ func TestIntakedReaderSearchValidationAndErrors(t *testing.T) {
 func TestIntakedReaderGetDocumentAndExclusions(t *testing.T) {
 	d := db.NewTestDB(t)
 	seedSentCopy(t, d, "doc-sent-by-edition")
+	execSeed(t, d, `INSERT INTO story_intaked_documents (kind, target_id, source_id, document_id, copy_id, partly_searchable, updated_at)
+		VALUES ('article', 99, 'copy:article:99:deadbeef', 'doc-deleted-copy-send', 99, 0, '2026-12-23T00:00:00Z')`)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -211,7 +213,7 @@ func TestIntakedReaderGetDocumentAndExclusions(t *testing.T) {
 		t.Fatalf("fallbackDoc = %+v", fallbackDoc)
 	}
 
-	for _, excluded := range []string{"doc-sent-by-edition", "doc-edition", "alias-to-sent", "missing-id"} {
+	for _, excluded := range []string{"doc-sent-by-edition", "doc-deleted-copy-send", "doc-edition", "alias-to-sent", "missing-id"} {
 		if _, err := reader.GetDocument(context.Background(), excluded); !errors.Is(err, service.ErrNotFound) {
 			t.Errorf("GetDocument(%q) err = %v, want ErrNotFound", excluded, err)
 		}

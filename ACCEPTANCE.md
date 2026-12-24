@@ -173,10 +173,17 @@ everything again.
 - **Start** Save a story copy, with `EDITION_FEATURE_INTAKED`, an intaked address
   and a key set on the server.
 - **Steps** Select **Send to intaked**, right after saving or on a copy in **Saved**.
+  Save a newer copy of the same story and select **Update in intaked**.
 - **What they see** **Sent to intaked** with a link to the document. If it did not
-  arrive, Edition says why and offers **Try again**. The copy remembers the result.
-  Nothing is sent until the reader asks. Notes and tags never leave Edition. A very
-  long story says that intaked's keyword search can miss the end.
+  arrive, Edition says why and offers **Try again**. On a newer copy of a story that
+  already arrived, Edition shows **An older copy is in intaked** with a link to the
+  existing document and offers **Update in intaked**, which replaces that document in
+  place (including documents sent before this change if you still have the copy you
+  sent). An older copy shows **A newer copy is in intaked** with the link and does
+  not overwrite it. If updating fails, the existing link stays visible and Edition
+  offers **Try again**. The copy remembers the result. Nothing is sent until the
+  reader asks. Notes and tags never leave Edition. A very long story says that
+  intaked's keyword search can miss the end.
 
 ## J11 — Pin a view and come back to it
 
@@ -211,6 +218,13 @@ everything again.
   archived in Karakeep within about a minute. **Mark all read** archives nothing.
   Marking the page unread takes it out of the archive, unless they archived it
   themselves. If Karakeep is down, reading works as before and Edition tries again.
+- **Videos and social posts** A shared YouTube or Vimeo video shows its name, its maker
+  and a picture that opens the video. A shared X, Bluesky or Reddit post shows what the
+  site publishes about it, such as the words of the post. Karakeep's feed carries only a
+  title, a link and a date, so Edition asks the site itself. A link that arrived without
+  a title gets one. If the video or post is gone, the story keeps its title and link and
+  never shows the site's footer or a robot check. `internal/feeds/embed_test.go` covers
+  this without calling the sites.
 
 ## J13 — Know when stories cannot be kept offline @smoke
 

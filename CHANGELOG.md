@@ -6,6 +6,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 
 ### Added
 - **Search and read intaked documents:** Open Saved and use **Search intaked** to run hybrid, keyword, or semantic searches across intaked sources without adding anything to All Unread. Pick a source to narrow results, open a hit to read its stored text inside Edition, and jump to the original or intaked page. Documents Edition sent to intaked itself are left out. Enable it with `EDITION_FEATURE_INTAKED` and `EDITION_INTAKED_URL`.
+- **Update a story in intaked:** Save a newer copy of a story you already sent to intaked and select Update in intaked to replace the old document in place, including documents sent before this change if you still have the copy you sent. Your notes and tags still stay in Edition.
 - **Pin a view:** Open a topic, a feed or a tag, choose the filter and order, and select Pin this view. It waits under Pinned in the sidebar, for example unread stories tagged energy, newest first. A topic you pin stays active when Edition tidies its automatic topics. Enable it with `EDITION_FEATURE_PINNED_VIEWS`.
 - **Why a story matched:** In a list filtered by tag, each story says whether your tag, the AI's tag or its topic put it there. That explains stories found through a narrower tag.
 - **One line per story on phones:** List now shows a line about each story under its headline on phones too.
@@ -18,6 +19,8 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Clearer lines in List:** The line starts with the news instead of "Bottom line". A grouped story without a summary yet shows a source's own words, with the source's name.
 
 ### Fixed
+- **Videos and social posts read properly:** A link to YouTube, Vimeo, X, Bluesky or Reddit now shows what it is: the video's name, maker and picture, or the words of the post. Before, YouTube showed its page footer, Vimeo showed a robot check and posts were empty. This also applies to links you save by address.
+- **Real titles for shared links:** A shared link that arrived with its web address as the title now gets the page's own title when Edition can read it.
 - **One page, one story:** The same page from two feeds is now always one story when the copies are up to 30 days apart. Before, Edition could miss some of them. This suits a Karakeep list you follow as a feed.
 - **Private feed addresses stay private:** A feed address can hold a secret. Error messages and the text Edition sends to the AI now name only the site.
 - **Counts when storage is full:** If your browser has no room for new stories, a background sync no longer puts old counts and stories back on the page.
