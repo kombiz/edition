@@ -39,6 +39,11 @@ func offlineResponse(w http.ResponseWriter, r *http.Request, value any, err erro
 	_, _ = w.Write(b)
 }
 
+func (h *handlers) offlinePaper(w http.ResponseWriter, r *http.Request) {
+	paper, err := h.stream.OfflinePaper(r.Context())
+	offlineResponse(w, r, paper, err)
+}
+
 func (h *handlers) offlineSync(w http.ResponseWriter, r *http.Request) {
 	page, err := h.stream.OfflineSync(r.Context(), r.URL.Query().Get("cursor"))
 	offlineResponse(w, r, page, err)

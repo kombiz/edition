@@ -65,3 +65,17 @@ type OfflineResults struct {
 	OfflineLibrary
 	Results []OfflineItem `json:"results"`
 }
+
+type PaperSection struct {
+	Kind    string  `json:"kind"`
+	Title   string  `json:"title"`
+	Text    string  `json:"text"`
+	Count   int     `json:"count"`
+	Sources []int64 `json:"sources,omitempty"`
+}
+
+type OfflinePaper struct {
+	OfflineLibrary
+	Date     string         `json:"date"`
+	Sections []PaperSection `json:"sections"`
+}

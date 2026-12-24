@@ -80,6 +80,10 @@ For offline routes, request `Accept-Encoding: deflate` to allow zlib compression
 
 Keep the reader's pending decisions separate from the latest server state. A successful revalidation can retire a missing article or a read already reflected on the server. A timeout or failed request cannot.
 
+## Newspaper
+
+`GET /api/offline/paper` returns the latest published date, a lead summary, topic briefs and recent story overviews in reading order. Sections include the original Markdown and source IDs when available. The response is limited to 64 KiB. It skips whole sections that do not fit and reserves room for stories. It never requests a generation or changes read status.
+
 ## Submit explicit reads
 
 Send `POST /api/offline/read` with 1 to 16 distinct articles. Record the original revision when the reader decides to mark the individual source read. Preserve that revision across revalidation, power loss and retries.

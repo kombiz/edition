@@ -306,3 +306,67 @@ func (s *MutationService) OfflineRead(ctx context.Context, library model.Offline
 	}
 	return out, tx.Commit()
 }
+
+// OfflinePaper serves published Markdown without regenerating an edition,
+// joining live unread counts or transferring the original article bodies.
+func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, error) {
+	library, _, err := offlineLibrary(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.OfflinePaper{OfflineLibrary: library, Sections: []model.PaperSection{}}
+	var id int64
+	lead := model.PaperSection{Kind: "lead"}
+	err = s.db.QueryRow(ctx, `SELECT id,substr(period_end,1,10),title,summary_md,source_article_count
+      FROM editions WHERE cadence='edition' ORDER BY period_end DESC,id DESC LIMIT 1`).
+		Scan(&id, &out.Date, &lead.Title, &lead.Text, &lead.Count)
+	if err != nil && !errors.Is(err, db.ErrNoRows) {
+		return nil, err
+	}
+	if id != 0 {
+		out.Sections = append(out.Sections, lead)
+	}
+	meta, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	left := OfflineMaxBytes - len(meta) - 1
+	// Reserve space for story overviews even with many custom topics.
+	add := func(kind, query string, reserve int, args ...any) error {
+		rows, err := s.db.Query(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			section := model.PaperSection{Kind: kind}
+			if err := rows.Scan(&section.Title, &section.Text, &section.Count, db.ScanInt64Slice(&section.Sources)); err != nil {
+				return err
+			}
+			if strings.TrimSpace(section.Text) == "" {
+				continue
+			}
+			encoded, err := json.Marshal(section)
+			if err != nil {
+				return err
+			}
+			if len(encoded)+1 > left-reserve {
+				continue
+			}
+			left -= len(encoded) + 1
+			out.Sections = append(out.Sections, section)
+		}
+		return rows.Err()
+	}
+	err = add("topic", `SELECT topic_name,summary_md,story_count,cited_article_ids
+         FROM edition_topic_briefs WHERE edition_id=? ORDER BY sort_order,id LIMIT 64`, 16*1024, id)
+	if err != nil {
+		return nil, err
+	}
+	err = add("story", `SELECT c.headline,c.overview_md,c.article_count,
+        (SELECT json_group_array(article_id) FROM
+            (SELECT article_id FROM story_cluster_articles WHERE cluster_id=c.id ORDER BY article_id DESC LIMIT 32))
+        FROM story_clusters c WHERE length(c.overview_md)>0
+        ORDER BY c.last_published_at DESC,c.id DESC LIMIT 32`, 0)
+	return out, err
+}

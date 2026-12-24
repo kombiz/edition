@@ -165,7 +165,7 @@ func TestOfflineAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := newAPITestApp(t, auth.WithAPIToken("fixture"))
-	for path, method := range map[string]string{"sync": "GET", "articles/1": "GET", "read": "POST", "revalidate": "POST"} {
+	for path, method := range map[string]string{"sync": "GET", "paper": "GET", "articles/1": "GET", "read": "POST", "revalidate": "POST"} {
 		decodeAPIError(t, app.request(t, method, "/api/offline/"+path, "", nil), http.StatusUnauthorized)
 	}
 	req, err := http.NewRequest("GET", app.server.URL+"/api/offline/sync", nil)
@@ -458,4 +458,34 @@ func TestOfflineDownloadBatch(t *testing.T) {
 	}
 	args["known_versions"] = versions[:1]
 	decodeAPIError(t, app.requestJSON(t, "POST", "/api/offline/revalidate", args), 400)
+}
+
+func TestOfflinePaper(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	f := app.seedFeed(t, t.Context(), "https://unit.invalid", "Feed")
+	a := app.seedArticle(t, t.Context(), f, "a", time.Now(), false)
+	b := app.seedArticle(t, t.Context(), f, "b", time.Now(), false)
+	group := app.seedCluster(t, t.Context(), "Two views", a, b)
+	app.offlineExec(t, "UPDATE story_clusters SET overview_md='Coverage across outlets' WHERE id=?", group)
+	app.offlineExec(t, "INSERT INTO editions(title,period_start,period_end,summary_md,summary_html,source_article_count) VALUES ('Thursday','2026-12-23','2026-12-24','*News* today','',2)")
+	app.offlineExec(t, "INSERT INTO edition_topic_briefs(edition_id,topic_name,topic_slug,summary_md,summary_html,cited_article_ids) SELECT id,'World','world','International news','',json_array(?) FROM editions", a)
+	var got struct {
+		model.OfflineLibrary
+		Sections []struct {
+			Kind, Title, Text string
+			Sources           []int64
+		}
+	}
+	offlineJSON(t, app.request(t, "GET", "/api/offline/paper", "", nil), &got)
+	if got.OfflineLibrary != app.offlinePage(t, "").OfflineLibrary || len(got.Sections) != 3 {
+		t.Fatal("expected front page, topic and cluster")
+	}
+	s := got.Sections
+	if s[0].Title != "Thursday" || s[0].Text != "*News* today" || s[1].Kind != "topic" || len(s[1].Sources) != 1 || s[1].Sources[0] != a ||
+		s[2].Kind != "story" || s[2].Text != "Coverage across outlets" || len(s[2].Sources) != 2 {
+		t.Fatal("lost briefing or citations")
+	}
+	if app.articleReadState(t, t.Context(), a) {
+		t.Fatal("opening the newspaper marked a source read")
+	}
 }

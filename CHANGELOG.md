@@ -4,6 +4,9 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 
 ## 2026-12-24: Faster offline downloads
 
+### Added
+- **Newspaper view** lets connected readers download the published front page, topic briefs, story overviews and source references together.
+
 ### Changed
 - **Offline downloads** can deliver several articles in one compressed response. Readers can skip text already on the device while still checking for changed read marks and saved posts.
 
