@@ -211,7 +211,7 @@ function CopyContents({ summary, isOffline, onTagSelect, onNewVersion, onDeleted
           ) : null}
           <PartList title="Sources" parts={copy.sources} match={summary.match} />
           <PartList title="Reactions" parts={copy.reactions} match={summary.match} />
-          <SendToIntaked copyId={copy.id} sent={loaded.sent} disabled={isOffline} buttonClass={buttonClass} className="mt-3 border-t border-border-subtle pt-3" />
+          <SendToIntaked key={copy.id} copyId={copy.id} sent={loaded.sent} disabled={isOffline} buttonClass={buttonClass} className="mt-3 border-t border-border-subtle pt-3" />
         </>
       ) : notice ? null : <p role="status" className="text-sm text-muted">Loading copy…</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">

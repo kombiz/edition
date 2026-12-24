@@ -5,6 +5,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-23: Pinned views and shared pages
 
 ### Added
+- **Update a story in intaked:** Save a newer copy of a story you already sent to intaked and select Update in intaked to replace the old document in place, including documents sent before this change if you still have the copy you sent. Your notes and tags still stay in Edition.
 - **Pin a view:** Open a topic, a feed or a tag, choose the filter and order, and select Pin this view. It waits under Pinned in the sidebar, for example unread stories tagged energy, newest first. A topic you pin stays active when Edition tidies its automatic topics. Enable it with `EDITION_FEATURE_PINNED_VIEWS`.
 - **Why a story matched:** In a list filtered by tag, each story says whether your tag, the AI's tag or its topic put it there. That explains stories found through a narrower tag.
 - **One line per story on phones:** List now shows a line about each story under its headline on phones too.

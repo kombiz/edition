@@ -59,9 +59,12 @@ Markdown and webhook exports retain the full dossier produced by Edition.
 **Send to intaked** sends one story copy each time you ask: the headline,
 Edition's summary, the kept text, the reactions and the source links. It never
 sends notes or tags. Anyone on the tailnet can read the document in intaked, which
-needs no login. Edition cannot remove it: deleting the copy here leaves the
-document there. Intaked's keyword search reads the first 250,000 characters, and
-Edition says so when a story is longer.
+needs no login. Saving a newer copy of a story already in intaked offers
+**Update in intaked**, which replaces the existing document in place (including
+documents sent before this change if you still have the copy you sent). Edition
+cannot remove a document from intaked: deleting the copy here leaves the document
+there. Intaked's keyword search reads
+the first 250,000 characters, and Edition says so when a story is longer.
 
 Webhook delivery blocks private addresses by default. `EDITION_ALLOW_PRIVATE_FEEDS=true`
 also allows private webhook receivers. Webhook redirects return a delivery error.

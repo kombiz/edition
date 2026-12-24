@@ -72,7 +72,7 @@ func (h *handlers) deleteStoryCopy(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// copySend returns the last try to send a copy to intaked, or nil.
+// copySend returns the intaked state for a copy or its story, or nil.
 func (h *handlers) copySend(ctx context.Context, id int64) (*service.StoryCopySend, error) {
 	if h.intaked == nil {
 		return nil, nil
