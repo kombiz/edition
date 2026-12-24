@@ -88,6 +88,9 @@ func extractEmbed(ctx context.Context, client *http.Client, endpoint string, pag
 			}
 		}
 	}
+	if item.Title == "[deleted by user]" {
+		body = "" // Reddit still answers for a deleted post.
+	}
 	page.ExtractedHTML, page.ExtractedText = SanitizeHTML(body)
 	if page.ExtractedText == "" {
 		page.ErrorMessage = "no readable content found"

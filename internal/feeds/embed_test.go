@@ -70,6 +70,22 @@ func TestExtractFromURLVideoGoneNeverReadsThePage(t *testing.T) {
 	}
 }
 
+func TestHydrateArticleKeepsTheTitleOfADeletedPost(t *testing.T) {
+	d := db.NewTestDB(t)
+	const address = "https://www.reddit.com/r/ferries/comments/zz/"
+	id := seedArticle(t, d, address, nil, "")
+	if _, err := d.Exec(context.Background(), `UPDATE articles SET title = url WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	site := &embedSite{status: 200, body: `{"type":"rich","title":"[deleted by user]","author_name":"[deleted]","html":"<blockquote>[deleted by user]</blockquote>"}`}
+	if err := NewHydrator(d, &http.Client{Transport: site}).HydrateArticle(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadArticleState(t, d, id); got.title != address || got.extractionStatus != "failed" || got.extractedText != "" {
+		t.Errorf("state = %+v, want the address kept as title and no text", got)
+	}
+}
+
 func TestEmbedEndpoint(t *testing.T) {
 	for address, want := range map[string]string{
 		"https://youtu.be/zz?si=abc":                          "www.youtube.com",
