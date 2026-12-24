@@ -74,6 +74,7 @@ describe('service worker security hygiene', () => {
     expect(predicate({ pathname: '/api/intaked/sources' })).toBe(false)
     expect(predicate({ pathname: '/api/intaked/search' })).toBe(false)
     expect(predicate({ pathname: '/api/intaked/documents/doc-1' })).toBe(false)
+    expect(predicate({ pathname: '/api/karakeep/articles/1' })).toBe(false)
     expect(predicate({ pathname: '/api/stream' })).toBe(true)
     expect(predicate({ pathname: '/api/stories/cluster/1/voices' })).toBe(true)
   })

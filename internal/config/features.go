@@ -30,6 +30,7 @@ type Features struct {
 	Exporters            []string `json:"exporters"`
 	KarakeepMode         string   `json:"karakeep_mode"`
 	KarakeepArchiveRead  bool     `json:"karakeep_archive_read"`
+	KarakeepNotes        bool     `json:"karakeep_notes"`
 }
 
 func (c Config) Features() Features {
@@ -50,6 +51,7 @@ func (c Config) Features() Features {
 		features.Exporters = append(features.Exporters, "karakeep")
 		features.KarakeepMode = "note"
 		features.KarakeepArchiveRead = c.FeatureKarakeepReads
+		features.KarakeepNotes = c.FeatureKarakeepNotes
 		if c.KarakeepMode == "list" {
 			features.KarakeepMode = "list"
 		}
@@ -83,6 +85,9 @@ func (c *Config) loadFeatures() error {
 		return err
 	}
 	if c.FeatureKarakeepReads, err = boolEnv("EDITION_FEATURE_KARAKEEP_ARCHIVE_READ", false); err != nil {
+		return err
+	}
+	if c.FeatureKarakeepNotes, err = boolEnv("EDITION_FEATURE_KARAKEEP_NOTES", false); err != nil {
 		return err
 	}
 	if c.FeatureWeeklyBriefing, err = boolEnv("EDITION_FEATURE_WEEKLY_BRIEFING", false); err != nil {

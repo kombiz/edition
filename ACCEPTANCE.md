@@ -272,3 +272,16 @@ alias displays the standard tag.
   documents with Edition's own sent copies excluded, the full stored text and
   summary inside Edition with a link to open the document in intaked, zero
   horizontal overflow on desktop and mobile, and no change to **All Unread**.
+
+## J15 — See your Karakeep notes beside a page @smoke
+
+- **Who** A reader who writes notes, adds tags or marks text in Karakeep.
+- **Start** Follow a Karakeep list as a feed, with `EDITION_FEATURE_KARAKEEP_NOTES` on.
+- **Steps** Open a page from that list, or the same page from another feed.
+- **What they see** **From Karakeep** above the text, with their note, their tags and
+  their highlights in the order of the page. It is read-only and separate from their
+  tags in Edition. Karakeep's AI tags are left out. So are the tags Edition adds to
+  pages of tracked stories, even when the reader added the same tag. A page they
+  archived in Karakeep still shows its notes. A page without notes shows nothing extra.
+  If Karakeep fails, the page opens as usual and one line says the notes could not be
+  loaded. The notes are not kept for offline reading and never appear in exports.

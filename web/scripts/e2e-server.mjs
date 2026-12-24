@@ -74,7 +74,7 @@ async function waitForHealth(url, timeoutMs = 20_000) {
   throw new Error(`Edition health check failed at ${url}: ${lastErr}`);
 }
 
-function serverEnv(listenAddr, llmBaseURL, intakedURL) {
+function serverEnv(listenAddr, llmBaseURL, intakedURL, karakeepURL) {
   return {
     ...process.env,
     EDITION_DB_PATH: dbPath,
@@ -120,12 +120,13 @@ function serverEnv(listenAddr, llmBaseURL, intakedURL) {
     OLLAMA_API_KEY: "",
     EDITION_OIDC_ISSUER: "",
     EDITION_LITELLM_API_KEY: "",
-    EDITION_KARAKEEP_API_KEY: "",
-    EDITION_KARAKEEP_URL: "",
+    EDITION_FEATURE_KARAKEEP_NOTES: "true",
+    EDITION_KARAKEEP_API_KEY: "fixture",
+    EDITION_KARAKEEP_URL: karakeepURL ?? "",
   };
 }
 
-function seedFixtureDB() {
+function seedFixtureDB(karakeepURL) {
   const now = new Date();
   const iso = (minutesAgo) =>
     new Date(now.getTime() - minutesAgo * 60_000).toISOString();
@@ -444,6 +445,22 @@ function seedFixtureDB() {
       ).run(copyID, title);
     }
 
+    // Pages from a Karakeep list, for J15. They are read already, so no other
+    // journey meets them in Unread. Karakeep answers for the first one only.
+    const karakeepFeed = insertFeed.run(
+      `${karakeepURL}/api/v1/rss/lists/fixture?token=fixture`, karakeepURL, "Karakeep reading list",
+    ).lastInsertRowid;
+    for (const [guid, title, text] of [
+      ["kk-page", "Rooftop gardens cool the old market", "Beds of thyme and sedum now cover the market roof. The hall below stays four degrees cooler in July."],
+      ["kk-broken", "Night buses return to the hill towns", "Two night buses will serve the hill towns again from March."],
+    ]) {
+      const id = insertArticle.run(
+        karakeepFeed, guid, `https://fixture.invalid/shared/${guid}`, title, "Noor Haddad",
+        `<p>${text}</p>`, text, "", "", iso(8 * 24 * 60), iso(8 * 24 * 60),
+      ).lastInsertRowid;
+      db.prepare("UPDATE articles SET is_read = 1, read_at = ? WHERE id = ?").run(iso(7 * 24 * 60), id);
+    }
+
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
@@ -469,7 +486,33 @@ async function main() {
     await new Promise((resolve) => initProc.once("exit", resolve));
   }
 
-  seedFixtureDB();
+  // Stands in for Karakeep. J15 reads one bookmark, and the other one fails.
+  // Saves from tracked stories are accepted and dropped.
+  const karakeep = createServer((req, res) => {
+    const json = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+    if (req.headers.authorization !== "Bearer fixture") return json(401, {});
+    if (req.method !== "GET") return json(200, { id: "fixture-saved" });
+    const route = new URL(req.url, "http://fixture").pathname.replace("/api/v1/bookmarks/", "");
+    if (route.startsWith("kk-broken")) return json(500, {});
+    if (route === "kk-page") {
+      return json(200, {
+        id: "kk-page", archived: true, note: "Ask the co-op if our roof could carry this.",
+        tags: [["Roof Ideas", "human"], ["edition-story", "human"], ["urban-heat", "human"], ["Gardening", "ai"]]
+          .map(([name, attachedBy]) => ({ id: name, name, attachedBy })),
+      });
+    }
+    if (route === "kk-page/highlights") {
+      return json(200, { highlights: [
+        { text: "The hall below stays four degrees cooler in July.", note: "Find the source for this.", startOffset: 52 },
+        { text: "Beds of thyme and sedum", note: null, startOffset: 0 },
+      ] });
+    }
+    return json(404, {});
+  });
+  await new Promise((resolve) => karakeep.listen(0, "127.0.0.1", resolve));
+  const karakeepURL = `http://127.0.0.1:${karakeep.address().port}`;
+
+  seedFixtureDB(karakeepURL);
 
   // Stands in for intaked. POST /ingest refuses each first send and first update
   // once so J10 can try again and verify same-story updates; read/search routes
@@ -712,7 +755,7 @@ async function main() {
 
   const liveProc = spawn(bin, ["serve"], {
     cwd: runDir,
-    env: serverEnv(addr, llmBaseURL, `http://127.0.0.1:${intaked.address().port}`),
+    env: serverEnv(addr, llmBaseURL, `http://127.0.0.1:${intaked.address().port}`, karakeepURL),
     stdio: "inherit",
   });
 
@@ -725,6 +768,7 @@ async function main() {
   liveProc.on("exit", (code) => {
     provider.close();
     intaked.close();
+    karakeep.close();
     shares.close();
     cleanup();
     process.exit(code ?? 0);

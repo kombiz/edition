@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { ImageViewer } from './ImageViewer'
+import { KarakeepNotes } from './KarakeepNotes'
 import type { Article, StoryVoicesSummary } from '../api/types'
 import { sanitizeHtml } from '../lib/sanitizeHtml'
 import { safeExternalUrl } from '../lib/url'
@@ -340,6 +341,8 @@ export function ExpandedArticle({
             </div>
           </div>
         ) : null}
+
+        {features.karakeep_notes ? <KarakeepNotes articleId={article.id} /> : null}
 
         {hasContent ? (
           <div

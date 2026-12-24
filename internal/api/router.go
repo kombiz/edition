@@ -46,6 +46,7 @@ type RouterDeps struct {
 	StoryCopies          *service.StoryCopyService
 	Intaked              *service.IntakedSender
 	IntakedReader        *service.IntakedReader
+	KarakeepNotes        *service.KarakeepNotesReader
 	OIDC                 *OIDCLogin
 	SPAFS                fs.FS
 }
@@ -79,6 +80,7 @@ type handlers struct {
 	storyCopies          *service.StoryCopyService
 	intaked              *service.IntakedSender
 	intakedReader        *service.IntakedReader
+	karakeepNotes        *service.KarakeepNotesReader
 }
 
 // NewRouter mounts Edition's JSON API and the SPA fallback on a ServeMux.
@@ -118,6 +120,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		storyCopies:          deps.StoryCopies,
 		intaked:              deps.Intaked,
 		intakedReader:        deps.IntakedReader,
+		karakeepNotes:        deps.KarakeepNotes,
 	}
 	mux := http.NewServeMux()
 
@@ -216,6 +219,9 @@ func NewRouter(deps RouterDeps) http.Handler {
 		mux.Handle("GET /api/intaked/sources", auth.RequireAuth(http.HandlerFunc(h.intakedSources)))
 		mux.Handle("GET /api/intaked/search", auth.RequireAuth(http.HandlerFunc(h.intakedSearch)))
 		mux.Handle("GET /api/intaked/documents/{id}", auth.RequireAuth(http.HandlerFunc(h.intakedDocument)))
+	}
+	if h.karakeepNotes != nil {
+		mux.Handle("GET /api/karakeep/articles/{id}", auth.RequireAuth(http.HandlerFunc(h.karakeepArticleNotes)))
 	}
 	mux.Handle("POST /api/saved", auth.RequireAuth(http.HandlerFunc(h.saveURL)))
 	mux.Handle("PATCH /api/saved/{id}", auth.RequireAuth(http.HandlerFunc(h.updateSaved)))
