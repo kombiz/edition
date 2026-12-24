@@ -605,6 +605,38 @@ async function main() {
       }).end(doc.text);
       return;
     }
+    const deleteMatch = req.method === "DELETE" && req.url?.match(/^\/documents\/edition\/([^/]+)$/);
+    if (deleteMatch) {
+      if (req.headers.authorization !== "Bearer fixture") {
+        res.writeHead(401).end();
+        return;
+      }
+      const id = decodeURIComponent(deleteMatch[1]);
+      const attemptKey = `${id}:delete`;
+      if (!refused.has(attemptKey)) {
+        refused.add(attemptKey);
+        res.writeHead(422).end();
+        return;
+      }
+      refused.delete(attemptKey);
+      let foundStory = null;
+      for (const [story, savedId] of storySourceIds.entries()) {
+        if (savedId === id) {
+          foundStory = story;
+          break;
+        }
+      }
+      if (!foundStory) {
+        json(404, { success: false, error: "not found" });
+        return;
+      }
+      storySourceIds.delete(foundStory);
+      json(200, {
+        success: true,
+        data: { canonical_id: `edition:${id}`, document_id: "fixture-document", status: "deleted" },
+      });
+      return;
+    }
     let requestBody = "";
     for await (const chunk of req) requestBody += chunk;
     if (req.method !== "POST" || req.url !== "/ingest" || req.headers.authorization !== "Bearer fixture") {

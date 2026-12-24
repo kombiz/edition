@@ -44,6 +44,11 @@ export interface StoryCopySend {
   updated_at: string
 }
 
+export interface StoryCopyRemoveResult {
+  sent: StoryCopySend | null
+  error?: string
+}
+
 export interface StoryCopyResult {
   copy: StoryCopy
   /** Null for a copy that was never sent. */
@@ -61,6 +66,8 @@ export const copiesApi = {
     request(`/api/copies/${id}`, { signal }),
   sendStoryCopy: async (id: number): Promise<StoryCopySend> =>
     (await request<{ sent: StoryCopySend }>(`/api/copies/${id}/send`, { method: 'POST' })).sent,
+  removeStoryCopyFromIntaked: (id: number): Promise<StoryCopyRemoveResult> =>
+    request<StoryCopyRemoveResult>(`/api/copies/${id}/send`, { method: 'DELETE' }),
   deleteStoryCopy: (id: number): Promise<void> =>
     request<void>(`/api/copies/${id}`, { method: 'DELETE' }),
 }

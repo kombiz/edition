@@ -94,3 +94,19 @@ func (h *handlers) sendStoryCopy(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"sent": sent})
 }
+
+// removeStoryCopySend removes the story's document from intaked. A failed
+// removal answers 200 with the reason and existing send state so the reader
+// keeps the link and can try again.
+func (h *handlers) removeStoryCopySend(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	result, err := h.intaked.Remove(r.Context(), id)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, result)
+}

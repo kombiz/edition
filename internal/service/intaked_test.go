@@ -396,3 +396,186 @@ func TestIntakedLateFailureKeepsSuccess(t *testing.T) {
 		t.Errorf("first = %+v, late = %+v", first, late)
 	}
 }
+
+func TestIntakedRemovesSentDocument(t *testing.T) {
+	d, copies, clusterID, full := copiesFixture(t)
+	first, _ := saveCopy(t, copies, "cluster", clusterID)
+	var mu sync.Mutex
+	var deletes []string
+	var deleteAuth []string
+	failNext := true
+	intaked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/ingest":
+			receipt("created")(w)
+		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/documents/edition/"):
+			mu.Lock()
+			deletes = append(deletes, r.URL.Path)
+			deleteAuth = append(deleteAuth, r.Header.Get("Authorization"))
+			fail := failNext
+			failNext = false
+			mu.Unlock()
+			if fail {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			reply(200, `{"success":true,"data":{"canonical_id":"edition:x","document_id":"doc-1","status":"deleted"}}`)(w)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(intaked.Close)
+	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
+
+	// Removing an unsent copy is a no-op with zero requests.
+	if got, err := sender.Remove(t.Context(), first.ID); err != nil || got.Error != "" || got.Sent != nil {
+		t.Fatalf("remove unsent = %+v, %v", got, err)
+	}
+	if _, err := sender.Remove(t.Context(), 999); !errors.Is(err, service.ErrNotFound) {
+		t.Fatalf("remove missing = %v, want ErrNotFound", err)
+	}
+
+	sent1 := sendCopy(t, sender, first.ID)
+	// First remove fails (401): keeps local state and link.
+	failed, err := sender.Remove(t.Context(), first.ID)
+	if err != nil || !strings.Contains(failed.Error, "refused Edition’s key") || failed.Sent == nil || failed.Sent.URL != sent1.URL {
+		t.Fatalf("failed remove = %+v, %v", failed, err)
+	}
+	if status, err := sender.Status(t.Context(), first.ID); err != nil || status == nil || status.URL != sent1.URL || status.Error != "" {
+		t.Fatalf("status after failed remove = %+v, %v", status, err)
+	}
+
+	// Second remove succeeds: clears local state so copy can be sent again.
+	removed, err := sender.Remove(t.Context(), first.ID)
+	if err != nil || removed.Error != "" || removed.Sent != nil {
+		t.Fatalf("removed = %+v, %v", removed, err)
+	}
+	if status, err := sender.Status(t.Context(), first.ID); err != nil || status != nil {
+		t.Fatalf("status after remove = %+v, %v", status, err)
+	}
+	wantPath := fmt.Sprintf("/documents/edition/copy:cluster:%d", clusterID)
+	if len(deletes) != 2 || deletes[0] != wantPath || deleteAuth[0] != "Bearer test-key" {
+		t.Errorf("deletes = %v auth = %v", deletes, deleteAuth)
+	}
+
+	// Older copy refuses to remove a newer copy that is already in intaked.
+	execSeed(t, d, `UPDATE articles SET extracted_text = 'Updated body.' WHERE id = ?`, full)
+	second, _ := saveCopy(t, copies, "cluster", clusterID)
+	sendCopy(t, sender, second.ID)
+	kept, err := sender.Remove(t.Context(), first.ID)
+	if err != nil || kept.Error != "" || kept.Sent == nil || !kept.Sent.NewerInIntaked || len(deletes) != 2 {
+		t.Fatalf("older copy remove = %+v, %v after %d deletes", kept, err, len(deletes))
+	}
+}
+
+func TestIntakedRemoveAnswers(t *testing.T) {
+	for name, tc := range map[string]struct {
+		replies  []func(http.ResponseWriter)
+		requests int
+		problem  string
+		cleared  bool
+	}{
+		"already gone":    {[]func(http.ResponseWriter){reply(404, `{"success":false,"error":"no document matches canonical_id 'edition:x'"}`)}, 1, "", true},
+		"route missing":   {[]func(http.ResponseWriter){reply(404, "")}, 1, "doesn’t support removing", false},
+		"not supported":   {[]func(http.ResponseWriter){reply(405, "")}, 1, "doesn’t support removing", false},
+		"recovers":        {[]func(http.ResponseWriter){reply(503, ""), reply(200, `{"success":true,"data":{"status":"deleted"}}`)}, 2, "", true},
+		"lost reply 404":  {[]func(http.ResponseWriter){nil, reply(404, `{"success":false,"error":"no document matches canonical_id 'edition:x'"}`)}, 2, "", true},
+		"stays down":      {[]func(http.ResponseWriter){reply(503, "")}, 3, "had a problem (HTTP 503)", false},
+		"unconfirmed 200": {[]func(http.ResponseWriter){reply(200, `{"success":true,"data":{"status":"other"}}`)}, 3, "didn’t confirm removal", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, copies, clusterID, _ := copiesFixture(t)
+			saved, _ := saveCopy(t, copies, "cluster", clusterID)
+			var mu sync.Mutex
+			count := 0
+			intaked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					receipt("created")(w)
+					return
+				}
+				mu.Lock()
+				count++
+				next := tc.replies[min(count, len(tc.replies))-1]
+				mu.Unlock()
+				if next == nil {
+					panic(http.ErrAbortHandler)
+				}
+				next(w)
+			}))
+			t.Cleanup(intaked.Close)
+			sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
+			sendCopy(t, sender, saved.ID)
+
+			got, err := sender.Remove(t.Context(), saved.ID)
+			if err != nil {
+				t.Fatalf("Remove: %v", err)
+			}
+			if (tc.problem == "") != (got.Error == "") || !strings.Contains(got.Error, tc.problem) {
+				t.Errorf("result = %+v, want problem %q", got, tc.problem)
+			}
+			if (got.Sent == nil) != tc.cleared {
+				t.Errorf("cleared = %v, want %v (%+v)", got.Sent == nil, tc.cleared, got)
+			}
+			if count != tc.requests {
+				t.Errorf("delete requests = %d, want %d", count, tc.requests)
+			}
+		})
+	}
+}
+
+// Removing a pre-change document uses its stored legacy source_id with hash.
+func TestIntakedRemovesPreChangeDocument(t *testing.T) {
+	d, copies, clusterID, _ := copiesFixture(t)
+	first, _ := saveCopy(t, copies, "cluster", clusterID)
+	var oldHash string
+	if err := d.QueryRow(t.Context(), `SELECT evidence_hash FROM story_copies WHERE id = ?`, first.ID).Scan(&oldHash); err != nil {
+		t.Fatal(err)
+	}
+	legacySourceID := fmt.Sprintf("copy:cluster:%d:%s", clusterID, oldHash[:16])
+	execSeed(t, d, `INSERT INTO story_intaked_documents (kind, target_id, source_id, document_id, copy_id, partly_searchable, updated_at)
+		VALUES ('cluster', ?, ?, 'legacy-doc', ?, 0, '2026-12-22T10:00:00.000000000Z')`, clusterID, legacySourceID, first.ID)
+
+	var gotPath string
+	intaked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		reply(200, `{"success":true,"data":{"status":"deleted"}}`)(w)
+	}))
+	t.Cleanup(intaked.Close)
+	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
+
+	got, err := sender.Remove(t.Context(), first.ID)
+	if err != nil || got.Error != "" || got.Sent != nil {
+		t.Fatalf("Remove = %+v, %v", got, err)
+	}
+	if want := "/documents/edition/" + legacySourceID; gotPath != want {
+		t.Errorf("DELETE path = %q, want %q", gotPath, want)
+	}
+}
+
+func TestIntakedRemoveKeepsKeyFromRedirect(t *testing.T) {
+	d, copies, clusterID, _ := copiesFixture(t)
+	saved, _ := saveCopy(t, copies, "cluster", clusterID)
+	elsewhereHits := 0
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		elsewhereHits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(elsewhere.Close)
+	intaked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			receipt("created")(w)
+			return
+		}
+		w.Header().Set("Location", elsewhere.URL+r.URL.Path)
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(intaked.Close)
+	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
+	sendCopy(t, sender, saved.ID)
+	got, err := sender.Remove(t.Context(), saved.ID)
+	if err != nil || got.Error == "" || got.Sent == nil || elsewhereHits != 0 {
+		t.Errorf("result = %+v, err = %v, redirected hits = %d", got, err, elsewhereHits)
+	}
+}

@@ -61,9 +61,9 @@ Edition's summary, the kept text, the reactions and the source links. It never
 sends notes or tags. Anyone on the tailnet can read the document in intaked, which
 needs no login. Saving a newer copy of a story already in intaked offers
 **Update in intaked**, which replaces the existing document in place (including
-documents sent before this change if you still have the copy you sent). Edition
-cannot remove a document from intaked: deleting the copy here leaves the document
-there. Intaked's keyword search reads
+documents sent before this change if you still have the copy you sent). Select
+**Remove from intaked** to delete the story's document from intaked; deleting a
+copy in Edition alone leaves the document in intaked until you remove it. Intaked's keyword search reads
 the first 250,000 characters, and Edition says so when a story is longer.
 
 **Search intaked** queries intaked on demand from Saved (`GET /api/intaked/sources`,
