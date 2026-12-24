@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   Article,
   Edition,
@@ -8,7 +8,9 @@ import type {
   SyncSnapshot,
 } from '../api/types'
 import {
+  createIndexedDBOfflineStore,
   createMemoryOfflineStore,
+  defaultOfflineStore,
   OFFLINE_DB_VERSION,
   streamCacheKey,
 } from './offlineStore'
@@ -71,6 +73,79 @@ function makeCoverage(id: number): PreviousCoverage {
     embedded_coverage_pct: 42,
   }
 }
+
+/** A browser database that refuses to open until `works` is true. */
+function stubIndexedDB(disk: { works: boolean }): void {
+  const request = <T,>(result: T) => {
+    const req = { result, error: null, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null }
+    const works = disk.works
+    queueMicrotask(() => (works ? req.onsuccess?.() : req.onerror?.()))
+    return req
+  }
+  const db = {
+    transaction() {
+      const tx = {
+        oncomplete: null as (() => void) | null,
+        objectStore: () => ({ put() {}, delete() {}, getAll: () => request([]) }),
+      }
+      setTimeout(() => tx.oncomplete?.())
+      return tx
+    },
+  }
+  vi.stubGlobal('indexedDB', { open: () => request(db) })
+}
+
+describe('stories the browser cannot keep', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const page: StreamPage = { items: [], has_more: false }
+  const sidebar: SidebarData = { all_unread: 0, saved_count: 0, topics: [], feeds: [], categories: [] }
+  const snapshot: SyncSnapshot = {
+    server_time: '2026-11-28T12:00:00Z', full: true, sidebar, clusters: [], articles: [makeArticle(1)], active_cluster_ids: [],
+  }
+
+  it('reports each failed story write, and the next one that works', async () => {
+    const disk = { works: false }
+    stubIndexedDB(disk)
+    const store = createIndexedDBOfflineStore()
+    const kept: boolean[] = []
+    const stop = store.onStoryWrite((ok) => kept.push(ok))
+    await store.saveStream('a', page)
+    await store.saveArticles([makeArticle(1)])
+    expect(kept).toEqual([false, false])
+    expect(await store.applySyncSnapshot(snapshot)).toBeNull()
+
+    // A small write that works says nothing about stories. An action that could not be queued does.
+    await store.enqueueMutation({ kind: 'article_read', articleId: 1, isRead: true })
+    expect(kept).toEqual([false, false, false])
+    disk.works = true
+    await store.enqueueMutation({ kind: 'article_read', articleId: 1, isRead: true })
+    await store.saveSidebar(sidebar)
+    expect(kept).toHaveLength(3)
+    await store.saveStream('a', page)
+    expect(kept).toEqual([false, false, false, true])
+    stop()
+    await store.saveStream('a', page)
+    expect(kept).toHaveLength(4)
+  })
+
+  it('opens the database again after the browser refused at once', async () => {
+    vi.stubGlobal('indexedDB', { open: () => { throw new Error('blocked') } })
+    const store = createIndexedDBOfflineStore()
+    const kept: boolean[] = []
+    store.onStoryWrite((ok) => kept.push(ok))
+    await store.saveStream('a', page)
+    stubIndexedDB({ works: true })
+    await store.saveStream('a', page)
+    expect(kept).toEqual([false, true])
+  })
+
+  it('reports at once when the browser has no database', async () => {
+    const kept = vi.fn()
+    defaultOfflineStore.onStoryWrite(kept)
+    expect(kept).toHaveBeenCalledWith(false)
+    expect(await defaultOfflineStore.applySyncSnapshot(snapshot)).toBeNull()
+  })
+})
 
 describe('offlineStore', () => {
   it('stores and retrieves sidebar, stream pages, and articles', async () => {
@@ -150,9 +225,9 @@ describe('offlineStore', () => {
     }
 
     const meta1 = await store.applySyncSnapshot(fullSnap)
-    expect(meta1.cursor).toBe('2026-11-28T10:00:00Z')
-    expect(meta1.clusterCount).toBe(2)
-    expect(meta1.articleCount).toBe(2)
+    expect(meta1?.cursor).toBe('2026-11-28T10:00:00Z')
+    expect(meta1?.clusterCount).toBe(2)
+    expect(meta1?.articleCount).toBe(2)
 
     // Delta sync drops cluster 101 from active_cluster_ids and updates article 10.
     const deltaSnap: SyncSnapshot = {
@@ -171,8 +246,8 @@ describe('offlineStore', () => {
     }
 
     const meta2 = await store.applySyncSnapshot(deltaSnap)
-    expect(meta2.cursor).toBe('2026-11-28T10:05:00Z')
-    expect(meta2.clusterCount).toBe(1)
+    expect(meta2?.cursor).toBe('2026-11-28T10:05:00Z')
+    expect(meta2?.clusterCount).toBe(1)
     const corpus = await store.loadCorpus()
     expect(corpus.clusters.map((c) => c.id)).toEqual([100])
     expect(corpus.articles.find((a) => a.id === 10)?.is_read).toBe(true)

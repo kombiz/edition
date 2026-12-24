@@ -8,6 +8,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Pin a view:** Open a topic, a feed or a tag, choose the filter and order, and select Pin this view. It waits under Pinned in the sidebar, for example unread stories tagged energy, newest first. A topic you pin stays active when Edition tidies its automatic topics. Enable it with `EDITION_FEATURE_PINNED_VIEWS`.
 - **Why a story matched:** In a list filtered by tag, each story says whether your tag, the AI's tag or its topic put it there. That explains stories found through a narrower tag.
 - **One line per story on phones:** List now shows a line about each story under its headline on phones too.
+- **Know when offline reading is not available:** If your browser is out of space or blocks storage, Edition now says that stories can't be kept for offline reading. Reading online works as before. The notice goes away when stories can be kept again.
 
 ### Changed
 - **Remove a pin:** On a view you already pinned, the button now says Remove pin.
@@ -17,6 +18,9 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ### Fixed
 - **One page, one story:** The same page from two feeds is now always one story when the copies are up to 30 days apart. Before, Edition could miss some of them. This suits a Karakeep list you follow as a feed.
 - **Private feed addresses stay private:** A feed address can hold a secret. Error messages and the text Edition sends to the AI now name only the site.
+- **Counts when storage is full:** If your browser has no room for new stories, a background sync no longer puts old counts and stories back on the page.
+- **My tags after a delete:** Deleting a tagged page you saved by URL now updates the counts under My tags at once.
+- **Pin errors:** When a pin can't be saved or removed, the message now always names the one that failed.
 
 ## 2026-12-22: Find what you saved, List view and story copies
 

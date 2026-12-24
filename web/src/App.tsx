@@ -356,6 +356,7 @@ function Reader({
   const [mobileStreamMenuOpen, setMobileStreamMenuOpen] = useState(false)
   const [desktopMarkAllOpen, setDesktopMarkAllOpen] = useState(false)
   const [saveToast, setSaveToast] = useState<string | null>(null)
+  const [storageNoticeDismissed, setStorageNoticeDismissed] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const mobileSearchRef = useRef<HTMLInputElement>(null)
   const mobileStreamMenuRef = useRef<HTMLDivElement>(null)
@@ -1463,6 +1464,7 @@ function Reader({
         onOpenSettings={() => openSettings('ux')}
         onManageTopics={() => openTopicManager(null)}
         syncMeta={store.syncMeta}
+        storageFailed={store.storageFailed}
         syncing={store.syncing}
         isOffline={store.isOffline}
         pendingSyncCount={store.pendingSyncCount}
@@ -2077,7 +2079,9 @@ function Reader({
                       ? `Offline · ${store.pendingSyncCount} ${store.pendingSyncCount === 1 ? 'change' : 'changes'} waiting to sync`
                       : store.syncMeta && store.syncMeta.articleCount > 0
                         ? `Offline · ${store.syncMeta.articleCount} stories ready`
-                        : 'Offline · Reading cached stories'
+                        : store.storageFailed
+                          ? 'Offline'
+                          : 'Offline · Reading cached stories'
                     : `${store.pendingSyncCount} ${store.pendingSyncCount === 1 ? 'change' : 'changes'} waiting to sync`)}
               </span>
             </span>
@@ -2090,6 +2094,24 @@ function Reader({
                 Sync now
               </button>
             ) : null}
+          </div>
+        ) : null}
+
+        {store.storageFailed && !storageNoticeDismissed ? (
+          <div
+            role="status"
+            data-testid="storage-notice"
+            className="flex items-center justify-between gap-3 border-b border-border bg-surface safe-px-banner py-1.5 text-[13px] text-muted"
+          >
+            <span>Stories can’t be kept for offline reading in this browser. You can still read online, but changes you make offline may be lost.</span>
+            <button
+              type="button"
+              aria-label="Dismiss offline reading notice"
+              onClick={() => setStorageNoticeDismissed(true)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-base leading-none text-subtle transition-colors hover:bg-surface-hover hover:text-ink"
+            >
+              ×
+            </button>
           </div>
         ) : null}
 

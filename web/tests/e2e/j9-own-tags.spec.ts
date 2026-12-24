@@ -25,6 +25,10 @@ test("J9 — Tag a story yourself and find it again @smoke", async ({ page, base
   const openLibrary = async () => {
     if (phone) await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: "Library" }).click();
   };
+  const openSaved = async () => {
+    if (phone) await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: "Saved" }).click();
+    else await page.getByTestId("scope-saved").click();
+  };
   await page.reload();
   await openLibrary();
   const mine = page.getByRole("region", { name: "My tags" }).getByRole("button", { name: new RegExp(`^${tag}`) });
@@ -48,6 +52,35 @@ test("J9 — Tag a story yourself and find it again @smoke", async ({ page, base
   await expect(page.getByRole("heading", { name: "All Unread" }).filter({ visible: true })).toBeVisible();
   await openLibrary();
   await mine.click();
+
+  // Deleting a page you saved by URL takes its tags with it, without a reload.
+  const shown = (name: string) =>
+    page.getByRole("region", { name: "My tags" }).getByRole("button", { name: new RegExp(`^${name}\\s*\\d`) });
+  const closeLibrary = async () => {
+    if (phone) await page.getByRole("button", { name: "Close sidebar" }).click({ position: { x: 380, y: 400 } });
+  };
+  await openSaved();
+  await page.getByLabel("Save URL").fill(`https://fixture.invalid/${tag}`);
+  await page.getByRole("region", { name: "Save a URL" }).getByRole("button", { name: "Save", exact: true }).click();
+  const saved = page.getByTestId("stream-list").getByRole("listitem").filter({ hasText: tag });
+  await saved.getByRole("heading").getByRole("button").click();
+  await story.getByRole("button", { name: "+ Tag" }).click();
+  for (const name of [tag, `${tag}-page`]) {
+    await story.getByLabel("Add your tag").fill(name);
+    await page.keyboard.press("Enter");
+    await expect(story.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await openLibrary();
+  await expect(shown(tag)).toHaveText(new RegExp(`${tag}\\s*2`));
+  await expect(shown(`${tag}-page`)).toHaveText(/1$/);
+  await closeLibrary();
+  await story.getByRole("button", { name: "Delete", exact: true }).click();
+  await story.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(saved).toHaveCount(0);
+  await openLibrary();
+  await expect(shown(tag)).toHaveText(new RegExp(`${tag}\\s*1`));
+  await expect(shown(`${tag}-page`)).toHaveCount(0);
+  await shown(tag).click();
 
   // Removing the last use takes the tag off the list, and leaves the fixture clean.
   await page.getByRole("button", { name: headline, exact: true }).click();

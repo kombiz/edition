@@ -30,8 +30,8 @@ export interface PinnedViews {
   /** Null until the list loads. A failed load keeps the last list. */
   views: PinnedView[] | null
   busy: boolean
-  /** The view whose pin could not be saved or removed. */
-  failed: ViewShape | null
+  /** The view whose pin could not be saved or removed, and which of the two it was. */
+  failed: { view: ViewShape; action: 'save' | 'remove' } | null
   toggle: (view: ViewShape) => Promise<void>
 }
 
@@ -39,7 +39,7 @@ export interface PinnedViews {
 export function usePinnedViews(enabled: boolean, subjects: string): PinnedViews {
   const [views, setViews] = useState<PinnedView[] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState<ViewShape | null>(null)
+  const [failed, setFailed] = useState<PinnedViews['failed']>(null)
   const loading = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -66,7 +66,7 @@ export function usePinnedViews(enabled: boolean, subjects: string): PinnedViews 
       loading.current?.abort()
       setViews(next)
     } catch {
-      setFailed(view)
+      setFailed({ view, action: pinned ? 'remove' : 'save' })
     } finally {
       setBusy(false)
     }

@@ -177,7 +177,8 @@ export function createSyncClient(options: SyncClientOptions = {}): SyncClient {
   }
 
   function emit(next: SyncStatus): void {
-    status = next
+    // Later updates copy this status. Only the sync itself may speak for storage.
+    status = { ...next, storageFailed: undefined }
     if (next.phase === 'idle' && !next.authExpired) {
       lastCompletedAt = next.updatedAt
     }

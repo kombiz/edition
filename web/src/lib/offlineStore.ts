@@ -92,7 +92,8 @@ export interface OfflineStore {
   loadLatestEdition(): Promise<Edition | null>
   savePreviousCoverage(key: string, coverage: PreviousCoverage): Promise<void>
   loadPreviousCoverage(key: string): Promise<PreviousCoverage | null>
-  applySyncSnapshot(snapshot: SyncSnapshot): Promise<SyncMeta>
+  /** Null when this browser could not keep the stories. */
+  applySyncSnapshot(snapshot: SyncSnapshot): Promise<SyncMeta | null>
   loadSyncMeta(): Promise<SyncMeta | null>
   loadCorpus(): Promise<LocalCorpus>
   enqueueMutation(input: OfflineMutationInput): Promise<OfflineMutation>
@@ -100,6 +101,11 @@ export interface OfflineStore {
   removeMutation(key: string, expectedUpdatedAt?: number): Promise<void>
   clearMutations(): Promise<void>
   clearAll(): Promise<void>
+  /**
+   * Tells whether each page or article write was kept. A change made offline
+   * that could not be queued counts as a failure too.
+   */
+  onStoryWrite(listener: (kept: boolean) => void): () => void
 }
 
 export function streamCacheKey(query: StreamQuery): string {
@@ -448,6 +454,9 @@ export function createMemoryOfflineStore(): OfflineStore {
       previousCoverage.clear()
       outbox.clear()
     },
+    onStoryWrite() {
+      return () => {}
+    },
   }
 }
 
@@ -478,13 +487,8 @@ function createNoopOfflineStore(): OfflineStore {
     async loadPreviousCoverage() {
       return null
     },
-    async applySyncSnapshot(snapshot) {
-      return {
-        cursor: snapshot.server_time,
-        lastSyncedAt: new Date().toISOString(),
-        articleCount: snapshot.articles?.length ?? 0,
-        clusterCount: snapshot.clusters?.length ?? 0,
-      }
+    async applySyncSnapshot() {
+      return null
     },
     async loadSyncMeta() {
       return null
@@ -507,6 +511,10 @@ function createNoopOfflineStore(): OfflineStore {
     async removeMutation() {},
     async clearMutations() {},
     async clearAll() {},
+    onStoryWrite(listener) {
+      listener(false)
+      return () => {}
+    },
   }
 }
 
@@ -530,10 +538,15 @@ function txDone(tx: IDBTransaction): Promise<void> {
 
 export function createIndexedDBOfflineStore(): OfflineStore {
   let dbPromise: Promise<IDBDatabase> | null = null
+  const storyWriteListeners = new Set<(kept: boolean) => void>()
+
+  function reportStoryWrite(kept: boolean): void {
+    for (const listener of storyWriteListeners) listener(kept)
+  }
 
   function openDB(): Promise<IDBDatabase> {
     if (dbPromise) return dbPromise
-    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open(OFFLINE_DB_NAME, OFFLINE_DB_VERSION)
       req.onupgradeneeded = () => {
         const db = req.result
@@ -550,24 +563,30 @@ export function createIndexedDBOfflineStore(): OfflineStore {
         }
       }
       req.onsuccess = () => resolve(req.result)
-      req.onerror = () => {
-        dbPromise = null
-        reject(req.error ?? new Error('Failed to open IndexedDB'))
-      }
+      req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'))
     })
-    return dbPromise
+    dbPromise = opening
+    // A failed open is tried again next time, also when the browser throws at once.
+    opening.catch(() => { dbPromise = null })
+    return opening
   }
 
   async function safe<T>(
     fn: (db: IDBDatabase) => Promise<T>,
     fallback: T,
+    report?: (kept: boolean) => void,
   ): Promise<T> {
+    let result = fallback
+    let kept = false
     try {
       const db = await openDB()
-      return await fn(db)
+      result = await fn(db)
+      kept = true
     } catch {
-      return fallback
+      // The caller gets the fallback.
     }
+    report?.(kept)
+    return result
   }
 
   return {
@@ -628,7 +647,7 @@ export function createIndexedDBOfflineStore(): OfflineStore {
           }
         }
         await txDone(tx)
-      }, undefined)
+      }, undefined, reportStoryWrite)
     },
     loadStream(key) {
       return safe(async (db) => {
@@ -668,7 +687,7 @@ export function createIndexedDBOfflineStore(): OfflineStore {
           articleStore.delete(id)
         }
         await txDone(tx)
-      }, undefined)
+      }, undefined, reportStoryWrite)
     },
     loadArticle(id) {
       return safe(async (db) => {
@@ -752,13 +771,7 @@ export function createIndexedDBOfflineStore(): OfflineStore {
       }, null)
     },
     applySyncSnapshot(snapshot) {
-      const fallback: SyncMeta = {
-        cursor: snapshot.server_time,
-        lastSyncedAt: new Date().toISOString(),
-        articleCount: snapshot.articles?.length ?? 0,
-        clusterCount: snapshot.clusters?.length ?? 0,
-      }
-      return safe(async (db) => {
+      return safe<SyncMeta | null>(async (db) => {
         const tx = db.transaction(
           ['meta', 'clusters', 'articles', 'streams', 'outbox'],
           'readwrite',
@@ -861,7 +874,7 @@ export function createIndexedDBOfflineStore(): OfflineStore {
         metaStore.put({ key: 'sync_meta', value: nextMeta, updatedAt: now })
         await txDone(tx)
         return nextMeta
-      }, fallback)
+      }, null)
     },
     loadSyncMeta() {
       return safe(async (db) => {
@@ -920,7 +933,9 @@ export function createIndexedDBOfflineStore(): OfflineStore {
         tx.objectStore('outbox').put(record)
         await txDone(tx)
         return record
-      }, record)
+      }, record, (kept) => {
+        if (!kept) reportStoryWrite(false)
+      })
     },
     listMutations() {
       return safe(async (db) => {
@@ -967,6 +982,12 @@ export function createIndexedDBOfflineStore(): OfflineStore {
       tx.objectStore('articles').clear()
       tx.objectStore('outbox').clear()
       await txDone(tx)
+    },
+    onStoryWrite(listener) {
+      storyWriteListeners.add(listener)
+      return () => {
+        storyWriteListeners.delete(listener)
+      }
     },
   }
 }
