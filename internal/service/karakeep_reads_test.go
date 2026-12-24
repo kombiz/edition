@@ -207,6 +207,7 @@ func TestKarakeepReadsTryAgain(t *testing.T) {
 		{"error on change", answer(http.MethodPatch, 500), false, false},
 		{"reply lost", lostReply, false, false},
 		{"refused, then archived by the reader", answer(http.MethodPatch, 401), true, true},
+		{"unavailable, then archived by the reader", answer(http.MethodPatch, 503), true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			k := newKarakeepReads(t, map[string]bool{"page": false})

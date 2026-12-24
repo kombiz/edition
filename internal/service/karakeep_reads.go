@@ -153,8 +153,9 @@ func (s *KarakeepReadArchiver) archive(ctx context.Context, page karakeepPage) (
 	}
 	status, err = s.setArchived(ctx, page, true)
 	if err != nil {
-		if status >= 300 && status < 500 {
-			// Karakeep refused, so any later archiving is the reader's own.
+		// Karakeep refused, so any later archiving is the reader's own. Other
+		// server errors can follow a saved change, because it queues work after.
+		if (status >= 300 && status < 500) || status == http.StatusServiceUnavailable {
 			return status, errors.Join(fmt.Errorf("archive bookmark: %w", err), s.forget(ctx, page))
 		}
 		return status, fmt.Errorf("archive bookmark: %w", err)
