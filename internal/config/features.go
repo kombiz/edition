@@ -12,6 +12,7 @@ type Features struct {
 	ListView             bool     `json:"list_view"`
 	StoryCopies          bool     `json:"story_copies"`
 	Intaked              bool     `json:"intaked"`
+	IntakedRead          bool     `json:"intaked_read"`
 	WeeklyBriefing       bool     `json:"weekly_briefing"`
 	TagTaxonomy          bool     `json:"tag_taxonomy"`
 	SubjectFollows       bool     `json:"subject_follows"`
@@ -58,7 +59,8 @@ func (c Config) Features() Features {
 	}
 	features.StoryArchive = c.FeatureStoryArchive || len(features.Exporters) > 0
 	features.StoryCopies = c.FeatureStoryCopies && features.StoryArchive
-	features.Intaked = c.FeatureIntaked && features.StoryCopies && c.IntakedURL != "" && c.IntakedToken != ""
+	features.IntakedRead = c.FeatureIntaked && c.IntakedURL != ""
+	features.Intaked = features.IntakedRead && features.StoryCopies && c.IntakedToken != ""
 	features.TrackedUpdates = c.FeatureTrackedUpdates && features.StoryGraph && features.StoryArchive
 	features.FollowedUpdates = c.FeatureFollowedUpdates && features.TrackedUpdates
 	features.SubjectFollows = c.FeatureSubjectFollows && features.FollowedUpdates

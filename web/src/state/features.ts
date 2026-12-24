@@ -6,6 +6,7 @@ export const disabledFeatures: Features = {
   list_view: false,
   story_copies: false,
   intaked: false,
+  intaked_read: false,
   story_graph: false,
   tracked_updates: false,
   subject_follows: false,
