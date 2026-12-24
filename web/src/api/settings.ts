@@ -20,6 +20,7 @@ export interface Features {
   story_archive_full_text: boolean
   exporters: ('markdown' | 'karakeep' | 'webhook')[]
   karakeep_mode: '' | 'note' | 'list'
+  karakeep_archive_read: boolean
 }
 
 export interface HealthStatus {

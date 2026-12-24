@@ -207,6 +207,10 @@ everything again.
   read, so it does come back. A page that another feed also carries is one story, up
   to 30 days apart. If the feed fails, the message names the site and never shows the
   address, because the address holds a secret.
+  With `EDITION_FEATURE_KARAKEEP_ARCHIVE_READ` on, a page they read in Edition is
+  archived in Karakeep within about a minute. **Mark all read** archives nothing.
+  Marking the page unread takes it out of the archive, unless they archived it
+  themselves. If Karakeep is down, reading works as before and Edition tries again.
 - **Videos and social posts** A shared YouTube or Vimeo video shows its name, its maker
   and a picture that opens the video. A shared X, Bluesky or Reddit post shows what the
   site publishes about it, such as the words of the post. Karakeep's feed carries only a

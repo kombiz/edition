@@ -22,6 +22,7 @@ export const disabledFeatures: Features = {
   story_archive_full_text: false,
   exporters: [],
   karakeep_mode: '',
+  karakeep_archive_read: false,
 }
 
 // Features that still work without a network, and where each browser remembers
