@@ -80,6 +80,20 @@ func TestStoryCopiesAPI(t *testing.T) {
 			t.Errorf("%s %s lost the send: %s", method, path, got.Body)
 		}
 	}
+	// Saving a newer copy of the same story reports that another copy is in intaked,
+	// and sending it updates the existing document.
+	if _, err := d.Exec(t.Context(), `UPDATE articles SET content_text = 'It held 14% overnight.' WHERE id = 60`); err != nil {
+		t.Fatal(err)
+	}
+	if got := call(http.MethodPost, "/api/stories/article/60/copies"); got.Code != http.StatusCreated || !strings.Contains(got.Body.String(), link) || !strings.Contains(got.Body.String(), `"another_copy":true`) {
+		t.Errorf("save v2 = %d %s", got.Code, got.Body)
+	}
+	if got := call(http.MethodPost, "/api/copies/2/send"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), link) || strings.Contains(got.Body.String(), `"another_copy":true`) {
+		t.Errorf("update send v2 = %d %s", got.Code, got.Body)
+	}
+	if got := call(http.MethodGet, "/api/copies/1"); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"another_copy":true`) {
+		t.Errorf("v1 after v2 update = %d %s", got.Code, got.Body)
+	}
 	for _, tc := range []struct {
 		method, path string
 		want         int

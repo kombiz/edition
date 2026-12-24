@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -102,7 +103,7 @@ func TestIntakedSendsOnlyTheStory(t *testing.T) {
 			t.Errorf("unexpected field %q left Edition", key)
 		}
 	}
-	if body["source"] != "edition" || !strings.HasPrefix(body["source_id"].(string), "copy:cluster:") || body["title"] != "Battery pilot reports" {
+	if body["source"] != "edition" || body["source_id"] != fmt.Sprintf("copy:cluster:%d", clusterID) || body["title"] != "Battery pilot reports" {
 		t.Errorf("identity = %v %v %v", body["source"], body["source_id"], body["title"])
 	}
 	raw, _ := json.Marshal(body)
@@ -124,11 +125,138 @@ func TestIntakedSendsOnlyTheStory(t *testing.T) {
 		at = next
 	}
 
-	// It arrived, so pressing again sends nothing. A later change to the story
-	// does not touch it either.
+	// Sending the same copy again re-delivers under the same source_id and
+	// still sends the frozen copy, not live edits.
 	execSeed(t, d, `UPDATE articles SET extracted_text = 'Corrected report.' WHERE id = ?`, full)
-	if again := sendCopy(t, sender, saved.ID); again.URL != got.URL || len(intaked.received()) != 1 {
+	if again := sendCopy(t, sender, saved.ID); again.URL != got.URL || again.AnotherCopy || len(intaked.received()) != 2 {
 		t.Errorf("second press = %+v after %d requests", again, len(intaked.received()))
+	}
+	if intaked.received()[1]["source_id"] != body["source_id"] || strings.Contains(intaked.received()[1]["content_text"].(string), "Corrected report.") {
+		t.Errorf("re-sent body changed identity or read live text: %v", intaked.received()[1])
+	}
+}
+
+func TestIntakedUpdatesExistingDocument(t *testing.T) {
+	d, copies, clusterID, full := copiesFixture(t)
+	first, _ := saveCopy(t, copies, "cluster", clusterID)
+	intaked := newFakeIntaked(t, receipt("created"), receipt("updated"))
+	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
+
+	sent1 := sendCopy(t, sender, first.ID)
+	if sent1.Error != "" || sent1.AnotherCopy || sent1.URL != intaked.URL+"/flow/doc/doc-1" {
+		t.Fatalf("first send = %+v", sent1)
+	}
+
+	// Update the story with new text, a private note and a personal tag, then save v2.
+	execSeed(t, d, `UPDATE articles SET is_saved = 1, source_meta = '{"note":"Updated private note"}', extracted_text = 'Corrected overnight reserve is 14%.' WHERE id = ?`, full)
+	second, created := saveCopy(t, copies, "cluster", clusterID)
+	if !created || second.Version != 2 {
+		t.Fatalf("second copy = %+v created=%v", second, created)
+	}
+	execSeed(t, d, `UPDATE story_copies SET tags = '["my-private-tag","ai-tag"]' WHERE id = ?`, second.ID)
+
+	// Before sending v2, v2 sees that another copy of the story is in intaked.
+	status2, err := sender.Status(t.Context(), second.ID)
+	if err != nil || status2 == nil || !status2.AnotherCopy || status2.Error != "" || status2.URL != sent1.URL {
+		t.Fatalf("status of v2 before update = %+v, %v", status2, err)
+	}
+
+	// Sending v2 replaces the existing document using the exact same source_id,
+	// without sending notes or tags.
+	sent2 := sendCopy(t, sender, second.ID)
+	if sent2.Error != "" || sent2.AnotherCopy || sent2.URL != sent1.URL {
+		t.Fatalf("update result = %+v", sent2)
+	}
+	reqs := intaked.received()
+	if len(reqs) != 2 || reqs[1]["source_id"] != reqs[0]["source_id"] {
+		t.Fatalf("source_ids = %v vs %v", reqs[0]["source_id"], reqs[1]["source_id"])
+	}
+	raw, _ := json.Marshal(reqs[1])
+	if !strings.Contains(string(raw), "Corrected overnight reserve is 14%.") {
+		t.Errorf("updated text missing: %s", raw)
+	}
+	for _, private := range []string{"private", "ai-tag"} {
+		if strings.Contains(string(raw), private) {
+			t.Errorf("%q left Edition on update", private)
+		}
+	}
+
+	// Now v1 sees that another copy (v2) is in intaked.
+	status1, err := sender.Status(t.Context(), first.ID)
+	if err != nil || status1 == nil || !status1.AnotherCopy || status1.URL != sent1.URL {
+		t.Fatalf("status of v1 after v2 update = %+v, %v", status1, err)
+	}
+}
+
+// Documents sent before migration 914 had a hash suffix in source_id. Updating
+// them with a newer copy (even after the old copy is deleted) must reuse that
+// original source_id so intaked replaces the old document instead of making a
+// second one.
+func TestIntakedUpdatesPreChangeDocument(t *testing.T) {
+	d, copies, clusterID, full := copiesFixture(t)
+	first, _ := saveCopy(t, copies, "cluster", clusterID)
+	var oldHash string
+	if err := d.QueryRow(t.Context(), `SELECT evidence_hash FROM story_copies WHERE id = ?`, first.ID).Scan(&oldHash); err != nil {
+		t.Fatal(err)
+	}
+	legacySourceID := fmt.Sprintf("copy:cluster:%d:%s", clusterID, oldHash[:16])
+	execSeed(t, d, `INSERT INTO story_intaked_documents (kind, target_id, source_id, document_id, copy_id, partly_searchable, updated_at)
+		VALUES ('cluster', ?, ?, 'legacy-doc', ?, 0, '2026-12-22T10:00:00.000000000Z')`, clusterID, legacySourceID, first.ID)
+
+	// Delete the old copy to verify the story's intaked link survives copy deletes.
+	if err := copies.Delete(t.Context(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	execSeed(t, d, `UPDATE articles SET extracted_text = 'Newer text after deleting v1.' WHERE id = ?`, full)
+	newer, _ := saveCopy(t, copies, "cluster", clusterID)
+
+	intaked := newFakeIntaked(t, reply(200, `{"success":true,"data":{"canonical_id":"edition:`+legacySourceID+`","document_id":"legacy-doc","status":"updated"}}`))
+	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
+
+	before, err := sender.Status(t.Context(), newer.ID)
+	if err != nil || before == nil || !before.AnotherCopy || before.URL != intaked.URL+"/flow/doc/legacy-doc" {
+		t.Fatalf("status before update = %+v, %v", before, err)
+	}
+
+	after := sendCopy(t, sender, newer.ID)
+	if after.Error != "" || after.AnotherCopy || after.URL != intaked.URL+"/flow/doc/legacy-doc" {
+		t.Fatalf("after update = %+v", after)
+	}
+	if got := intaked.received()[0]["source_id"]; got != legacySourceID {
+		t.Errorf("source_id = %v, want %q", got, legacySourceID)
+	}
+}
+
+// A failed update keeps the previous document's link and source_id intact so
+// the reader can see what is still in intaked and try again.
+func TestIntakedFailedUpdateKeepsExistingDocument(t *testing.T) {
+	d, copies, clusterID, full := copiesFixture(t)
+	first, _ := saveCopy(t, copies, "cluster", clusterID)
+	intaked := newFakeIntaked(t, receipt("created"), reply(422, ""), receipt("updated"))
+	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
+
+	sent1 := sendCopy(t, sender, first.ID)
+	execSeed(t, d, `UPDATE articles SET extracted_text = 'Changed report.' WHERE id = ?`, full)
+	second, _ := saveCopy(t, copies, "cluster", clusterID)
+
+	failed := sendCopy(t, sender, second.ID)
+	if failed.Error == "" || !failed.AnotherCopy || failed.URL != sent1.URL {
+		t.Fatalf("failed update = %+v", failed)
+	}
+	// v1 is still what is in intaked, with no error of its own.
+	status1, err := sender.Status(t.Context(), first.ID)
+	if err != nil || status1 == nil || status1.Error != "" || status1.AnotherCopy || status1.URL != sent1.URL {
+		t.Fatalf("v1 after failed v2 update = %+v, %v", status1, err)
+	}
+
+	// Retrying v2 succeeds and replaces the same document.
+	retried := sendCopy(t, sender, second.ID)
+	if retried.Error != "" || retried.AnotherCopy || retried.URL != sent1.URL {
+		t.Fatalf("retried update = %+v", retried)
+	}
+	reqs := intaked.received()
+	if len(reqs) != 3 || reqs[1]["source_id"] != reqs[0]["source_id"] || reqs[2]["source_id"] != reqs[0]["source_id"] {
+		t.Errorf("source_ids drifted across retry: %v", reqs)
 	}
 }
 

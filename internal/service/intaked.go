@@ -45,67 +45,106 @@ func NewIntakedSender(d *db.DB, copies *StoryCopyService, endpoint, token string
 	}
 }
 
-// StoryCopySend is the result of the last try. Error is empty once it arrived.
+// StoryCopySend describes this copy and the story's document in intaked.
+// When AnotherCopy is true, a different copy of the same story is currently in
+// intaked, and sending this copy replaces that document.
 type StoryCopySend struct {
 	URL              string    `json:"url,omitempty"`
 	Error            string    `json:"error,omitempty"`
 	PartlySearchable bool      `json:"partly_searchable,omitempty"`
+	AnotherCopy      bool      `json:"another_copy,omitempty"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
-// Status returns the last result, or nil for a copy that was never sent.
+// Status returns the intaked state for this copy, or nil when neither this
+// copy nor another copy of the same story has been sent or tried.
 func (s *IntakedSender) Status(ctx context.Context, copyID int64) (*StoryCopySend, error) {
-	var out StoryCopySend
-	var documentID string
-	err := s.db.QueryRow(ctx, `SELECT document_id, error, partly_searchable, updated_at
-		FROM story_copy_sends WHERE copy_id = ?`, copyID).
-		Scan(&documentID, &out.Error, &out.PartlySearchable, db.ScanTime(&out.UpdatedAt))
+	var docID, docUpdated, attemptErr, attemptUpdated string
+	var docCopyID int64
+	var docPartly bool
+	err := s.db.QueryRow(ctx, `SELECT
+			COALESCE(d.document_id, ''),
+			COALESCE(d.copy_id, 0),
+			COALESCE(d.partly_searchable, 0),
+			COALESCE(d.updated_at, ''),
+			COALESCE(s.error, ''),
+			COALESCE(s.updated_at, '')
+		FROM story_copies c
+		LEFT JOIN story_intaked_documents d ON d.kind = c.kind AND d.target_id = c.target_id
+		LEFT JOIN story_copy_sends s ON s.copy_id = c.id
+		WHERE c.id = ?`, copyID).
+		Scan(&docID, &docCopyID, &docPartly, &docUpdated, &attemptErr, &attemptUpdated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("load send of story copy %d: %w", copyID, err)
 	}
-	if documentID != "" {
-		out.URL = s.endpoint + "/flow/doc/" + url.PathEscape(documentID)
+	hasDoc := docID != ""
+	hasErr := attemptErr != "" && (!hasDoc || attemptUpdated >= docUpdated)
+	if !hasDoc && !hasErr {
+		return nil, nil
+	}
+	out := StoryCopySend{}
+	updatedRaw := docUpdated
+	if hasDoc {
+		out.URL = s.endpoint + "/flow/doc/" + url.PathEscape(docID)
+		out.AnotherCopy = docCopyID != copyID
+		out.PartlySearchable = !out.AnotherCopy && docPartly
+	}
+	if hasErr {
+		out.Error = attemptErr
+		updatedRaw = attemptUpdated
+	}
+	if updatedRaw != "" {
+		parsed, err := db.ParseTime(updatedRaw)
+		if err != nil {
+			return nil, fmt.Errorf("parse send time of story copy %d: %w", copyID, err)
+		}
+		out.UpdatedAt = parsed
 	}
 	return &out, nil
 }
 
-// Send delivers a copy and records the result. A copy that already arrived is
-// not sent again. A failed delivery is a result, not an error.
+// Send delivers a copy and records the result. Sending another copy of a story
+// that already arrived replaces its document in intaked, keeping the original
+// source_id so pre-existing documents update in place. A failed delivery is a
+// result, not an error.
 func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend, error) {
-	if last, err := s.Status(ctx, copyID); err != nil || (last != nil && last.Error == "") {
-		return last, err
-	}
-	hash := ""
-	err := s.db.QueryRow(ctx, `SELECT evidence_hash FROM story_copies WHERE id = ?`, copyID).Scan(&hash)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("load hash of story copy %d: %w", copyID, err)
-	}
 	saved, err := s.copies.Get(ctx, copyID)
 	if err != nil {
 		return nil, err
 	}
+	var sourceID, priorDocUpdated, priorAttemptUpdated string
+	err = s.db.QueryRow(ctx, `SELECT
+			COALESCE(d.source_id, ''),
+			COALESCE(d.updated_at, ''),
+			COALESCE(s.updated_at, '')
+		FROM story_copies c
+		LEFT JOIN story_intaked_documents d ON d.kind = c.kind AND d.target_id = c.target_id
+		LEFT JOIN story_copy_sends s ON s.copy_id = c.id
+		WHERE c.id = ?`, copyID).
+		Scan(&sourceID, &priorDocUpdated, &priorAttemptUpdated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load intaked state for story copy %d: %w", copyID, err)
+	}
+	if sourceID == "" {
+		sourceID = fmt.Sprintf("copy:%s:%d", saved.Kind, saved.TargetID)
+	}
 
 	// Finish and record the result even if the reader closes the page.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), intakedTimeout)
+	deliverCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), intakedTimeout)
 	defer cancel()
-	envelope := newIntakedEnvelope(saved, hash)
-	documentID, problem := s.deliver(ctx, envelope)
+	envelope := newIntakedEnvelope(saved, sourceID)
+	documentID, problem := s.deliver(deliverCtx, envelope)
 
 	recordCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer stop()
 	searchable := utf8.RuneCountInString(envelope.Title)+1+utf8.RuneCountInString(envelope.ContentText) <= intakedSearchChars
-	if _, err := s.db.Exec(recordCtx, `INSERT INTO story_copy_sends (copy_id, document_id, error, partly_searchable, updated_at)
-		SELECT id, ?, ?, ?, ? FROM story_copies WHERE id = ?
-		ON CONFLICT (copy_id) DO UPDATE SET document_id = excluded.document_id, error = excluded.error,
-			partly_searchable = excluded.partly_searchable, updated_at = excluded.updated_at
-		WHERE story_copy_sends.error <> ''`,
-		documentID, problem, !searchable, db.Now(), copyID); err != nil {
+	if err := s.record(recordCtx, saved, sourceID, documentID, problem, !searchable, priorDocUpdated, priorAttemptUpdated); err != nil {
 		return nil, fmt.Errorf("record send of story copy %d: %w", copyID, err)
 	}
 	result, err := s.Status(recordCtx, copyID)
@@ -113,6 +152,50 @@ func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend,
 		return nil, ErrNotFound // Deleted while it was on its way.
 	}
 	return result, err
+}
+
+func (s *IntakedSender) record(ctx context.Context, saved *StoryCopy, sourceID, documentID, problem string, partlySearchable bool, priorDocUpdated, priorAttemptUpdated string) error {
+	now := db.Now()
+	if problem != "" {
+		_, err := s.db.Exec(ctx, `INSERT INTO story_copy_sends (copy_id, document_id, error, partly_searchable, updated_at)
+			SELECT c.id, '', ?, ?, ?
+			FROM story_copies c
+			LEFT JOIN story_intaked_documents d ON d.kind = c.kind AND d.target_id = c.target_id
+			WHERE c.id = ? AND COALESCE(d.updated_at, '') = ?
+			ON CONFLICT (copy_id) DO UPDATE SET
+				error = excluded.error,
+				updated_at = excluded.updated_at
+			WHERE story_copy_sends.error <> '' OR story_copy_sends.updated_at = ?`,
+			problem, partlySearchable, now, saved.ID, priorDocUpdated, priorAttemptUpdated)
+		return err
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(ctx, `INSERT INTO story_intaked_documents
+		(kind, target_id, source_id, document_id, copy_id, partly_searchable, updated_at)
+		VALUES (?, ?, ?, ?, (SELECT id FROM story_copies WHERE id = ?), ?, ?)
+		ON CONFLICT (kind, target_id) DO UPDATE SET
+			document_id = excluded.document_id,
+			copy_id = excluded.copy_id,
+			partly_searchable = excluded.partly_searchable,
+			updated_at = excluded.updated_at`,
+		saved.Kind, saved.TargetID, sourceID, documentID, saved.ID, partlySearchable, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO story_copy_sends (copy_id, document_id, error, partly_searchable, updated_at)
+		SELECT id, ?, '', ?, ? FROM story_copies WHERE id = ?
+		ON CONFLICT (copy_id) DO UPDATE SET
+			document_id = excluded.document_id,
+			error = '',
+			partly_searchable = excluded.partly_searchable,
+			updated_at = excluded.updated_at`,
+		documentID, partlySearchable, now, saved.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // intakedEnvelope is the document intaked stores. It names every field that
@@ -142,13 +225,14 @@ type intakedSource struct {
 	Kept        string     `json:"kept"`
 }
 
-// newIntakedEnvelope names the document after what the copy quotes, so sending
-// the same copy twice updates one document. The summary and reactions come
-// first, because keyword search can miss the end of a very long story.
-func newIntakedEnvelope(c *StoryCopy, evidenceHash string) intakedEnvelope {
+// newIntakedEnvelope builds the document under sourceID, so a newer copy of the
+// same story updates the existing document instead of creating a second one.
+// The summary and reactions come first, because keyword search can miss the end
+// of a very long story.
+func newIntakedEnvelope(c *StoryCopy, sourceID string) intakedEnvelope {
 	story := fmt.Sprintf("%s:%d", c.Kind, c.TargetID)
 	out := intakedEnvelope{
-		Source: "edition", SourceID: "copy:" + story + ":" + evidenceHash[:16], Title: intakedText(c.Title),
+		Source: "edition", SourceID: sourceID, Title: intakedText(c.Title),
 		ContentType: "text/plain",
 		Meta:        intakedMeta{Story: story, CopiedAt: c.CreatedAt, Sources: []intakedSource{}, Reactions: len(c.Reactions)},
 	}

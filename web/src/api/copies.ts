@@ -34,11 +34,12 @@ export interface StoryCopy extends StoryCopySummary {
   reactions: StoryCopyPart[]
 }
 
-/** The last try to send a copy to intaked. No error means it arrived. */
+/** The last try or existing intaked document for this story. */
 export interface StoryCopySend {
   url?: string
   error?: string
   partly_searchable?: boolean
+  another_copy?: boolean
   updated_at: string
 }
 

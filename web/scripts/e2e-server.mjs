@@ -471,8 +471,11 @@ async function main() {
 
   seedFixtureDB();
 
-  // Stands in for intaked. It refuses each copy once, so a journey can try again.
+  // Stands in for intaked. It refuses each first send and each first update
+  // once, so a journey can try again. Each story keeps one document ID only if
+  // Edition reuses the same source_id.
   const refused = new Set();
+  const storySourceIds = new Map();
   const intaked = createServer(async (req, res) => {
     let requestBody = "";
     for await (const chunk of req) requestBody += chunk;
@@ -480,15 +483,26 @@ async function main() {
       res.writeHead(401).end();
       return;
     }
-    const id = JSON.parse(requestBody).source_id;
-    if (!refused.has(id)) {
-      refused.add(id);
+    const body = JSON.parse(requestBody);
+    const id = body.source_id;
+    const story = body.meta?.edition_story ?? id;
+    const alreadySent = storySourceIds.has(story);
+    const attemptKey = `${id}:${alreadySent ? "update" : "create"}`;
+    if (!refused.has(attemptKey)) {
+      refused.add(attemptKey);
       res.writeHead(422).end();
       return;
     }
-    refused.delete(id);
+    refused.delete(attemptKey);
+    const sameSource = !alreadySent || storySourceIds.get(story) === id;
+    if (!alreadySent) storySourceIds.set(story, id);
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
-      success: true, data: { canonical_id: `edition:${id}`, document_id: "fixture-document", status: "created" },
+      success: true,
+      data: {
+        canonical_id: `edition:${id}`,
+        document_id: sameSource ? "fixture-document" : "unexpected-second-document",
+        status: alreadySent ? "updated" : "created",
+      },
     }));
   });
   await new Promise((resolve) => intaked.listen(0, "127.0.0.1", resolve));

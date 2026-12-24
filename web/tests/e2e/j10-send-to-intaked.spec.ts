@@ -49,7 +49,31 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }) =>
   await expect(copy.getByText("Sent to intaked.")).toBeVisible();
   await expect(copy.getByRole("button", { name: "Send to intaked" })).toHaveCount(0);
 
+  // Delete the first copy and save a fresh one: Edition remembers the document
+  // in intaked and updates it in place instead of creating a second document.
+  await copy.getByRole("button", { name: "Delete copy" }).click();
+  await copy.getByRole("button", { name: "Delete this copy for good" }).click();
+  await expect(copies.getByRole("button", { name: headline })).toHaveCount(0);
+
+  await openPagingReports(page);
+  await page.getByRole("button", { name: headline, exact: true }).click();
+  await page.locator("li.edition-story-open").getByRole("button", { name: /^Captur/ }).click();
+  await capture.getByRole("button", { name: "Save story copy" }).click();
+  await expect(capture.getByText("Another copy is in intaked.")).toBeVisible();
+  await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
+
+  await capture.getByRole("button", { name: "Update in intaked" }).click();
+  await expect(capture.getByText("Not updated. Intaked didn’t accept this copy (HTTP 422).")).toBeVisible();
+  await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
+
+  await capture.getByRole("button", { name: "Try again" }).click();
+  await expect(capture.getByText("Updated in intaked.")).toBeVisible();
+  await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
+  await screenshot("intaked-updated");
+
   // Leave the fixture clean.
+  await openSaved();
+  await copies.getByRole("button", { name: headline }).click();
   await copy.getByRole("button", { name: "Delete copy" }).click();
   await copy.getByRole("button", { name: "Delete this copy for good" }).click();
   await expect(copies.getByRole("button", { name: headline })).toHaveCount(0);

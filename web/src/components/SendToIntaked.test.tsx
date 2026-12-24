@@ -58,4 +58,29 @@ describe('SendToIntaked', () => {
     expect(screen.getByText('Not sent. Intaked refused Edition’s key.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled()
   })
+
+  it('updates an existing document and keeps its link if updating fails', async () => {
+    const send = vi.spyOn(apiClient, 'sendStoryCopy')
+      .mockResolvedValueOnce({ url, another_copy: true, error: 'Intaked had a problem (HTTP 503).', updated_at: '' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ url, updated_at: '' })
+
+    render(button({ url, another_copy: true, updated_at: '' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Another copy is in intaked. Open it there')
+    expect(screen.getByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Update in intaked' }))
+    expect(send).toHaveBeenCalledWith(7)
+    expect(await screen.findByRole('status')).toHaveTextContent('Not updated. Intaked had a problem (HTTP 503). Open it there')
+    expect(screen.getByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Not updated. Edition didn’t answer. Open it there')
+    expect(screen.getByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Updated in intaked. Open it there')
+    expect(screen.getByRole('link', { name: 'Open it there' })).toHaveAttribute('href', url)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
 })

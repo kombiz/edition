@@ -223,7 +223,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"004_prompt_settings.sql", "005_read_it_later.sql", "006_feed_unsubscribe.sql",
 		"007_auth_passkeys_device_codes.sql", "008_social_voices_and_links.sql",
 		"009_feedback_social_integration.sql", "900_tracked_stories.sql",
-		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql", "913_read_story.sql",
+		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql", "913_read_story.sql", "914_story_intaked_documents.sql",
 	}
 	if len(versions) != len(wantVersions) {
 		t.Fatalf("applied migrations = %v, want %v", versions, wantVersions)
@@ -246,7 +246,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"social_post_attachments", "social_backlink_cache",
 		"social_post_embeddings", "social_post_topics",
 		"schema_migrations", "tracked_stories", "story_ai_enrichment", "subject_follows", "tag_rules", "personal_tags",
-		"story_copies", "story_copy_parts", "story_copy_sends", "pinned_views", "story_copy_fts", "saved_articles_fts", "social_posts_fts",
+		"story_copies", "story_copy_parts", "story_copy_sends", "story_intaked_documents", "pinned_views", "story_copy_fts", "saved_articles_fts", "social_posts_fts",
 	}
 	for _, table := range tables {
 		if got := queryInt64(t, ctx, d,
@@ -1819,5 +1819,40 @@ func TestMigrate913FindsStoriesThatWereRead(t *testing.T) {
 	}
 	if got := queryString(t, ctx, d, `SELECT group_concat(id, ' ') FROM (SELECT id FROM articles WHERE read_story = 1 ORDER BY id)`); got != "1 2 3 11" {
 		t.Errorf("read stories = %q, want 1 2 3 11", got)
+	}
+}
+
+// Documents sent before migration 914 keep their hash-based source_id so a
+// later copy replaces them in place. Failed sends are not recorded as arrived.
+func TestMigrate914BackfillsStoryIntakedDocuments(t *testing.T) {
+	ctx, cancel := testContext(t)
+	defer cancel()
+	d := db.NewTestDB(t)
+	for _, sql := range []string{
+		`DROP TABLE story_intaked_documents`,
+		`DELETE FROM schema_migrations WHERE version = '914_story_intaked_documents.sql'`,
+		`INSERT INTO story_copies (id, kind, target_id, version, title, evidence_hash, created_at) VALUES
+			(1, 'cluster', 42, 1, 'Story v1', '0123456789abcdef99990000111122223333444455556666777788889999aaaa', '2026-12-20T10:00:00.000000000Z'),
+			(2, 'cluster', 42, 2, 'Story v2', 'fedcba987654321099990000111122223333444455556666777788889999bbbb', '2026-12-21T10:00:00.000000000Z'),
+			(3, 'article', 7, 1, 'Failed only', 'aaaaaaaaaaaaaaaa111111111111111122222222222222223333333333333333', '2026-12-21T10:00:00.000000000Z')`,
+		`INSERT INTO story_copy_sends (copy_id, document_id, error, partly_searchable, updated_at) VALUES
+			(1, 'doc-v1', '', 1, '2026-12-20T12:00:00.000000000Z'),
+			(2, 'doc-v2', '', 0, '2026-12-21T12:00:00.000000000Z'),
+			(3, '', 'Intaked refused Edition’s key.', 0, '2026-12-21T13:00:00.000000000Z')`,
+	} {
+		if _, err := d.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	got := queryString(t, ctx, d, `SELECT kind || ':' || target_id || '|' || source_id || '|' || document_id || '|' || copy_id || '|' || partly_searchable FROM story_intaked_documents`)
+	want := "cluster:42|copy:cluster:42:fedcba9876543210|doc-v2|2|0"
+	if got != want {
+		t.Errorf("backfilled = %q, want %q", got, want)
+	}
+	if n := queryInt64(t, ctx, d, `SELECT count(*) FROM story_intaked_documents`); n != 1 {
+		t.Errorf("count = %d, want 1", n)
 	}
 }
