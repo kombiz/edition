@@ -5,6 +5,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-23: Offline reader sync
 
 ### Added
+- **NetNewsWire sync** lets you read Edition subscriptions in a FreshRSS account and sync read marks and stars. Create a separate API token in Settings → Capture.
 - **Offline reader API** allows connected reading apps to download feeds and articles in small pieces, catch up after a disconnect, and send read decisions without overwriting a newer mark as unread.
 
 ## 2026-12-19: v2026.12.19 - Agent CLI, Hybrid Search, Retention Cleanup, OIDC, Pluggable AI, and Image Viewer
