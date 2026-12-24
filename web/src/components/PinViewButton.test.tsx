@@ -11,8 +11,8 @@ const view = pinnableView({ scope: 'all', scopeId: null, tag: 'energy', filter: 
 
 afterEach(() => vi.restoreAllMocks())
 
-function Harness({ enabled = true, open = view }: { enabled?: boolean; open?: ViewShape }) {
-  return <PinViewButton view={open} pins={usePinnedViews(enabled, 'a')} />
+function Harness({ enabled = true, open = view, subjects = 'a' }: { enabled?: boolean; open?: ViewShape; subjects?: string }) {
+  return <PinViewButton view={open} pins={usePinnedViews(enabled, subjects)} />
 }
 
 it('pins the open view, removes it, and says when either fails', async () => {
@@ -44,6 +44,22 @@ it('pins the open view, removes it, and says when either fails', async () => {
   expect(unpin).toHaveBeenLastCalledWith(3)
   expect(screen.getByRole('button')).toHaveAccessibleName('Pin this view')
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
+})
+
+it.each([
+  { action: 'remove', before: [energy], after: [], from: 'Remove pin', to: 'Pin this view' },
+  { action: 'save', before: [], after: [energy], from: 'Pin this view', to: 'Remove pin' },
+])('still says it could not $action a pin after the list loads again', async ({ action, before, after, from, to }) => {
+  vi.spyOn(apiClient, 'getPinnedViews').mockResolvedValueOnce(before).mockResolvedValue(after)
+  vi.spyOn(apiClient, 'pinView').mockRejectedValue(new Error('down'))
+  vi.spyOn(apiClient, 'unpinView').mockRejectedValue(new Error('down'))
+  const { rerender } = render(<Harness />)
+  await userEvent.click(await screen.findByRole('button', { name: from }))
+  const notice = `Couldn’t ${action} this pin. Try again.`
+  expect(screen.getByRole('status')).toHaveTextContent(notice)
+  rerender(<Harness subjects="b" />)
+  await screen.findByRole('button', { name: to })
+  expect(screen.getByRole('status')).toHaveTextContent(notice)
 })
 
 it('stays hidden while pins are off or not loaded', async () => {

@@ -15,7 +15,7 @@ export function PinViewButton({ view, pins }: { view: ViewShape; pins: PinnedVie
       >
         {pinned ? 'Remove pin' : 'Pin this view'}
       </button>
-      <span role="status" className="text-xs text-crimson empty:hidden">{pins.failed && sameView(pins.failed, view) ? `Couldn’t ${pinned ? 'remove' : 'save'} this pin. Try again.` : ''}</span>
+      <span role="status" className="text-xs text-crimson empty:hidden">{pins.failed && sameView(pins.failed.view, view) ? `Couldn’t ${pins.failed.action} this pin. Try again.` : ''}</span>
     </span>
   )
 }
