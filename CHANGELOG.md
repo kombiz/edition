@@ -2,6 +2,11 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-24: Faster offline downloads
+
+### Changed
+- **Offline downloads** can deliver several articles in one compressed response. Readers can skip text already on the device while still checking for changed read marks and saved posts.
+
 ## 2026-12-23: Offline reader sync
 
 ### Added

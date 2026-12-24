@@ -74,6 +74,10 @@ The response has `library_id`, `generation` and `results` in request order. Each
 {"kind":"article","id":122,"status":"missing"}
 ```
 
+To fetch missing text in the same round trip, include `known_versions` with one string per ID, in order. Use the cached content version for an existing copy and an empty string for a missing copy. For changed or missing copies, `article.text` can contain the complete source, including an empty string. A missing field means no text was sent. Fetch changed text separately with the resumable endpoint if needed. The server packs whole bodies up to 10 KiB each inside the same 64 KiB JSON limit, allowing for escaped characters. A subscription or saved flag is required to include a body.
+
+For offline routes, request `Accept-Encoding: deflate` to allow zlib compression. Check `Content-Encoding` before decoding and enforce the limit on decoded bytes.
+
 Keep the reader's pending decisions separate from the latest server state. A successful revalidation can retire a missing article or a read already reflected on the server. A timeout or failed request cannot.
 
 ## Submit explicit reads

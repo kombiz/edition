@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"compress/zlib"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -9,7 +11,7 @@ import (
 	"github.com/obra/edition/internal/service"
 )
 
-func offlineResponse(w http.ResponseWriter, value any, err error) {
+func offlineResponse(w http.ResponseWriter, r *http.Request, value any, err error) {
 	w.Header().Set("Cache-Control", "no-store")
 	if err != nil {
 		writeServiceError(w, err)
@@ -21,12 +23,25 @@ func offlineResponse(w http.ResponseWriter, value any, err error) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(append(b, '\n'))
+	w.Header().Add("Vary", "Accept-Encoding")
+	b = append(b, '\n')
+	if len(b) >= 512 && r.Header.Get("Accept-Encoding") == "deflate" {
+		var compressed bytes.Buffer
+		z := zlib.NewWriter(&compressed)
+		_, _ = z.Write(b)
+		_ = z.Close()
+		if compressed.Len() < len(b) {
+			w.Header().Set("Content-Encoding", "deflate")
+			b = compressed.Bytes()
+		}
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+	_, _ = w.Write(b)
 }
 
 func (h *handlers) offlineSync(w http.ResponseWriter, r *http.Request) {
 	page, err := h.stream.OfflineSync(r.Context(), r.URL.Query().Get("cursor"))
-	offlineResponse(w, page, err)
+	offlineResponse(w, r, page, err)
 }
 
 func (h *handlers) offlineArticle(w http.ResponseWriter, r *http.Request) {
@@ -45,20 +60,21 @@ func (h *handlers) offlineArticle(w http.ResponseWriter, r *http.Request) {
 		offset = value
 	}
 	text, err := h.stream.OfflineText(r.Context(), id, q.Get("version"), offset)
-	offlineResponse(w, text, err)
+	offlineResponse(w, r, text, err)
 }
 
 func (h *handlers) offlineRevalidate(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		model.OfflineLibrary
-		IDs []int64 `json:"article_ids"`
+		KnownVersions []string `json:"known_versions"`
+		IDs           []int64  `json:"article_ids"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, service.OfflineMaxBytes)
 	if !decodeJSONBody(w, r, &input) {
 		return
 	}
-	result, err := h.stream.OfflineRevalidate(r.Context(), input.OfflineLibrary, input.IDs)
-	offlineResponse(w, result, err)
+	result, err := h.stream.OfflineRevalidate(r.Context(), input.OfflineLibrary, input.IDs, input.KnownVersions)
+	offlineResponse(w, r, result, err)
 }
 
 func (h *handlers) offlineRead(w http.ResponseWriter, r *http.Request) {
@@ -71,5 +87,5 @@ func (h *handlers) offlineRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.mutations.OfflineRead(r.Context(), input.OfflineLibrary, input.Reads)
-	offlineResponse(w, result, err)
+	offlineResponse(w, r, result, err)
 }

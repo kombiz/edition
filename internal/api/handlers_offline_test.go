@@ -1,8 +1,11 @@
 package api_test
 
 import (
+	"bytes"
+	"compress/zlib"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -396,4 +399,63 @@ func TestOfflineReadBatchInterruption(t *testing.T) {
 			t.Fatalf("retry failed: %+v", result)
 		}
 	}
+}
+
+func TestOfflineDownloadBatch(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	f := app.seedFeed(t, t.Context(), "https://unit.invalid", "Feed")
+	ids := []int64{}
+	for _, key := range []string{"small", "large", "known", "empty", "escaped", "overflow"} {
+		ids = append(ids, app.seedArticle(t, t.Context(), f, key, time.Now(), false))
+	}
+	app.offlineExec(t, "UPDATE articles SET content_text='',extracted_text=NULL")
+	text := strings.Repeat("港 bay ", 800)
+	app.offlineExec(t, "UPDATE articles SET extracted_text=? WHERE id=? OR id=?", text, ids[0], ids[2])
+	app.offlineExec(t, "UPDATE articles SET content_text=? WHERE id=?", strings.Repeat("x", 70000), ids[1])
+	app.offlineExec(t, "UPDATE articles SET content_text=? WHERE id=? OR id=?", strings.Repeat("<", 8000), ids[4], ids[5])
+	lib := app.offlinePage(t, "").OfflineLibrary
+	rows := app.offlineResults(t, lib, "revalidate", ids)
+	versions := []string{"", "", "", "", "", ""}
+	versions[2] = rows[2].Article.ContentVersion
+	args := map[string]any{"library_id": lib.LibraryID, "generation": lib.Generation, "article_ids": ids, "known_versions": versions}
+	body, err := json.Marshal(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", app.server.URL+"/api/offline/revalidate", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Encoding", "deflate")
+	resp, err := app.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Encoding") != "deflate" {
+		t.Fatalf("batch status %d, encoding %q", resp.StatusCode, resp.Header.Get("Content-Encoding"))
+	}
+	reader, err := zlib.NewReader(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	plain, err := io.ReadAll(reader)
+	if err != nil || len(plain) > service.OfflineMaxBytes {
+		t.Fatalf("decoded %d bytes, %v", len(plain), err)
+	}
+	var result struct {
+		Results []struct{ Article struct{ Text *string } }
+	}
+	if err := json.Unmarshal(plain, &result); err != nil {
+		t.Fatal(err)
+	}
+	got := result.Results
+	if len(got) != len(ids) || got[0].Article.Text == nil || *got[0].Article.Text != text || got[1].Article.Text != nil ||
+		got[2].Article.Text != nil || got[3].Article.Text == nil || *got[3].Article.Text != "" || got[4].Article.Text == nil || len(*got[4].Article.Text) != 8000 || got[5].Article.Text != nil {
+		t.Fatal("incorrect inline or deferred bodies")
+	}
+	args["known_versions"] = versions[:1]
+	decodeAPIError(t, app.requestJSON(t, "POST", "/api/offline/revalidate", args), 400)
 }

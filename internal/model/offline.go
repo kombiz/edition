@@ -25,18 +25,19 @@ type OfflineFeed struct {
 }
 
 type OfflineArticle struct {
-	Title          string `json:"title"`
-	FeedID         int64  `json:"feed_id"`
-	Subscribed     bool   `json:"subscribed"`
-	PublishedAt    string `json:"published_at"`
-	IsRead         bool   `json:"is_read"`
-	ReadRevision   int64  `json:"read_revision"`
-	IsSaved        bool   `json:"is_saved"`
-	SavedAt        string `json:"saved_at,omitempty"`
-	ContentVersion string `json:"content_version"`
-	BodyBytes      int64  `json:"body_bytes"`
-	ClusterID      int64  `json:"cluster_id,omitempty"`
-	Headline       string `json:"headline,omitempty"`
+	Text           *string `json:"text,omitempty"`
+	Title          string  `json:"title"`
+	FeedID         int64   `json:"feed_id"`
+	Subscribed     bool    `json:"subscribed"`
+	PublishedAt    string  `json:"published_at"`
+	IsRead         bool    `json:"is_read"`
+	ReadRevision   int64   `json:"read_revision"`
+	IsSaved        bool    `json:"is_saved"`
+	SavedAt        string  `json:"saved_at,omitempty"`
+	ContentVersion string  `json:"content_version"`
+	BodyBytes      int64   `json:"body_bytes"`
+	ClusterID      int64   `json:"cluster_id,omitempty"`
+	Headline       string  `json:"headline,omitempty"`
 }
 
 type OfflinePage struct {

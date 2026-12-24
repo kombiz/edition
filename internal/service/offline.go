@@ -203,7 +203,10 @@ func offlineArticle(ctx context.Context, q db.Querier, library model.OfflineLibr
 	return item, err
 }
 
-func (s *StreamService) OfflineRevalidate(ctx context.Context, library model.OfflineLibrary, ids []int64) (*model.OfflineResults, error) {
+func (s *StreamService) OfflineRevalidate(ctx context.Context, library model.OfflineLibrary, ids []int64, versions []string) (*model.OfflineResults, error) {
+	if versions != nil && len(versions) != len(ids) {
+		return nil, ErrInvalidInput
+	}
 	if err := checkOfflineBatch(ctx, s.db, library, ids); err != nil {
 		return nil, err
 	}
@@ -214,6 +217,41 @@ func (s *StreamService) OfflineRevalidate(ctx context.Context, library model.Off
 			return nil, err
 		}
 		out.Results = append(out.Results, item)
+	}
+	if versions != nil {
+		// Reserve space for every result before packing text. JSON escaping
+		// can make a short source larger than the remaining response budget.
+		metadata, err := json.Marshal(out)
+		if err != nil {
+			return nil, err
+		}
+		left := OfflineMaxBytes - len(metadata) - 1
+		for i, item := range out.Results {
+			a := item.Article
+			if a == nil || versions[i] == a.ContentVersion || (!a.Subscribed && !a.IsSaved) ||
+				a.BodyBytes > offlineChunk || a.BodyBytes > int64(left) {
+				continue
+			}
+			part, err := s.OfflineText(ctx, item.ID, a.ContentVersion, 0)
+			if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			if part.HasMore || int64(len(part.Text)) != a.BodyBytes {
+				continue
+			}
+			encoded, err := json.Marshal(part.Text)
+			if err != nil {
+				return nil, err
+			}
+			size := len(encoded) + len(`,"text":`)
+			if size <= left {
+				a.Text = &part.Text
+				left -= size
+			}
+		}
 	}
 	return out, nil
 }
