@@ -406,7 +406,6 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 		return nil, err
 	}
 	for i, section := range candidates {
-		section.Image = offlineLeadImage(clusters[i])
 		encoded, err := json.Marshal(section)
 		if err != nil {
 			return nil, err
@@ -415,8 +414,10 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 			continue
 		}
 		left -= len(encoded) + 1
+		section.Image = offlineLeadImage(clusters[i])
 		out.Sections = append(out.Sections, section)
 	}
+	limitPictures(out.Sections[start:], left)
 	order := map[string]int{}
 	for i, section := range out.Sections[:start] {
 		if section.Kind == "topic" {
@@ -503,7 +504,6 @@ func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor strin
 		} else {
 			addPaperCredit(&entry, item.ID, "", model.PaperCredit{Outlet: item.FeedTitle, Title: item.Headline})
 		}
-		entry.Image = offlineLeadImage(item)
 		encoded, err := json.Marshal(entry)
 		if err != nil {
 			return nil, err
@@ -524,15 +524,37 @@ func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor strin
 			entry.Sources, entry.Credits = entry.Sources[:n], entry.Credits[:n]
 			if item.Kind == "cluster" {
 				item.Articles = item.Articles[:n]
-				entry.Image = offlineLeadImage(item)
 			}
 			for i := range entry.Credits {
 				entry.Credits[i].Title = coverageTruncate(entry.Credits[i].Title, 120)
 				entry.Credits[i].Outlet = coverageTruncate(entry.Credits[i].Outlet, 48)
 			}
+			encoded, err = json.Marshal(entry)
+			if err != nil {
+				return nil, err
+			}
 		}
 		left -= len(encoded) + 1
+		entry.Image = offlineLeadImage(item)
 		out.Sections = append(out.Sections, entry)
 	}
+	limitPictures(out.Sections, left)
 	return out, nil
+}
+
+// Allocate room for text and citations first. An optional picture should
+// never displace the next story or force a shorter overview.
+func limitPictures(sections []model.PaperSection, left int) {
+	for i, section := range sections {
+		if section.Image == nil {
+			continue
+		}
+		ref, err := json.Marshal(section.Image)
+		size := len(ref) + len(`,"image":`)
+		if err != nil || size > left {
+			sections[i].Image = nil
+			continue
+		}
+		left -= size
+	}
 }

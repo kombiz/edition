@@ -121,14 +121,25 @@ func (s *StreamService) OfflineImage(ctx context.Context, id int64, version stri
 		return nil, ErrNotFound
 	}
 	// Read dimensions before allocating any full-resolution pixel buffers.
-	config, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	config, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || config.Width < 1 || config.Height < 1 || config.Width > 8192 || config.Height > 8192 ||
 		config.Width*config.Height > 8<<20 {
 		return nil, ErrNotFound
 	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
-	if err != nil || img.Bounds().Dx() != config.Width || img.Bounds().Dy() != config.Height {
+	canvas := image.Rect(0, 0, config.Width, config.Height)
+	if err != nil || img.Bounds().Empty() || !img.Bounds().In(canvas) {
 		return nil, ErrNotFound
+	}
+	if img.Bounds() != canvas {
+		if format != "gif" {
+			return nil, ErrNotFound
+		}
+		// A GIF's first frame can cover only part of the logical screen.
+		paper := image.NewGray(canvas)
+		draw.Draw(paper, canvas, image.White, image.Point{}, draw.Src)
+		draw.Draw(paper, img.Bounds(), img, img.Bounds().Min, draw.Over)
+		img = paper
 	}
 	return renderOfflineImage(img, version), nil
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -132,6 +133,14 @@ func TestOfflineImage(t *testing.T) {
 			if err := jpeg.Encode(w, img, nil); err != nil {
 				t.Error(err)
 			}
+		case "/offset":
+			frame := image.NewPaletted(image.Rect(1, 1, 3, 2), color.Palette{color.Black, color.White})
+			if err := gif.EncodeAll(w, &gif.GIF{
+				Image: []*image.Paletted{frame}, Delay: []int{0},
+				Config: image.Config{ColorModel: frame.Palette, Width: 5, Height: 3},
+			}); err != nil {
+				t.Error(err)
+			}
 		case "/portrait":
 			if err := png.Encode(w, image.NewGray(image.Rect(0, 0, 600, 1200))); err != nil {
 				t.Error(err)
@@ -217,6 +226,10 @@ func TestOfflineImage(t *testing.T) {
 	if img.Width != 576 || img.Height != 288 || len(img.Bits) != 72*288 || ink < 75000 || ink > 91000 {
 		t.Fatalf("expected half-tone landscape, got %dx%d and %d black pixels", img.Width, img.Height, ink)
 	}
+	offlineJSON(t, get(path+lead("offset")), &img)
+	if img.Width != 5 || img.Height != 3 || !bytes.Equal(img.Bits, []byte{0, 0x60, 0}) {
+		t.Fatal("offset frame must retain its position on a white canvas")
+	}
 	offlineJSON(t, get(path+lead("portrait")), &img)
 	if img.Width != 144 || img.Height != 288 || len(img.Bits) != 18*288 {
 		t.Fatalf("distorted portrait: %dx%d", img.Width, img.Height)
@@ -279,7 +292,8 @@ func TestOfflineImagePaperBudget(t *testing.T) {
 		t.Fatal("expected the story to fit before adding its image")
 	}
 	app.offlineExec(t, "UPDATE articles SET content_html=? WHERE id=?", `<img src="news.png">`, a)
-	if len(paper().Sections) != 0 {
-		t.Fatal("oversized story should be skipped as a unit")
+	sections := paper().Sections
+	if len(sections) != 1 || sections[0].Image != nil || len(sections[0].Text) != service.OfflineMaxBytes-len(encoded)-4 {
+		t.Fatal("an optional picture displaced a complete story")
 	}
 }
