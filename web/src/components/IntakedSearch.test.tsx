@@ -54,7 +54,7 @@ describe('IntakedSearch', () => {
     await user.selectOptions(screen.getByLabelText('Intaked source'), 'notes')
     await user.selectOptions(screen.getByLabelText('Intaked search mode'), 'keyword')
     await user.type(screen.getByRole('searchbox', { name: 'Search intaked documents' }), 'battery')
-    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await user.click(screen.getByRole('button', { name: 'Find' }))
 
     expect(searchSpy).toHaveBeenCalledWith(
       { query: 'battery', source: 'notes', mode: 'keyword' },
@@ -79,7 +79,7 @@ describe('IntakedSearch', () => {
 
     const { rerender } = render(<IntakedSearch />)
     await user.type(screen.getByRole('searchbox', { name: 'Search intaked documents' }), 'ferries')
-    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await user.click(screen.getByRole('button', { name: 'Find' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Intaked couldn’t be reached. Try again.')
 
     rerender(<IntakedSearch isOffline />)

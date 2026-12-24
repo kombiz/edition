@@ -19,14 +19,14 @@ test("J14 — Search and read intaked documents @smoke", async ({ page }) => {
 
   // Search across all sources: Edition's own copy stays hidden.
   await section.getByRole("searchbox", { name: "Search intaked documents" }).fill("battery");
-  await section.getByRole("button", { name: "Search" }).click();
+  await section.getByRole("button", { name: "Find" }).click();
   await expect(section.getByRole("button", { name: /Grid battery field notes/ })).toBeVisible();
   await expect(section.getByRole("button", { name: /Coastal power grid overview/ })).toBeVisible();
   await expect(section.getByText("Edition sent story copy")).toHaveCount(0);
 
   // Narrow by source and open a document to read it inside Edition.
   await sourceSelect.selectOption("notes");
-  await section.getByRole("button", { name: "Search" }).click();
+  await section.getByRole("button", { name: "Find" }).click();
   await expect(section.getByRole("button", { name: /Grid battery field notes/ })).toBeVisible();
   await expect(section.getByRole("button", { name: /Coastal power grid overview/ })).toHaveCount(0);
 

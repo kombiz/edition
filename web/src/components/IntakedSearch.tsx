@@ -144,7 +144,7 @@ export function IntakedSearch({ isOffline = false }: IntakedSearchProps): JSX.El
               disabled={searching || isOffline || !query.trim()}
               className={primaryButtonClass}
             >
-              {searching ? 'Searching…' : 'Search'}
+              {searching ? 'Searching…' : 'Find'}
             </button>
           </div>
           <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
