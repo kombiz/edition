@@ -17,6 +17,8 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Clearer lines in List:** The line starts with the news instead of "Bottom line". A grouped story without a summary yet shows a source's own words, with the source's name.
 
 ### Fixed
+- **Videos and social posts read properly:** A link to YouTube, Vimeo, X, Bluesky or Reddit now shows what it is: the video's name, maker and picture, or the words of the post. Before, YouTube showed its page footer, Vimeo showed a robot check and posts were empty. This also applies to links you save by address.
+- **Real titles for shared links:** A shared link that arrived with its web address as the title now gets the page's own title when Edition can read it.
 - **One page, one story:** The same page from two feeds is now always one story when the copies are up to 30 days apart. Before, Edition could miss some of them. This suits a Karakeep list you follow as a feed.
 - **Private feed addresses stay private:** A feed address can hold a secret. Error messages and the text Edition sends to the AI now name only the site.
 - **Counts when storage is full:** If your browser has no room for new stories, a background sync no longer puts old counts and stories back on the page.

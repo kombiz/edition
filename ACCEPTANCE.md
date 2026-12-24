@@ -211,6 +211,13 @@ everything again.
   archived in Karakeep within about a minute. **Mark all read** archives nothing.
   Marking the page unread takes it out of the archive, unless they archived it
   themselves. If Karakeep is down, reading works as before and Edition tries again.
+- **Videos and social posts** A shared YouTube or Vimeo video shows its name, its maker
+  and a picture that opens the video. A shared X, Bluesky or Reddit post shows what the
+  site publishes about it, such as the words of the post. Karakeep's feed carries only a
+  title, a link and a date, so Edition asks the site itself. A link that arrived without
+  a title gets one. If the video or post is gone, the story keeps its title and link and
+  never shows the site's footer or a robot check. `internal/feeds/embed_test.go` covers
+  this without calling the sites.
 
 ## J13 — Know when stories cannot be kept offline @smoke
 
