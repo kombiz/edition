@@ -120,6 +120,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	// their own subtrees later.
 	mux.Handle("GET /api/sidebar", auth.RequireAuth(http.HandlerFunc(h.sidebar)))
 	mux.Handle("GET /api/sync", auth.RequireAuth(http.HandlerFunc(h.syncSnapshot)))
+	h.registerReader(mux)
 	mux.Handle("GET /api/offline/sync", auth.RequireAuth(http.HandlerFunc(h.offlineSync)))
 	mux.Handle("GET /api/offline/articles/{id}", auth.RequireAuth(http.HandlerFunc(h.offlineArticle)))
 	mux.Handle("POST /api/offline/revalidate", auth.RequireAuth(http.HandlerFunc(h.offlineRevalidate)))
