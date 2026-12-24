@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,14 +22,16 @@ import (
 // individual articles. A story cluster is one triage unit: it appears once in
 // a stream and contributes at most one unread count per topic.
 type StreamService struct {
-	db       *db.DB
-	editions *EditionService
-	social   *SocialService
+	db          *db.DB
+	editions    *EditionService
+	social      *SocialService
+	imageClient *http.Client
+	imageSlots  chan struct{}
 }
 
 // NewStreamService returns a StreamService backed by d.
 func NewStreamService(d *db.DB) *StreamService {
-	return &StreamService{db: d}
+	return &StreamService{db: d, imageClient: offlineImageClient(), imageSlots: make(chan struct{}, 2)}
 }
 
 // WithEditions makes GetSync carry the latest dated edition. A nil service

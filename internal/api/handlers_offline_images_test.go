@@ -1,12 +1,27 @@
 package api_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"io"
+	"math/bits"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/obra/edition/internal/api"
+	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/model"
+	"github.com/obra/edition/internal/service"
 )
 
 func TestOfflineLeadImages(t *testing.T) {
@@ -83,5 +98,139 @@ func TestOfflineImageTruncatedCluster(t *testing.T) {
 	offlineJSON(t, app.request(t, "GET", fmt.Sprintf("/api/offline/topics/%d", topic), "", nil), &page)
 	if len(page.Sections) != 1 || len(page.Sections[0].Sources) != 32 || page.Sections[0].Image != nil {
 		t.Fatal("image reference outlived a trimmed source")
+	}
+}
+
+func TestOfflineImage(t *testing.T) {
+	var requests atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Header.Get("Authorization") != "" || r.Referer() != "" || r.Header.Get("Cookie") != "" {
+			t.Error("reader or publisher credentials leaked")
+		}
+		switch r.URL.Path {
+		case "/photo":
+			http.Redirect(w, r, "https://cdn.invalid/art", http.StatusFound)
+		case "/art":
+			// Alpha composites onto white. Odd rows have independent padding.
+			img := image.NewNRGBA(image.Rect(0, 0, 11, 2))
+			for _, x := range []int{0, 2, 8, 10} {
+				img.Set(x, 0, color.Black)
+			}
+			img.Set(7, 1, color.Black)
+			img.Set(9, 1, color.Black)
+			if err := png.Encode(w, img); err != nil {
+				t.Error(err)
+			}
+		case "/gray":
+			img := image.NewGray(image.Rect(0, 0, 1152, 576))
+			for i := range img.Pix {
+				if i%2 == 0 {
+					img.Pix[i] = 255
+				}
+			}
+			if err := jpeg.Encode(w, img, nil); err != nil {
+				t.Error(err)
+			}
+		case "/portrait":
+			if err := png.Encode(w, image.NewGray(image.Rect(0, 0, 600, 1200))); err != nil {
+				t.Error(err)
+			}
+		case "/huge":
+			_ = png.Encode(w, image.NewGray(image.Rect(0, 0, 3000, 3000)))
+		case "/overflow":
+			_ = png.Encode(w, image.NewGray(image.Rect(0, 0, 128, 128)))
+			_, _ = io.Copy(w, strings.NewReader(strings.Repeat("x", 5<<20)))
+		case "/bad":
+			_, _ = io.WriteString(w, "bad image")
+		case "/private":
+			http.Redirect(w, r, "http://127.0.0.1/art", http.StatusFound)
+		default:
+			t.Errorf("unrequested image %q", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	base, err := url.Parse(upstream.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth, err := api.NewAuthManager("example", "", "test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := &apiTestApp{db: db.NewTestDB(t), client: &http.Client{}}
+	stream := service.NewStreamService(app.db).WithOfflineImageTransport(savedAPIRewriteTransport{base: base})
+	app.server = httptest.NewServer(api.NewRouter(api.RouterDeps{Stream: stream, Auth: auth.WithAPIToken("reader")}))
+	defer app.server.Close()
+	f := app.seedFeed(t, t.Context(), "https://unit.invalid/rss", "Harbor")
+	a := app.seedArticle(t, t.Context(), f, "a", time.Now(), false)
+	group := app.seedCluster(t, t.Context(), "A report", a)
+	app.offlineExec(t, "UPDATE story_clusters SET overview_md='Harbor news' WHERE id=?", group)
+	get := func(path string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest("GET", app.server.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer reader")
+		resp, err := app.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	lead := func(name string) string {
+		t.Helper()
+		app.offlineExec(t, "UPDATE articles SET content_html=? WHERE id=?", `<img src="https://news.invalid/`+name+`?token=secret">`, a)
+		body := readAPIResponse(t, get("/api/offline/paper"))
+		var paper model.OfflinePaper
+		if err := json.Unmarshal(body, &paper); err != nil || len(paper.Sections) != 1 || paper.Sections[0].Image == nil || bytes.Contains(body, []byte("secret")) {
+			t.Fatalf("invalid or unsafe paper: %v", err)
+		}
+		return paper.Sections[0].Image.Version
+	}
+	path := fmt.Sprintf("/api/offline/images/%d?version=", a)
+	version := lead("photo")
+	decodeAPIError(t, app.request(t, "GET", path+version, "", nil), 401)
+	for _, invalid := range []string{"", "bad", strings.Repeat("A", 32)} {
+		decodeAPIError(t, get(path+invalid), 400)
+	}
+	decodeAPIError(t, get(path+strings.Repeat("0", 32)), 409)
+	decodeAPIError(t, get("/api/offline/images/0?version="+version), 400)
+	decodeAPIError(t, get("/api/offline/images/123?version="+version), 404)
+	if requests.Load() != 0 {
+		t.Fatal("listing or invalid requests contacted a publisher")
+	}
+	var img model.OfflineImage
+	offlineJSON(t, get(path+version+"&url=https://other.invalid/override"), &img)
+	if img.Width != 11 || img.Height != 2 || img.Version != version || !bytes.Equal(img.Bits, []byte{0xa0, 0xa0, 0x01, 0x40}) {
+		t.Fatalf("wrong size, bit order, padding or version: %+v", img)
+	}
+	grayVersion := lead("gray")
+	decodeAPIError(t, get(path+version), 409)
+	offlineJSON(t, get(path+grayVersion), &img)
+	ink := 0
+	for _, b := range img.Bits {
+		ink += bits.OnesCount8(b)
+	}
+	if img.Width != 576 || img.Height != 288 || len(img.Bits) != 72*288 || ink < 75000 || ink > 91000 {
+		t.Fatalf("expected half-tone landscape, got %dx%d and %d black pixels", img.Width, img.Height, ink)
+	}
+	offlineJSON(t, get(path+lead("portrait")), &img)
+	if img.Width != 144 || img.Height != 288 || len(img.Bits) != 18*288 {
+		t.Fatalf("distorted portrait: %dx%d", img.Width, img.Height)
+	}
+	for _, name := range []string{"huge", "overflow", "bad", "private"} {
+		resp := get(path + lead(name))
+		body := readAPIResponse(t, resp)
+		if resp.StatusCode != 404 || bytes.Contains(body, []byte("secret")) {
+			t.Fatalf("%s: %d %q", name, resp.StatusCode, body)
+		}
+	}
+	app.offlineExec(t, "UPDATE articles SET content_html=NULL WHERE id=?", a)
+	decodeAPIError(t, get(path+version), 404)
+	if app.articleReadState(t, t.Context(), a) {
+		t.Fatal("loading a lead marked its article read")
 	}
 }

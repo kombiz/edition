@@ -76,6 +76,15 @@ type OfflineImageRef struct {
 	Version   string `json:"version"`
 }
 
+// OfflineImage stores one bit per pixel in byte-aligned rows. The first
+// pixel uses the high bit. Set bits are black. JSON encodes Bits as base64.
+type OfflineImage struct {
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+	Bits    []byte `json:"bits"`
+	Version string `json:"version"`
+}
+
 type PaperSection struct {
 	Image   *OfflineImageRef `json:"image,omitempty"`
 	TopicID int64            `json:"topic_id,omitempty"`

@@ -94,6 +94,26 @@ Briefs include the current `topic_id` when available, `unread_count` (zero if ab
 
 Follow `next_cursor` with `?cursor=...` while present. Each response holds up to one web page within the 64 KiB envelope. An individual item too large to fit alone gets a shortened overview and up to 32 credits. Results reflect current ranking at request time. Bind cached pages to the authenticated library, generation and topic ID. Treat a partial download separately from a complete stream.
 
+## Download lead images
+
+Newspaper stories and ranked topic entries can include an optional image reference. Its article ID belongs to that entry’s `sources`. Stories use the first eligible picture in the web stream’s member order, restricted to the sources included in the response. Listing a page never contacts publishers.
+
+```json
+{"image":{"article_id":120,"version":"f4f73eaf9228e898bb3cc827fb27eec0"}}
+```
+
+Cache images by version within the current library and generation. An image version consists of 32 lowercase hexadecimal characters derived from the selected URL and rendering settings. Two articles with the same picture can share a cached copy. A publisher replacing the file at the same URL will not invalidate that copy.
+
+For a cache miss, send `GET /api/offline/images/120?version=f4f73eaf9228e898bb3cc827fb27eec0` during sync. Edition looks up the source again, checks the version, and fetches the publisher image over HTTP or HTTPS. It downsizes the picture to fit 576 × 288 pixels, keeping its proportions and avoiding enlargement. It composites transparency onto white and dithers grayscale to black and white.
+
+```json
+{"width":11,"height":2,"bits":"oKABQA==","version":"f4f73eaf9228e898bb3cc827fb27eec0"}
+```
+
+Verify the version and decode `bits` using standard padded base64. Rows run from top to bottom. Each row starts on a byte boundary and occupies `ceil(width / 8)` bytes. Within each byte, the high bit is the leftmost pixel and 1 means black. Unused bits at the right edge are zero. The decoded length must equal the row size times `height`, at most 20,736 bytes.
+
+Pictures are optional. Keep the text available if a picture fails. A `404` means no usable picture was available, a `409` means the reference changed, and a `503` means both conversion slots were busy. Edition allows five seconds to fetch up to 4 MiB of JPEG, PNG, WebP or GIF data. It accepts up to 8,388,608 pixels and at most 8,192 pixels per edge. Private network destinations remain blocked even when private feeds are enabled.
+
 ## Submit explicit reads
 
 Send `POST /api/offline/read` with 1 to 16 distinct articles. Record the original revision when the reader decides to mark the individual source read. Preserve that revision across revalidation, power loss and retries.

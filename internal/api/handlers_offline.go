@@ -58,6 +58,15 @@ func (h *handlers) offlineSync(w http.ResponseWriter, r *http.Request) {
 	offlineResponse(w, r, page, err)
 }
 
+func (h *handlers) offlineImage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	bitmap, err := h.stream.OfflineImage(r.Context(), id, r.URL.Query().Get("version"))
+	offlineResponse(w, r, bitmap, err)
+}
+
 func (h *handlers) offlineArticle(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
