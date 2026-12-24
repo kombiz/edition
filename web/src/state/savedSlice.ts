@@ -10,6 +10,7 @@ import type {
   StreamScope,
   UpdateSavedInput,
 } from '../api/types'
+import { PERSONAL_TAGS_CHANGED } from '../components/StoryTags'
 import { articleToStreamItem } from '../lib/localStream'
 import type { OfflineMutation, OfflineMutationInput, OfflineStore } from '../lib/offlineStore'
 import type { SyncClient } from '../lib/syncClient'
@@ -124,6 +125,8 @@ export function useSavedSlice({
           ),
         )
         if (!result.is_saved && removingManual) {
+          // The page is gone, and your tags on it with it.
+          window.dispatchEvent(new Event(PERSONAL_TAGS_CHANGED))
           if (current === true) await offlineStore.removeArticle(resultId)
         } else {
           // Opening another list merges the offline library into this cache.
@@ -267,6 +270,7 @@ export function useSavedSlice({
         return
       }
       await apiClient.deleteSaved(articleId)
+      window.dispatchEvent(new Event(PERSONAL_TAGS_CHANGED))
       const nextSidebar = applyLocalState()
       await persistLocalState()
       if (nextSidebar) {

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Article, SidebarData, StreamItem } from '../api/types'
+import { PERSONAL_TAGS_CHANGED } from '../components/StoryTags'
 import { createMemoryOfflineStore } from '../lib/offlineStore'
 import { queryLocalStream } from '../lib/localStream'
 import {
@@ -928,6 +929,35 @@ describe('useReaderStore saved', () => {
     expect(result.current.sidebar?.saved_count).toBe(0)
     expect(result.current.sidebar?.saved_total).toBe(0)
     expect(result.current.error).toBeNull()
+  })
+
+  it.each([
+    { how: 'Delete', route: 'DELETE /api/saved/40', ok: () => jsonResponse(null, 204) },
+    { how: 'unsaving', route: 'POST /api/articles/40/save', ok: () => jsonResponse({ article_id: 40, is_saved: false }) },
+  ])('loads your tags again once $how has removed a saved page, and not when it fails', async ({ how, route, ok }) => {
+    let respond = () => jsonResponse({ error: 'down' }, 500)
+    installFetch(
+      readerRoutes({
+        'GET /api/stream': () =>
+          jsonResponse({ items: [clone(manualItemFixture)], next_cursor: null, has_more: false }),
+        [route]: () => respond(),
+      }),
+    )
+    const tagsChanged = vi.fn()
+    window.addEventListener(PERSONAL_TAGS_CHANGED, tagsChanged)
+    const { result } = await renderLoadedStore()
+    const remove = () => act(async () => {
+      if (how === 'Delete') await result.current.deleteSaved(40).catch(() => {})
+      else await result.current.toggleSave(40, false)
+    })
+
+    await remove()
+    expect(tagsChanged).not.toHaveBeenCalled()
+    expect(result.current.items).toHaveLength(1)
+    respond = ok
+    await remove()
+    expect(tagsChanged).toHaveBeenCalledTimes(1)
+    window.removeEventListener(PERSONAL_TAGS_CHANGED, tagsChanged)
   })
 
   it('TestOfflineDeleteSavedRemovesManualBookmarkAndQueuesUnsave', async () => {
