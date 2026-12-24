@@ -370,8 +370,10 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 		),'') AS topic FROM recent c
 	)
 	SELECT headline,overview_md,article_count,topic,
-		(SELECT json_group_array(json_object('id',id,'outlet',outlet,'title',title,'url',url)) FROM (
-			SELECT a.id,`+feedTitleColumn+` AS outlet,a.title,a.url FROM story_cluster_articles m
+		(SELECT json_group_array(json_object('id',id,'outlet',outlet,'title',title,
+			'url',url,'published',published_at,'richness',richness)) FROM (
+			SELECT a.id,`+feedTitleColumn+` AS outlet,a.title,a.url,a.published_at,`+clusterRichnessSQL+` AS richness
+			FROM story_cluster_articles m
 			JOIN articles a ON a.id=m.article_id JOIN feeds f ON f.id=a.feed_id
 			WHERE m.cluster_id=s.id ORDER BY a.id DESC LIMIT 32
 		))
@@ -382,15 +384,29 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 		return nil, err
 	}
 	defer rows.Close()
+	var candidates []model.PaperSection
+	var clusters []model.StreamItem
 	for rows.Next() {
 		section := model.PaperSection{Kind: "story"}
 		var members string
 		if err := rows.Scan(&section.Title, &section.Text, &section.Count, &section.Topic, &members); err != nil {
 			return nil, err
 		}
-		if err := paperCredits(&section, members); err != nil {
+		cluster, err := paperCredits(&section, members)
+		if err != nil {
 			return nil, err
 		}
+		candidates = append(candidates, section)
+		clusters = append(clusters, cluster)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.hydrateLeadImages(ctx, clusters); err != nil {
+		return nil, err
+	}
+	for i, section := range candidates {
+		section.Image = offlineLeadImage(clusters[i])
 		encoded, err := json.Marshal(section)
 		if err != nil {
 			return nil, err
@@ -400,9 +416,6 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 		}
 		left -= len(encoded) + 1
 		out.Sections = append(out.Sections, section)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	order := map[string]int{}
 	for i, section := range out.Sections[:start] {
@@ -426,19 +439,29 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 
 // Only link a citation to a reader article if the URL identifies an actual
 // member of this story. The remaining links retain their published wording.
-func paperCredits(section *model.PaperSection, members string) error {
+func paperCredits(section *model.PaperSection, members string) (model.StreamItem, error) {
 	var articles []struct {
 		model.PaperCredit
-		ID  int64
-		URL string
+		ID        int64
+		URL       string
+		Published string
+		Richness  int
 	}
 	if err := json.Unmarshal([]byte(members), &articles); err != nil {
-		return err
+		return model.StreamItem{}, err
 	}
-	for _, a := range articles {
+	// Keep citations in paper order. Pick the image from the same sources
+	// in web order so a story keeps its picture across views.
+	ranked := make([]clusterMember, len(articles))
+	for i, a := range articles {
 		addPaperCredit(section, a.ID, a.URL, a.PaperCredit)
+		published, err := db.ParseTime(a.Published)
+		if err != nil {
+			return model.StreamItem{}, err
+		}
+		ranked[i] = clusterMember{article: model.Article{ID: a.ID, PublishedAt: published}, richness: a.Richness}
 	}
-	return nil
+	return buildClusterStreamItem(clusterRow{}, ranked), nil
 }
 
 func addPaperCredit(section *model.PaperSection, id int64, url string, credit model.PaperCredit) {
@@ -480,6 +503,7 @@ func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor strin
 		} else {
 			addPaperCredit(&entry, item.ID, "", model.PaperCredit{Outlet: item.FeedTitle, Title: item.Headline})
 		}
+		entry.Image = offlineLeadImage(item)
 		encoded, err := json.Marshal(entry)
 		if err != nil {
 			return nil, err
@@ -498,6 +522,10 @@ func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor strin
 			entry.Title = coverageTruncate(entry.Title, 256)
 			n := min(len(entry.Sources), 32)
 			entry.Sources, entry.Credits = entry.Sources[:n], entry.Credits[:n]
+			if item.Kind == "cluster" {
+				item.Articles = item.Articles[:n]
+				entry.Image = offlineLeadImage(item)
+			}
 			for i := range entry.Credits {
 				entry.Credits[i].Title = coverageTruncate(entry.Credits[i].Title, 120)
 				entry.Credits[i].Outlet = coverageTruncate(entry.Credits[i].Outlet, 48)

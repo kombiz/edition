@@ -1180,14 +1180,15 @@ type clusterMember struct {
 	richness int
 }
 
+const clusterRichnessSQL = `COALESCE(length(NULLIF(a.extracted_text, '')), length(a.content_text), 0)`
+
 func (s *StreamService) loadClusterMembers(ctx context.Context, clusterIDs []int64) (map[int64][]clusterMember, error) {
 	members := make(map[int64][]clusterMember, len(clusterIDs))
 	if len(clusterIDs) == 0 {
 		return members, nil
 	}
 
-	rows, err := s.db.Query(ctx, `SELECT sca.cluster_id, `+streamArticleColumns+`,
-	COALESCE(length(NULLIF(a.extracted_text, '')), length(a.content_text), 0)
+	rows, err := s.db.Query(ctx, `SELECT sca.cluster_id, `+streamArticleColumns+`, `+clusterRichnessSQL+`
 FROM story_cluster_articles sca
 JOIN articles a ON a.id = sca.article_id
 JOIN feeds f ON f.id = a.feed_id

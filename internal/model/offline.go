@@ -71,17 +71,23 @@ type PaperCredit struct {
 	Title  string `json:"title"`
 }
 
+type OfflineImageRef struct {
+	ArticleID int64  `json:"article_id"`
+	Version   string `json:"version"`
+}
+
 type PaperSection struct {
-	TopicID int64         `json:"topic_id,omitempty"`
-	Unread  int           `json:"unread_count,omitempty"`
-	Dimmed  bool          `json:"is_dimmed,omitempty"`
-	Topic   string        `json:"topic,omitempty"`
-	Credits []PaperCredit `json:"credits,omitempty"`
-	Kind    string        `json:"kind"`
-	Title   string        `json:"title"`
-	Text    string        `json:"text"`
-	Count   int           `json:"count"`
-	Sources []int64       `json:"sources,omitempty"`
+	Image   *OfflineImageRef `json:"image,omitempty"`
+	TopicID int64            `json:"topic_id,omitempty"`
+	Unread  int              `json:"unread_count,omitempty"`
+	Dimmed  bool             `json:"is_dimmed,omitempty"`
+	Topic   string           `json:"topic,omitempty"`
+	Credits []PaperCredit    `json:"credits,omitempty"`
+	Kind    string           `json:"kind"`
+	Title   string           `json:"title"`
+	Text    string           `json:"text"`
+	Count   int              `json:"count"`
+	Sources []int64          `json:"sources,omitempty"`
 }
 
 type OfflinePaper struct {
