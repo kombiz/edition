@@ -470,7 +470,18 @@ func (s *IntakedSender) deleteDocument(ctx context.Context, sourceID string) (pr
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
-		return "", false
+		// An older intaked without the DELETE route returns an empty 404.
+		// Only treat 404 as already removed when intaked returns its JSON
+		// AppError::NotFound envelope.
+		var notFound struct {
+			Success *bool  `json:"success"`
+			Error   string `json:"error"`
+		}
+		if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&notFound) == nil &&
+			notFound.Success != nil && !*notFound.Success && strings.TrimSpace(notFound.Error) != "" {
+			return "", false
+		}
+		return "Intaked doesn’t support removing documents yet.", false
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return "Intaked refused Edition’s key.", false
 	case resp.StatusCode == http.StatusMethodNotAllowed:

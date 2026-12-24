@@ -615,7 +615,7 @@ async function main() {
       const attemptKey = `${id}:delete`;
       if (!refused.has(attemptKey)) {
         refused.add(attemptKey);
-        res.writeHead(503).end();
+        res.writeHead(422).end();
         return;
       }
       refused.delete(attemptKey);

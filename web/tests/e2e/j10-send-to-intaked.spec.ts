@@ -77,7 +77,7 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }, te
   await capture.getByRole("button", { name: "Keep it" }).click();
   await capture.getByRole("button", { name: "Remove from intaked" }).click();
   await capture.getByRole("button", { name: "Remove from intaked for good" }).click();
-  await expect(capture.getByText("Not removed. Intaked had a problem (HTTP 503).")).toBeVisible();
+  await expect(capture.getByText("Not removed. Intaked didn’t remove this copy (HTTP 422).")).toBeVisible();
   await expect(capture.getByRole("link", { name: "Open it there" })).toHaveAttribute("href", /\/flow\/doc\/fixture-document$/);
 
   await capture.getByRole("button", { name: "Remove from intaked" }).click();

@@ -476,10 +476,11 @@ func TestIntakedRemoveAnswers(t *testing.T) {
 		problem  string
 		cleared  bool
 	}{
-		"already gone":    {[]func(http.ResponseWriter){reply(404, `{"success":false,"error":"not found"}`)}, 1, "", true},
+		"already gone":    {[]func(http.ResponseWriter){reply(404, `{"success":false,"error":"no document matches canonical_id 'edition:x'"}`)}, 1, "", true},
+		"route missing":   {[]func(http.ResponseWriter){reply(404, "")}, 1, "doesn’t support removing", false},
 		"not supported":   {[]func(http.ResponseWriter){reply(405, "")}, 1, "doesn’t support removing", false},
 		"recovers":        {[]func(http.ResponseWriter){reply(503, ""), reply(200, `{"success":true,"data":{"status":"deleted"}}`)}, 2, "", true},
-		"lost reply 404":  {[]func(http.ResponseWriter){nil, reply(404, "")}, 2, "", true},
+		"lost reply 404":  {[]func(http.ResponseWriter){nil, reply(404, `{"success":false,"error":"no document matches canonical_id 'edition:x'"}`)}, 2, "", true},
 		"stays down":      {[]func(http.ResponseWriter){reply(503, "")}, 3, "had a problem (HTTP 503)", false},
 		"unconfirmed 200": {[]func(http.ResponseWriter){reply(200, `{"success":true,"data":{"status":"other"}}`)}, 3, "didn’t confirm removal", false},
 	} {
