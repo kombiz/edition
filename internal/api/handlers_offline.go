@@ -39,6 +39,15 @@ func offlineResponse(w http.ResponseWriter, r *http.Request, value any, err erro
 	_, _ = w.Write(b)
 }
 
+func (h *handlers) offlineTopic(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	page, err := h.stream.OfflineTopic(r.Context(), id, r.URL.Query().Get("cursor"))
+	offlineResponse(w, r, page, err)
+}
+
 func (h *handlers) offlinePaper(w http.ResponseWriter, r *http.Request) {
 	paper, err := h.stream.OfflinePaper(r.Context())
 	offlineResponse(w, r, paper, err)

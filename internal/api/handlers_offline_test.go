@@ -460,6 +460,80 @@ func TestOfflineDownloadBatch(t *testing.T) {
 	decodeAPIError(t, app.requestJSON(t, "POST", "/api/offline/revalidate", args), 400)
 }
 
+func TestOfflineTopic(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	ctx := t.Context()
+	f := app.seedFeed(t, ctx, "https://unit.invalid/rss", "Harbor")
+	world := app.seedTopic(t, ctx, "world", "World")
+	coast := app.seedTopic(t, ctx, "coast", "Coast")
+	for i := 0; i < 6; i++ {
+		at := time.Now().Add(-time.Duration(i) * time.Hour)
+		a := app.seedArticle(t, ctx, f, fmt.Sprintf("item%d", i), at, i == 5)
+		app.assignTopic(t, ctx, a, world)
+		if i == 0 || i == 5 {
+			continue
+		}
+		b := app.seedArticle(t, ctx, f, fmt.Sprintf("member%d", i), at, false)
+		app.assignTopic(t, ctx, b, coast)
+		id := app.seedCluster(t, ctx, fmt.Sprintf("News %d", i), a, b)
+		if i != 1 {
+			text := strings.Repeat("News. ", 4500)
+			if i == 2 {
+				text = strings.Repeat("海 & ", 20000)
+			}
+			app.offlineExec(t, "UPDATE story_clusters SET overview_md=? WHERE id=?", text, id)
+		}
+	}
+	for _, topic := range []int64{world, coast} {
+		var web model.StreamPage
+		response := app.request(t, "GET", fmt.Sprintf("/api/stream?scope=topic&id=%d&filter=unread&sort=ranked", topic), "", nil)
+		if err := json.Unmarshal(readAPIResponse(t, response), &web); err != nil {
+			t.Fatal(err)
+		}
+		if len(web.Items) != map[int64]int{world: 5, coast: 4}[topic] {
+			t.Fatalf("wrong web fixture %d", len(web.Items))
+		}
+		var got []model.PaperSection
+		cursor := ""
+		for n := 0; n < 6; n++ {
+			var page struct {
+				model.OfflineLibrary
+				TopicID    int64 `json:"topic_id"`
+				Sections   []model.PaperSection
+				NextCursor string `json:"next_cursor"`
+			}
+			offlineJSON(t, app.request(t, "GET", fmt.Sprintf("/api/offline/topics/%d?cursor=%s", topic, cursor), "", nil), &page)
+			if page.TopicID != topic || len(page.Sections) == 0 || page.OfflineLibrary != app.offlinePage(t, "").OfflineLibrary {
+				t.Fatal("wrong identity or empty page")
+			}
+			got = append(got, page.Sections...)
+			if page.NextCursor == "" {
+				if n == 0 {
+					t.Fatal("expected several bounded pages")
+				}
+				break
+			}
+			cursor = page.NextCursor
+		}
+		if len(got) != len(web.Items) {
+			t.Fatalf("got %d items, want %d", len(got), len(web.Items))
+		}
+		for i, item := range web.Items {
+			s := got[i]
+			if s.Title != item.Headline || len(s.Credits) != len(s.Sources) {
+				t.Fatalf("rank or credits lost at %d", i)
+			}
+			if item.Kind == "article" {
+				if s.Kind != "article" || len(s.Sources) != 1 || s.Sources[0] != item.ID {
+					t.Fatal("missing single article")
+				}
+			} else if s.Kind != "story" || len(s.Sources) != 2 || s.Sources[0] != item.Articles[0].ID || s.Sources[1] != item.Articles[1].ID {
+				t.Fatal("wrong cluster members")
+			}
+		}
+	}
+}
+
 func TestOfflinePaper(t *testing.T) {
 	app := newAPITestApp(t, nil)
 	f := app.seedFeed(t, t.Context(), "https://unit.invalid", "Feed")
@@ -482,6 +556,8 @@ func TestOfflinePaper(t *testing.T) {
 	var got struct {
 		model.OfflineLibrary
 		Sections []struct {
+			TopicID                  int64 `json:"topic_id"`
+			Unread                   int   `json:"unread_count"`
 			Kind, Title, Text, Topic string
 			Credits                  []struct{ Outlet, Title string }
 			Sources                  []int64
@@ -492,6 +568,9 @@ func TestOfflinePaper(t *testing.T) {
 		t.Fatal("expected front page, topic and cluster")
 	}
 	s := got.Sections
+	if s[1].TopicID != world || s[2].TopicID != coast || s[1].Unread != 1 || s[2].Unread != 1 {
+		t.Fatal("missing topic link or current unread count")
+	}
 	if s[0].Title != "Thursday" || s[0].Text != "*News* today" || s[1].Kind != "topic" || len(s[1].Sources) != 1 || s[1].Sources[0] != a ||
 		s[3].Kind != "story" || s[3].Topic != "Coast" || len(s[3].Sources) != 2 ||
 		len(s[3].Credits) != 2 || s[3].Credits[1].Title != "Harbor report" || s[3].Credits[1].Outlet != "Harbor news" ||

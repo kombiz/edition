@@ -308,8 +308,8 @@ func (s *MutationService) OfflineRead(ctx context.Context, library model.Offline
 	return out, tx.Commit()
 }
 
-// OfflinePaper serves published Markdown without regenerating an edition,
-// joining live unread counts or transferring the original article bodies.
+// OfflinePaper includes the same ordered briefs and live topic state as the
+// dated edition. Ranked topic pages travel separately from the written paper.
 func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, error) {
 	library, _, err := offlineLibrary(ctx, s.db)
 	if err != nil {
@@ -333,49 +333,30 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 	}
 	left := OfflineMaxBytes - len(meta) - 1
 	// Reserve space for story overviews even with many custom topics.
-	add := func(kind, query string, reserve int, args ...any) error {
-		rows, err := s.db.Query(ctx, query, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			section := model.PaperSection{Kind: kind}
-			if kind == "story" {
-				var members string
-				if err := rows.Scan(&section.Title, &section.Text, &section.Count, &section.Topic, &members); err != nil {
-					return err
-				}
-				if err := paperCredits(&section, members); err != nil {
-					return err
-				}
-			} else if err := rows.Scan(&section.Title, &section.Text, &section.Count, db.ScanInt64Slice(&section.Sources)); err != nil {
-				return err
-			}
-			if strings.TrimSpace(section.Text) == "" {
-				continue
-			}
-			encoded, err := json.Marshal(section)
-			if err != nil {
-				return err
-			}
-			if len(encoded)+1 > left-reserve {
-				continue
-			}
-			left -= len(encoded) + 1
-			out.Sections = append(out.Sections, section)
-		}
-		return rows.Err()
-	}
-	err = add("topic", `SELECT topic_name,summary_md,story_count,cited_article_ids
-         FROM edition_topic_briefs WHERE edition_id=? ORDER BY sort_order,id LIMIT 64`, 16*1024, id)
-	if err != nil {
+	var edition model.Edition
+	edition.ID = id
+	if err := NewEditionService(s.db, nil, false).loadEditionBriefs(ctx, &edition); err != nil {
 		return nil, err
+	}
+	for _, b := range edition.TopicBriefs {
+		brief := model.PaperSection{Kind: "topic", Title: b.TopicName, Text: b.SummaryMD, Count: b.StoryCount, Sources: b.CitedArticleIDs, Unread: b.UnreadCount, Dimmed: b.IsDimmed}
+		if b.TopicID != nil {
+			brief.TopicID = *b.TopicID
+		}
+		encoded, err := json.Marshal(brief)
+		if err != nil {
+			return nil, err
+		}
+		if len(encoded)+1 > left-16*1024 {
+			continue
+		}
+		left -= len(encoded) + 1
+		out.Sections = append(out.Sections, brief)
 	}
 	// Assign a cluster once, using its members' published topics. Give each
 	// section a turn before a busy topic can exhaust the response budget.
 	start := len(out.Sections)
-	err = add("story", `WITH recent AS (
+	rows, err := s.db.Query(ctx, `WITH recent AS (
 		SELECT id,headline,overview_md,article_count,last_published_at
 		FROM story_clusters WHERE length(overview_md)>0
 		ORDER BY last_published_at DESC,id DESC LIMIT 32
@@ -396,8 +377,31 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 		))
 	FROM stories s
 	ORDER BY row_number() OVER (PARTITION BY topic ORDER BY last_published_at DESC,id DESC),
-		last_published_at DESC,id DESC`, 0, id)
+		last_published_at DESC,id DESC`, id)
 	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		section := model.PaperSection{Kind: "story"}
+		var members string
+		if err := rows.Scan(&section.Title, &section.Text, &section.Count, &section.Topic, &members); err != nil {
+			return nil, err
+		}
+		if err := paperCredits(&section, members); err != nil {
+			return nil, err
+		}
+		encoded, err := json.Marshal(section)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(section.Text) == "" || len(encoded)+1 > left {
+			continue
+		}
+		left -= len(encoded) + 1
+		out.Sections = append(out.Sections, section)
+	}
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	order := map[string]int{}
@@ -432,11 +436,75 @@ func paperCredits(section *model.PaperSection, members string) error {
 		return err
 	}
 	for _, a := range articles {
-		section.Sources = append(section.Sources, a.ID)
-		section.Credits = append(section.Credits, a.PaperCredit)
-		if a.URL != "" {
-			section.Text = strings.ReplaceAll(section.Text, "]("+a.URL+")", "](article:"+strconv.FormatInt(a.ID, 10)+")")
-		}
+		addPaperCredit(section, a.ID, a.URL, a.PaperCredit)
 	}
 	return nil
+}
+
+func addPaperCredit(section *model.PaperSection, id int64, url string, credit model.PaperCredit) {
+	section.Sources = append(section.Sources, id)
+	section.Credits = append(section.Credits, credit)
+	if url != "" {
+		section.Text = strings.ReplaceAll(section.Text, "]("+url+")", "](article:"+strconv.FormatInt(id, 10)+")")
+	}
+}
+
+// OfflineTopic keeps the web candidate window, ranking and source order.
+// A wire page can end early, so resume after the last item actually sent.
+func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor string) (*model.OfflineTopic, error) {
+	page, err := s.GetStream(ctx, model.StreamQuery{Scope: "topic", ScopeID: id, Filter: "unread", Sort: "ranked", Cursor: cursor})
+	if err != nil {
+		return nil, err
+	}
+	library, _, err := offlineLibrary(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.OfflineTopic{OfflineLibrary: library, TopicID: id, Sections: []model.PaperSection{}, NextCursor: page.NextCursor}
+	header, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	left := OfflineMaxBytes - len(header) - 64 // newline and room for a continuation
+	for _, item := range page.Items {
+		entry := model.PaperSection{Kind: "article", Title: item.Headline, Text: item.Snippet, Count: 1}
+		if item.Kind == "cluster" {
+			entry.Kind = "story"
+			entry.Count = len(item.Articles)
+			if err := s.db.QueryRow(ctx, "SELECT coalesce(overview_md,'') FROM story_clusters WHERE id=?", item.ID).Scan(&entry.Text); err != nil {
+				return nil, err
+			}
+			for _, source := range item.Articles {
+				addPaperCredit(&entry, source.ID, source.URL, model.PaperCredit{Outlet: source.FeedTitle, Title: source.Title})
+			}
+		} else {
+			addPaperCredit(&entry, item.ID, "", model.PaperCredit{Outlet: item.FeedTitle, Title: item.Headline})
+		}
+		encoded, err := json.Marshal(entry)
+		if err != nil {
+			return nil, err
+		}
+		if len(encoded)+1 > left && len(out.Sections) > 0 {
+			offset, err := decodeStreamCursor(cursor)
+			if err != nil {
+				return nil, err
+			}
+			out.NextCursor = encodeStreamCursor(offset + len(out.Sections))
+			break
+		}
+		// An unusually large cluster still needs a way into its sources.
+		if len(encoded)+1 > left {
+			entry.Text = coverageTruncate(entry.Text, 4096)
+			entry.Title = coverageTruncate(entry.Title, 256)
+			n := min(len(entry.Sources), 32)
+			entry.Sources, entry.Credits = entry.Sources[:n], entry.Credits[:n]
+			for i := range entry.Credits {
+				entry.Credits[i].Title = coverageTruncate(entry.Credits[i].Title, 120)
+				entry.Credits[i].Outlet = coverageTruncate(entry.Credits[i].Outlet, 48)
+			}
+		}
+		left -= len(encoded) + 1
+		out.Sections = append(out.Sections, entry)
+	}
+	return out, nil
 }

@@ -1,6 +1,6 @@
 # Offline reader API
 
-Use these endpoints when a device has a bounded local cache. All four use Edition’s normal API authentication. Send the device’s bearer token over a protected connection. Keep the token off removable media. Successful responses are UTF-8 JSON, at most 65,536 bytes including the final newline. Send JSON request bodies no larger than 65,536 bytes.
+Use these endpoints when a device has a bounded local cache. All routes use Edition’s normal API authentication. Send the device’s bearer token over a protected connection. Keep the token off removable media. Successful responses are UTF-8 JSON, at most 65,536 bytes including the final newline. Send JSON request bodies no larger than 65,536 bytes.
 
 ## Scan the library
 
@@ -85,6 +85,14 @@ Keep the reader's pending decisions separate from the latest server state. A suc
 `GET /api/offline/paper` returns the latest published date, a lead summary, topic briefs and recent story overviews in reading order. Stories with a shared topic are consecutive. A cluster appears once under the published topic that covers the most member articles. Total assignment confidence and then editorial order resolve ties. A story with no matching topic has no `topic` field. The candidate window is the 32 latest clusters with overviews. Within that window, selection takes the newest story from each topic before the second story from any topic. Articles from social and manual feeds use the original site name or domain when available.
 
 The `sources` array contains article IDs. For stories the parallel `credits` array contains each member’s `outlet` and `title`. A Markdown destination that matches a member URL becomes `article:<id>` so a reader can open it locally. Only resolve IDs in this story’s source list. The response is limited to 64 KiB. It skips whole sections that do not fit and reserves room for stories. It never requests a generation or changes read status.
+
+## Ranked topics
+
+Briefs include the current `topic_id` when available, `unread_count` (zero if absent) and `is_dimmed` (false if absent). The brief’s `count` describes its editorial inputs. Use the topic ID to open its stream. Names can change.
+
+`GET /api/offline/topics/{id}` uses the same ranked unread query as the web topic view. A cluster can appear under multiple topics. The `sections` array contains `story` entries with Markdown and ordered source credits, including clusters without written overviews. An `article` entry carries a snippet and a single source ID. Fetch the article body through the ordinary revalidation and text endpoints. Opening a topic leaves read state alone.
+
+Follow `next_cursor` with `?cursor=...` while present. Each response holds up to one web page within the 64 KiB envelope. An individual item too large to fit alone gets a shortened overview and up to 32 credits. Results reflect current ranking at request time. Bind cached pages to the authenticated library, generation and topic ID. Treat a partial download separately from a complete stream.
 
 ## Submit explicit reads
 

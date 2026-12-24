@@ -5,6 +5,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-24: Faster offline downloads
 
 ### Added
+- **Ranked topics on e-readers** let connected devices download the same unread stories and individual posts you see when you open a front-page topic on the web.
 - **Newspaper view** lets connected readers download the published front page, topic briefs, story overviews and source references together.
 
 ### Changed

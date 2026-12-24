@@ -72,6 +72,9 @@ type PaperCredit struct {
 }
 
 type PaperSection struct {
+	TopicID int64         `json:"topic_id,omitempty"`
+	Unread  int           `json:"unread_count,omitempty"`
+	Dimmed  bool          `json:"is_dimmed,omitempty"`
 	Topic   string        `json:"topic,omitempty"`
 	Credits []PaperCredit `json:"credits,omitempty"`
 	Kind    string        `json:"kind"`
@@ -85,4 +88,11 @@ type OfflinePaper struct {
 	OfflineLibrary
 	Date     string         `json:"date"`
 	Sections []PaperSection `json:"sections"`
+}
+
+type OfflineTopic struct {
+	OfflineLibrary
+	TopicID    int64          `json:"topic_id"`
+	Sections   []PaperSection `json:"sections"`
+	NextCursor string         `json:"next_cursor,omitempty"`
 }

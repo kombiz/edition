@@ -121,6 +121,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	mux.Handle("GET /api/sidebar", auth.RequireAuth(http.HandlerFunc(h.sidebar)))
 	mux.Handle("GET /api/sync", auth.RequireAuth(http.HandlerFunc(h.syncSnapshot)))
 	h.registerReader(mux)
+	mux.Handle("GET /api/offline/topics/{id}", auth.RequireAuth(http.HandlerFunc(h.offlineTopic)))
 	mux.Handle("GET /api/offline/paper", auth.RequireAuth(http.HandlerFunc(h.offlinePaper)))
 	mux.Handle("GET /api/offline/sync", auth.RequireAuth(http.HandlerFunc(h.offlineSync)))
 	mux.Handle("GET /api/offline/articles/{id}", auth.RequireAuth(http.HandlerFunc(h.offlineArticle)))
