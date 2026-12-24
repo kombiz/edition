@@ -29,7 +29,7 @@ func fixture(t *testing.T) (root, out string) {
 		"site/templates/layout.html": `{{define "layout"}}<title>{{.Title}}</title><p>{{.Description}}</p><a href="{{.Root}}llms.txt">Agent</a>{{template "content" .}}{{end}}`,
 		"site/templates/home.html":   `{{define "content"}}Home page{{end}}`,
 		"site/templates/setup.html":  `{{define "content"}}{{range .Sections}}<a href="#{{.ID}}">{{.Text}}</a>{{end}}{{.Guide}}{{end}}`,
-		"docs/setup.md":              guide, "llms.txt": "Agent instructions\r\n",
+		"docs/setup.md":              guide, "llms.txt": "Agent instructions\r\n", "docs/google-reader.md": "Reader setup",
 		"site/static/css/style.css": "body {}", ".env": "private", "docs/notes.md": "private", "docs/media/edition-private.png": "private", "docs/media/edition-promo.mp4": "unused",
 	} {
 		put(t, filepath.Join(root, name), value)
@@ -55,7 +55,7 @@ func TestBuildSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantFiles := map[string]string{
-		"index.html": "", "setup/index.html": "", "docs/setup.md": guide, "llms.txt": "Agent instructions\r\n", "assets/css/style.css": "body {}",
+		"index.html": "", "setup/index.html": "", "docs/setup.md": guide, "llms.txt": "Agent instructions\r\n", "docs/google-reader.md": "Reader setup", "assets/css/style.css": "body {}",
 		"media/edition-front-page.png": "edition-front-page.png", "media/edition-desktop.png": "edition-desktop.png", "media/edition-mobile.png": "edition-mobile.png", "media/edition-manage-feeds.png": "edition-manage-feeds.png", "media/edition-custom-topics.png": "edition-custom-topics.png", "media/edition-reader-open.png": "edition-reader-open.png",
 		"media/edition-saved.png": "edition-saved.png",
 	}
