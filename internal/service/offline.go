@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -500,9 +501,66 @@ func (p *topicPosition) locate(entries []streamEntry, offset int) int {
 	return p.start
 }
 
+// OfflineTopics returns a nonempty prefix. A matching version omits only
+// the page body, leaving an explicit result for every position we consumed.
+func (s *StreamService) OfflineTopics(ctx context.Context, library model.OfflineLibrary, ids []int64, versions []string) (*model.OfflineTopics, error) {
+	if versions != nil && len(versions) != len(ids) {
+		return nil, ErrInvalidInput
+	}
+	if err := checkOfflineBatch(ctx, s.db, library, ids); err != nil {
+		return nil, err
+	}
+	out := &model.OfflineTopics{OfflineLibrary: library, Results: []model.OfflineTopicResult{}}
+	header, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	left := OfflineMaxBytes - len(header) - 1
+	for i, id := range ids {
+		// Keep a stable first page independent of its position in the batch.
+		// Reserve space for the library, result envelope and version.
+		page, err := s.offlineTopic(ctx, id, "", OfflineMaxBytes-512)
+		if err != nil {
+			return nil, err
+		}
+		if page.OfflineLibrary != library {
+			return nil, ErrConflict
+		}
+		content, err := json.Marshal(page)
+		if err != nil {
+			return nil, err
+		}
+		r := model.OfflineTopicResult{TopicID: id, Version: fmt.Sprintf("%x", sha256.Sum256(content))}
+		if versions == nil || versions[i] != r.Version {
+			r.Page = page
+		}
+		encoded, err := json.Marshal(r)
+		if err != nil {
+			return nil, err
+		}
+		size := len(encoded)
+		if i > 0 {
+			size++
+		}
+		if size > left {
+			if i == 0 {
+				return nil, errors.New("offline section exceeds reply budget")
+			}
+			break
+		}
+		left -= size
+		out.Results = append(out.Results, r)
+	}
+	return out, nil
+}
+
 // OfflineTopic keeps the web candidate window, ranking and source order.
 // A wire page can end early, so resume after the last item actually sent.
 func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor string) (*model.OfflineTopic, error) {
+	return s.offlineTopic(ctx, id, cursor, OfflineMaxBytes)
+}
+
+func (s *StreamService) offlineTopic(ctx context.Context, id int64, cursor string, budget int) (*model.OfflineTopic, error) {
 	offset, anchor, ok := strings.Cut(cursor, "_")
 	var position topicPosition
 	if ok {
@@ -526,7 +584,7 @@ func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor strin
 	if err != nil {
 		return nil, err
 	}
-	left := OfflineMaxBytes - len(header) - 64 // newline and room for a continuation
+	left := budget - len(header) - 64 // newline and room for a continuation
 	for _, item := range page.Items {
 		entry := model.PaperSection{Kind: "article", Title: item.Headline, Text: item.Snippet, Count: 1}
 		if item.Kind == "cluster" {

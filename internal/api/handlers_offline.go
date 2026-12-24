@@ -39,6 +39,20 @@ func offlineResponse(w http.ResponseWriter, r *http.Request, value any, err erro
 	_, _ = w.Write(b)
 }
 
+func (h *handlers) offlineTopics(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		model.OfflineLibrary
+		IDs           []int64  `json:"topic_ids"`
+		KnownVersions []string `json:"known_versions"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, service.OfflineMaxBytes)
+	if !decodeJSONBody(w, r, &input) {
+		return
+	}
+	pages, err := h.stream.OfflineTopics(r.Context(), input.OfflineLibrary, input.IDs, input.KnownVersions)
+	offlineResponse(w, r, pages, err)
+}
+
 func (h *handlers) offlineTopic(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {

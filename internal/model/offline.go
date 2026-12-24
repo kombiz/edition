@@ -111,3 +111,14 @@ type OfflineTopic struct {
 	Sections   []PaperSection `json:"sections"`
 	NextCursor string         `json:"next_cursor,omitempty"`
 }
+
+type OfflineTopicResult struct {
+	TopicID int64         `json:"topic_id"`
+	Version string        `json:"version"`
+	Page    *OfflineTopic `json:"page,omitempty"`
+}
+
+type OfflineTopics struct {
+	OfflineLibrary
+	Results []OfflineTopicResult `json:"results"`
+}

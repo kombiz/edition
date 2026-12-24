@@ -90,6 +90,18 @@ The `sources` array contains article IDs. For stories the parallel `credits` arr
 
 Briefs include the current `topic_id` when available, `unread_count` (zero if absent) and `is_dimmed` (false if absent). The brief’s `count` describes its editorial inputs. Use the topic ID to open its stream. Names can change.
 
+Use `POST /api/offline/topics` to refresh the first ranked page of up to 16 distinct sections. Send their positive topic IDs in paper order. The optional `known_versions` array needs one string per ID. Use an empty string when there is no usable local copy.
+
+```json
+{"library_id":"lib","generation":"gen","topic_ids":[12,19],"known_versions":["previous-version",""]}
+```
+
+```json
+{"library_id":"lib","generation":"gen","results":[{"topic_id":12,"version":"previous-version"},{"topic_id":19,"version":"new-version","page":{"library_id":"lib","generation":"gen","topic_id":19,"sections":[]}}]}
+```
+
+Results are an ordered, nonempty prefix. If more sections remain, send the unreturned suffix in the next request. The response still fits 64 KiB. The first page reserves room for the batch envelope and always has the same boundary regardless of its position in the request. A version covers the complete rendered page including source credits, images and the continuation cursor. Treat it as opaque. Store the page and version together after verifying both identities. Omitted `page` means reuse the matching local page. An empty `sections` array means replace the previous list. A library or generation mismatch returns `409`. Use the individual route for continuations.
+
 `GET /api/offline/topics/{id}` uses the same ranked unread query as the web topic view. A cluster can appear under multiple topics. The `sections` array contains `story` entries with Markdown and ordered source credits, including clusters without written overviews. An `article` entry carries a snippet and a single source ID. Fetch the article body through the ordinary revalidation and text endpoints. Opening a topic leaves read state alone.
 
 Follow `next_cursor` with `?cursor=...` while present. Keep this value opaque. The cursor identifies the first unseen item so reading earlier articles does not skip the start of the next page. If the item has left the stream, or the saved cursor has only an offset, Edition uses that offset against the current ranking. Each response holds up to one web page within the 64 KiB envelope. An individual item too large to fit alone gets a shortened overview and up to 32 credits. Results reflect current ranking at request time. Bind cached pages to the authenticated library, generation and topic ID. Treat a partial download separately from a complete stream.
