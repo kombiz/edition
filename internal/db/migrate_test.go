@@ -223,7 +223,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"004_prompt_settings.sql", "005_read_it_later.sql", "006_feed_unsubscribe.sql",
 		"007_auth_passkeys_device_codes.sql", "008_social_voices_and_links.sql",
 		"009_feedback_social_integration.sql", "900_tracked_stories.sql",
-		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql", "913_read_story.sql",
+		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql", "913_read_story.sql", "914_karakeep_read_archives.sql",
 	}
 	if len(versions) != len(wantVersions) {
 		t.Fatalf("applied migrations = %v, want %v", versions, wantVersions)
@@ -246,7 +246,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"social_post_attachments", "social_backlink_cache",
 		"social_post_embeddings", "social_post_topics",
 		"schema_migrations", "tracked_stories", "story_ai_enrichment", "subject_follows", "tag_rules", "personal_tags",
-		"story_copies", "story_copy_parts", "story_copy_sends", "pinned_views", "story_copy_fts", "saved_articles_fts", "social_posts_fts",
+		"story_copies", "story_copy_parts", "story_copy_sends", "pinned_views", "karakeep_read_archives", "story_copy_fts", "saved_articles_fts", "social_posts_fts",
 	}
 	for _, table := range tables {
 		if got := queryInt64(t, ctx, d,
