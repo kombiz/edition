@@ -67,6 +67,27 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('runSyncCycle', () => {
+  it('says when the stories could not be kept, and claims none of them', async () => {
+    const store = createMemoryOfflineStore()
+    const fetchFn: SyncFetchFn = async () => jsonResponse({
+      server_time: '2026-11-28T12:00:00Z', full: true, sidebar: makeSidebar(1),
+      clusters: [], articles: [makeArticle(101)], active_cluster_ids: [],
+    } satisfies SyncSnapshot)
+    const apply = vi.spyOn(store, 'applySyncSnapshot').mockResolvedValueOnce(null)
+
+    const failed = await runSyncCycle({ store, fetchFn })
+    expect(failed).toMatchObject({ phase: 'idle', storageFailed: true, syncMeta: null, dataChanged: true })
+    const worked = await runSyncCycle({ store, fetchFn })
+    expect(worked).toMatchObject({ phase: 'idle', storageFailed: false, syncMeta: { articleCount: 1 } })
+
+    // An older library is still there, so it is the one to report.
+    apply.mockResolvedValueOnce(null)
+    const full = await runSyncCycle({ store, fetchFn, forceFull: true })
+    expect(full).toMatchObject({ storageFailed: true, syncMeta: worked.syncMeta })
+    // Sending changes alone stores no stories.
+    expect((await runSyncCycle({ store, fetchFn, flushOnly: true })).storageFailed).toBeUndefined()
+  })
+
   it('pulls a full snapshot on initial sync and then incremental deltas with since cursor', async () => {
     const store = createMemoryOfflineStore()
     const calls: string[] = []

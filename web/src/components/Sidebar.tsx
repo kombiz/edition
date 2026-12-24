@@ -43,6 +43,7 @@ export interface SidebarProps {
   syncMeta?: SyncMeta | null
   syncing?: boolean
   isOffline?: boolean
+  storageFailed?: boolean
   pendingSyncCount?: number
   onSyncNow?: () => void
 }
@@ -156,6 +157,7 @@ export function Sidebar({
   syncMeta = null,
   syncing = false,
   isOffline = false,
+  storageFailed = false,
   pendingSyncCount = 0,
   onSyncNow,
 }: SidebarProps) {
@@ -545,7 +547,9 @@ export function Sidebar({
                               const when = age === 'now' ? 'just now' : `${age} ago`
                               return `${syncMeta.articleCount} offline · ${when}`
                             })()
-                          : 'Syncing offline library...'}
+                          : storageFailed
+                            ? 'Not kept offline'
+                            : 'Syncing offline library...'}
                 </span>
               </span>
               <button

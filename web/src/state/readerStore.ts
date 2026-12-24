@@ -156,6 +156,8 @@ export interface ReaderStore {
   dismissToast: () => void
 
   isOffline: boolean
+  /** True while this browser cannot keep stories for offline reading. */
+  storageFailed: boolean
   pendingSyncCount: number
   syncing: boolean
   syncPhase: SyncPhase
@@ -564,6 +566,8 @@ export function useReaderStore(
     isBrowserOffline() ? 'offline' : 'idle',
   )
   const [syncMeta, setSyncMeta] = useState<SyncMeta | null>(null)
+  // The page and the sync each write stories, and either can fail alone.
+  const [storageFailed, setStorageFailed] = useState({ page: false, sync: false })
 
   const [previousCoverageByKey, setPreviousCoverageByKey] = useState<
     Record<string, PreviousCoverage>
@@ -665,6 +669,13 @@ export function useReaderStore(
     })
   }, [offlineStore])
 
+  useEffect(
+    () => offlineStore.onStoryWrite((kept) => {
+      setStorageFailed((prev) => (prev.page === !kept ? prev : { ...prev, page: !kept }))
+    }),
+    [offlineStore],
+  )
+
   const hydrateFromLocalCorpus = useCallback(
     async (
       streamQuery: StreamQuery,
@@ -740,6 +751,11 @@ export function useReaderStore(
       setPendingSyncCount(status.pendingOutbox)
       if (status.syncMeta !== null || (status.dataChanged && status.phase === 'idle')) {
         setSyncMeta(status.syncMeta)
+      }
+      if (status.storageFailed) {
+        setStorageFailed((prev) => ({ ...prev, sync: true }))
+      } else if (status.storageFailed === false) {
+        setStorageFailed({ page: false, sync: false })
       }
 
       if (status.authExpired) {
@@ -2152,6 +2168,7 @@ export function useReaderStore(
     dismissToast,
 
     isOffline,
+    storageFailed: storageFailed.page || storageFailed.sync,
     pendingSyncCount,
     syncing,
     syncPhase,

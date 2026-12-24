@@ -51,6 +51,42 @@ describe('useReaderStore', () => {
     vi.restoreAllMocks()
   })
 
+  it('says stories cannot be kept until a later write works', async () => {
+    const store = createMemoryOfflineStore()
+    let report: (kept: boolean) => void = () => {}
+    store.onStoryWrite = (listener) => {
+      report = listener
+      return () => {}
+    }
+    const apply = vi.spyOn(store, 'applySyncSnapshot').mockResolvedValue(null)
+    const snapshot: SyncSnapshot = {
+      server_time: '2026-11-28T12:00:00Z', full: true, sidebar: sidebarFixture, clusters: [], articles: [], active_cluster_ids: [],
+    }
+    installFetch(readerRoutes({ 'GET /api/sync': () => jsonResponse(snapshot) }))
+    const { result } = renderHook(() => useReaderStore(store))
+    await waitFor(() => expect(result.current.storageFailed).toBe(true))
+    // One kept page does not bring back the library the sync could not store.
+    act(() => report(true))
+    expect(result.current.storageFailed).toBe(true)
+    apply.mockRestore()
+    await act(() => result.current.syncNow())
+    expect(result.current.storageFailed).toBe(false)
+
+    act(() => report(false))
+    expect(result.current.storageFailed).toBe(true)
+    act(() => report(true))
+    expect(result.current.storageFailed).toBe(false)
+
+    // The last sync worked, but that says nothing about a change that cannot be queued now.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    vi.spyOn(store, 'enqueueMutation').mockImplementation(async (input) => {
+      report(false)
+      return { ...input, key: 'lost', updatedAt: 1 }
+    })
+    await act(() => result.current.toggleSave(20, true))
+    expect(result.current.storageFailed).toBe(true)
+  })
+
   it('TestOptimisticReadAndRollbackOnFailure', async () => {
     let settleRead: { resolve: (response: Response) => void; reject: (error: unknown) => void }
     const readResponse = new Promise<Response>((resolve, reject) => {

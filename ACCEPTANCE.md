@@ -165,7 +165,7 @@ everything again.
   by URL. A tag on a grouped story stays with its articles when the story regroups.
   Tag filters, follows, story copies and exports include your tags. Cleanup keeps
   articles you tagged. Remove a tag from the same place. A tag with no stories leaves
-  the list.
+  the list. Deleting a tagged page you saved by URL updates the counts at once.
 
 ## J10 — Send a story copy to intaked
 
@@ -191,7 +191,8 @@ everything again.
   line is Edition's summary, or a source's own words with its name. A story whose
   feed sent only a link has no line. On a pinned
   view the button says **Remove pin**. A pinned
-  topic stays active when Edition tidies its automatic topics. Pins need a
+  topic stays active when Edition tidies its automatic topics. If a pin cannot be
+  saved or removed, the message names the one that failed. Pins need a
   connection, and a search is not part of a pin. Topic and feed pins work with
   AI tags off.
 
@@ -206,6 +207,17 @@ everything again.
   read, so it does come back. A page that another feed also carries is one story, up
   to 30 days apart. If the feed fails, the message names the site and never shows the
   address, because the address holds a secret.
+
+## J13 — Know when stories cannot be kept offline @smoke
+
+- **Who** A reader whose browser has no room, or does not let Edition store anything.
+- **Start** Open Edition in that browser.
+- **Steps** Read as usual. Later, make room and select **Sync offline library**.
+- **What they see** One short notice says that stories can't be kept for offline
+  reading and that changes made offline may be lost. Reading online works as before.
+  The notice does not repeat, and the reader can dismiss it. The sidebar says **Not
+  kept offline** when there is no earlier offline library. When a sync can keep the
+  stories again, the notice goes away. In normal use there is no notice.
 
 ## Social brief in J4
 

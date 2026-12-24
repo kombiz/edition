@@ -17,6 +17,8 @@ export interface SyncStatus {
   dataChanged: boolean
   error: string | null
   updatedAt: number
+  /** Set only by a sync that tried to store stories: true when they could not be kept. */
+  storageFailed?: boolean
 }
 
 export type SyncFetchFn = (
@@ -337,14 +339,15 @@ export async function runSyncCycle(options: RunSyncOptions): Promise<SyncStatus>
     })
   }
 
-  const nextMeta = await store.applySyncSnapshot(snapshot)
+  const keptMeta = await store.applySyncSnapshot(snapshot)
+  const nextMeta = keptMeta ?? prevMeta
 
   const snapshotChanged =
     snapshot.full ||
     (snapshot.clusters?.length ?? 0) > 0 ||
     (snapshot.articles?.length ?? 0) > 0 ||
-    (prevMeta?.clusterCount ?? -1) !== nextMeta.clusterCount ||
-    (prevMeta?.articleCount ?? -1) !== nextMeta.articleCount
+    (prevMeta?.clusterCount ?? -1) !== (nextMeta?.clusterCount ?? -1) ||
+    (prevMeta?.articleCount ?? -1) !== (nextMeta?.articleCount ?? -1)
 
   if (snapshotChanged) {
     dataChanged = true
@@ -361,6 +364,7 @@ export async function runSyncCycle(options: RunSyncOptions): Promise<SyncStatus>
     authExpired: false,
     dataChanged,
     error: null,
+    storageFailed: keptMeta === null,
   })
 }
 

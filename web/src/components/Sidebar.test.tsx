@@ -357,6 +357,11 @@ describe('Sidebar', () => {
     expect(onSyncNow).toHaveBeenCalledTimes(1)
   })
 
+  it('does not promise an offline library the browser cannot keep', () => {
+    renderSidebar({ onSyncNow: vi.fn(), storageFailed: true })
+    expect(screen.getByTestId('sidebar-sync-status')).toHaveTextContent('Not kept offline')
+  })
+
   it('shows Social Links below Saved only when social_connected is true, displays social_unread, and selects social scope', async () => {
     const user = userEvent.setup()
     const disconnected = renderSidebar({

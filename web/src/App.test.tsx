@@ -622,6 +622,8 @@ function setCardBottom(index: number, bottom: number): void {
 
 beforeEach(() => {
   passkeySupport.supported = false
+  // jsdom has no IndexedDB. Most tests are about a browser that can keep stories.
+  vi.spyOn(defaultOfflineStore, 'onStoryWrite').mockReturnValue(() => {})
 })
 
 afterEach(() => {
@@ -2653,6 +2655,36 @@ describe('App', () => {
     render(<App />)
     expect(await screen.findByText('Saved to Read Later')).toBeInTheDocument()
     expect(window.history.state).toEqual({ unrelated: 'keep-me' })
+  })
+
+  it('says once that stories cannot be kept offline, and only when that is so', async () => {
+    const user = userEvent.setup()
+    let report: (kept: boolean) => void = () => {}
+    vi.spyOn(defaultOfflineStore, 'onStoryWrite').mockImplementation((listener) => {
+      report = listener
+      return () => {}
+    })
+    await renderLoadedApp()
+    expect(screen.queryByTestId('storage-notice')).not.toBeInTheDocument()
+
+    act(() => report(false))
+    expect(screen.getByTestId('storage-notice')).toHaveTextContent(
+      'Stories can’t be kept for offline reading in this browser. You can still read online, but changes you make offline may be lost.',
+    )
+    act(() => report(false))
+    expect(screen.getAllByTestId('storage-notice')).toHaveLength(1)
+    // Without a network, the bar above it must not promise cached stories.
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(screen.getByTestId('offline-status-bar')).toHaveTextContent(/^Offline$/)
+    online.mockRestore()
+    act(() => report(true))
+    expect(screen.queryByTestId('storage-notice')).not.toBeInTheDocument()
+
+    act(() => report(false))
+    await user.click(screen.getByRole('button', { name: 'Dismiss offline reading notice' }))
+    act(() => report(false))
+    expect(screen.queryByTestId('storage-notice')).not.toBeInTheDocument()
   })
 
   it('shows an offline share as pending until reconnecting and saving', async () => {
