@@ -128,7 +128,7 @@ func TestIntakedSendsOnlyTheStory(t *testing.T) {
 	// Sending the same copy again re-delivers under the same source_id and
 	// still sends the frozen copy, not live edits.
 	execSeed(t, d, `UPDATE articles SET extracted_text = 'Corrected report.' WHERE id = ?`, full)
-	if again := sendCopy(t, sender, saved.ID); again.URL != got.URL || again.AnotherCopy || len(intaked.received()) != 2 {
+	if again := sendCopy(t, sender, saved.ID); again.URL != got.URL || again.OlderInIntaked || again.NewerInIntaked || len(intaked.received()) != 2 {
 		t.Errorf("second press = %+v after %d requests", again, len(intaked.received()))
 	}
 	if intaked.received()[1]["source_id"] != body["source_id"] || strings.Contains(intaked.received()[1]["content_text"].(string), "Corrected report.") {
@@ -143,7 +143,7 @@ func TestIntakedUpdatesExistingDocument(t *testing.T) {
 	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
 
 	sent1 := sendCopy(t, sender, first.ID)
-	if sent1.Error != "" || sent1.AnotherCopy || sent1.URL != intaked.URL+"/flow/doc/doc-1" {
+	if sent1.Error != "" || sent1.OlderInIntaked || sent1.NewerInIntaked || sent1.URL != intaked.URL+"/flow/doc/doc-1" {
 		t.Fatalf("first send = %+v", sent1)
 	}
 
@@ -155,16 +155,16 @@ func TestIntakedUpdatesExistingDocument(t *testing.T) {
 	}
 	execSeed(t, d, `UPDATE story_copies SET tags = '["my-private-tag","ai-tag"]' WHERE id = ?`, second.ID)
 
-	// Before sending v2, v2 sees that another copy of the story is in intaked.
+	// Before sending v2, v2 sees that an older copy of the story is in intaked.
 	status2, err := sender.Status(t.Context(), second.ID)
-	if err != nil || status2 == nil || !status2.AnotherCopy || status2.Error != "" || status2.URL != sent1.URL {
+	if err != nil || status2 == nil || !status2.OlderInIntaked || status2.NewerInIntaked || status2.Error != "" || status2.URL != sent1.URL {
 		t.Fatalf("status of v2 before update = %+v, %v", status2, err)
 	}
 
 	// Sending v2 replaces the existing document using the exact same source_id,
 	// without sending notes or tags.
 	sent2 := sendCopy(t, sender, second.ID)
-	if sent2.Error != "" || sent2.AnotherCopy || sent2.URL != sent1.URL {
+	if sent2.Error != "" || sent2.OlderInIntaked || sent2.NewerInIntaked || sent2.URL != sent1.URL {
 		t.Fatalf("update result = %+v", sent2)
 	}
 	reqs := intaked.received()
@@ -181,14 +181,24 @@ func TestIntakedUpdatesExistingDocument(t *testing.T) {
 		}
 	}
 
-	// Now v1 sees that another copy (v2) is in intaked.
+	// Now v1 sees that a newer copy (v2) is in intaked, and sending v1 refuses
+	// to overwrite the newer document (even if v2 is later deleted).
 	status1, err := sender.Status(t.Context(), first.ID)
-	if err != nil || status1 == nil || !status1.AnotherCopy || status1.URL != sent1.URL {
+	if err != nil || status1 == nil || status1.OlderInIntaked || !status1.NewerInIntaked || status1.URL != sent1.URL {
 		t.Fatalf("status of v1 after v2 update = %+v, %v", status1, err)
+	}
+	if kept := sendCopy(t, sender, first.ID); kept.Error != "" || !kept.NewerInIntaked || kept.URL != sent1.URL || len(intaked.received()) != 2 {
+		t.Fatalf("sending older v1 = %+v after %d requests, want no downgrade", kept, len(intaked.received()))
+	}
+	if err := copies.Delete(t.Context(), second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if kept := sendCopy(t, sender, first.ID); !kept.NewerInIntaked || len(intaked.received()) != 2 {
+		t.Fatalf("sending older v1 after deleting v2 = %+v after %d requests", kept, len(intaked.received()))
 	}
 }
 
-// Documents sent before migration 914 had a hash suffix in source_id. Updating
+// Documents sent before this change had a hash suffix in source_id. Updating
 // them with a newer copy (even after the old copy is deleted) must reuse that
 // original source_id so intaked replaces the old document instead of making a
 // second one.
@@ -214,12 +224,12 @@ func TestIntakedUpdatesPreChangeDocument(t *testing.T) {
 	sender := service.NewIntakedSender(d, copies, intaked.URL, "test-key")
 
 	before, err := sender.Status(t.Context(), newer.ID)
-	if err != nil || before == nil || !before.AnotherCopy || before.URL != intaked.URL+"/flow/doc/legacy-doc" {
+	if err != nil || before == nil || !before.OlderInIntaked || before.NewerInIntaked || before.URL != intaked.URL+"/flow/doc/legacy-doc" {
 		t.Fatalf("status before update = %+v, %v", before, err)
 	}
 
 	after := sendCopy(t, sender, newer.ID)
-	if after.Error != "" || after.AnotherCopy || after.URL != intaked.URL+"/flow/doc/legacy-doc" {
+	if after.Error != "" || after.OlderInIntaked || after.NewerInIntaked || after.URL != intaked.URL+"/flow/doc/legacy-doc" {
 		t.Fatalf("after update = %+v", after)
 	}
 	if got := intaked.received()[0]["source_id"]; got != legacySourceID {
@@ -240,18 +250,18 @@ func TestIntakedFailedUpdateKeepsExistingDocument(t *testing.T) {
 	second, _ := saveCopy(t, copies, "cluster", clusterID)
 
 	failed := sendCopy(t, sender, second.ID)
-	if failed.Error == "" || !failed.AnotherCopy || failed.URL != sent1.URL {
+	if failed.Error == "" || !failed.OlderInIntaked || failed.NewerInIntaked || failed.URL != sent1.URL {
 		t.Fatalf("failed update = %+v", failed)
 	}
 	// v1 is still what is in intaked, with no error of its own.
 	status1, err := sender.Status(t.Context(), first.ID)
-	if err != nil || status1 == nil || status1.Error != "" || status1.AnotherCopy || status1.URL != sent1.URL {
+	if err != nil || status1 == nil || status1.Error != "" || status1.OlderInIntaked || status1.NewerInIntaked || status1.URL != sent1.URL {
 		t.Fatalf("v1 after failed v2 update = %+v, %v", status1, err)
 	}
 
 	// Retrying v2 succeeds and replaces the same document.
 	retried := sendCopy(t, sender, second.ID)
-	if retried.Error != "" || retried.AnotherCopy || retried.URL != sent1.URL {
+	if retried.Error != "" || retried.OlderInIntaked || retried.NewerInIntaked || retried.URL != sent1.URL {
 		t.Fatalf("retried update = %+v", retried)
 	}
 	reqs := intaked.received()

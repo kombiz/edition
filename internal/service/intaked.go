@@ -46,13 +46,15 @@ func NewIntakedSender(d *db.DB, copies *StoryCopyService, endpoint, token string
 }
 
 // StoryCopySend describes this copy and the story's document in intaked.
-// When AnotherCopy is true, a different copy of the same story is currently in
-// intaked, and sending this copy replaces that document.
+// OlderInIntaked is true when an older copy of the same story is currently in
+// intaked, so sending this copy replaces it. NewerInIntaked is true when a
+// newer copy is already in intaked, so this older copy will not overwrite it.
 type StoryCopySend struct {
 	URL              string    `json:"url,omitempty"`
 	Error            string    `json:"error,omitempty"`
 	PartlySearchable bool      `json:"partly_searchable,omitempty"`
-	AnotherCopy      bool      `json:"another_copy,omitempty"`
+	OlderInIntaked   bool      `json:"older_in_intaked,omitempty"`
+	NewerInIntaked   bool      `json:"newer_in_intaked,omitempty"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
@@ -81,7 +83,7 @@ func (s *IntakedSender) Status(ctx context.Context, copyID int64) (*StoryCopySen
 		return nil, fmt.Errorf("load send of story copy %d: %w", copyID, err)
 	}
 	hasDoc := docID != ""
-	hasErr := attemptErr != "" && (!hasDoc || attemptUpdated >= docUpdated)
+	hasErr := attemptErr != "" && (!hasDoc || (docCopyID <= copyID && attemptUpdated >= docUpdated))
 	if !hasDoc && !hasErr {
 		return nil, nil
 	}
@@ -89,8 +91,9 @@ func (s *IntakedSender) Status(ctx context.Context, copyID int64) (*StoryCopySen
 	updatedRaw := docUpdated
 	if hasDoc {
 		out.URL = s.endpoint + "/flow/doc/" + url.PathEscape(docID)
-		out.AnotherCopy = docCopyID != copyID
-		out.PartlySearchable = !out.AnotherCopy && docPartly
+		out.OlderInIntaked = docCopyID < copyID
+		out.NewerInIntaked = docCopyID > copyID
+		out.PartlySearchable = docCopyID == copyID && docPartly
 	}
 	if hasErr {
 		out.Error = attemptErr
@@ -106,30 +109,36 @@ func (s *IntakedSender) Status(ctx context.Context, copyID int64) (*StoryCopySen
 	return &out, nil
 }
 
-// Send delivers a copy and records the result. Sending another copy of a story
+// Send delivers a copy and records the result. Sending a newer copy of a story
 // that already arrived replaces its document in intaked, keeping the original
-// source_id so pre-existing documents update in place. A failed delivery is a
-// result, not an error.
+// source_id so pre-existing documents update in place. Sending an older copy
+// when a newer copy is already in intaked returns the current status without
+// overwriting the newer document. A failed delivery is a result, not an error.
 func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend, error) {
 	saved, err := s.copies.Get(ctx, copyID)
 	if err != nil {
 		return nil, err
 	}
 	var sourceID, priorDocUpdated, priorAttemptUpdated string
+	var docCopyID int64
 	err = s.db.QueryRow(ctx, `SELECT
 			COALESCE(d.source_id, ''),
+			COALESCE(d.copy_id, 0),
 			COALESCE(d.updated_at, ''),
 			COALESCE(s.updated_at, '')
 		FROM story_copies c
 		LEFT JOIN story_intaked_documents d ON d.kind = c.kind AND d.target_id = c.target_id
 		LEFT JOIN story_copy_sends s ON s.copy_id = c.id
 		WHERE c.id = ?`, copyID).
-		Scan(&sourceID, &priorDocUpdated, &priorAttemptUpdated)
+		Scan(&sourceID, &docCopyID, &priorDocUpdated, &priorAttemptUpdated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("load intaked state for story copy %d: %w", copyID, err)
+	}
+	if docCopyID > copyID {
+		return s.Status(ctx, copyID)
 	}
 	if sourceID == "" {
 		sourceID = fmt.Sprintf("copy:%s:%d", saved.Kind, saved.TargetID)
@@ -176,12 +185,13 @@ func (s *IntakedSender) record(ctx context.Context, saved *StoryCopy, sourceID, 
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.Exec(ctx, `INSERT INTO story_intaked_documents
 		(kind, target_id, source_id, document_id, copy_id, partly_searchable, updated_at)
-		VALUES (?, ?, ?, ?, (SELECT id FROM story_copies WHERE id = ?), ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (kind, target_id) DO UPDATE SET
 			document_id = excluded.document_id,
 			copy_id = excluded.copy_id,
 			partly_searchable = excluded.partly_searchable,
-			updated_at = excluded.updated_at`,
+			updated_at = excluded.updated_at
+		WHERE excluded.copy_id >= story_intaked_documents.copy_id`,
 		saved.Kind, saved.TargetID, sourceID, documentID, saved.ID, partlySearchable, now); err != nil {
 		return err
 	}

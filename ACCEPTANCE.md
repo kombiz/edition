@@ -176,12 +176,14 @@ everything again.
   Save a newer copy of the same story and select **Update in intaked**.
 - **What they see** **Sent to intaked** with a link to the document. If it did not
   arrive, Edition says why and offers **Try again**. On a newer copy of a story that
-  already arrived, Edition shows **Another copy is in intaked** with a link to the
+  already arrived, Edition shows **An older copy is in intaked** with a link to the
   existing document and offers **Update in intaked**, which replaces that document in
-  place (including documents sent before this change). If updating fails, the existing
-  link stays visible and Edition offers **Try again**. The copy remembers the result.
-  Nothing is sent until the reader asks. Notes and tags never leave Edition. A very
-  long story says that intaked's keyword search can miss the end.
+  place (including documents sent before this change if you still have the copy you
+  sent). An older copy shows **A newer copy is in intaked** with the link and does
+  not overwrite it. If updating fails, the existing link stays visible and Edition
+  offers **Try again**. The copy remembers the result. Nothing is sent until the
+  reader asks. Notes and tags never leave Edition. A very long story says that
+  intaked's keyword search can miss the end.
 
 ## J11 — Pin a view and come back to it
 

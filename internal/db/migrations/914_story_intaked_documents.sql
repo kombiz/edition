@@ -6,7 +6,7 @@ CREATE TABLE story_intaked_documents (
     target_id INTEGER NOT NULL,
     source_id TEXT NOT NULL,
     document_id TEXT NOT NULL,
-    copy_id INTEGER REFERENCES story_copies(id) ON DELETE SET NULL,
+    copy_id INTEGER NOT NULL,
     partly_searchable INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (kind, target_id)

@@ -39,7 +39,8 @@ export interface StoryCopySend {
   url?: string
   error?: string
   partly_searchable?: boolean
-  another_copy?: boolean
+  older_in_intaked?: boolean
+  newer_in_intaked?: boolean
   updated_at: string
 }
 

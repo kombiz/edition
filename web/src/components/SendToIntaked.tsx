@@ -24,7 +24,7 @@ export function SendToIntaked({ copyId, sent, disabled = false, buttonClass, cla
   if (!intaked) return null
 
   const hasDoc = Boolean(result?.url)
-  const current = Boolean(result && !result.error && !result.another_copy)
+  const settled = Boolean(result && !result.error && !result.older_in_intaked)
 
   async function send(): Promise<void> {
     const replacing = Boolean(result?.url)
@@ -32,10 +32,10 @@ export function SendToIntaked({ copyId, sent, disabled = false, buttonClass, cla
     try {
       const next = await apiClient.sendStoryCopy(copyId)
       setOwn(next)
-      setUpdatedHere(replacing && !next.error && !next.another_copy)
+      setUpdatedHere(replacing && !next.error && !next.older_in_intaked && !next.newer_in_intaked)
     } catch {
       setOwn({
-        ...(result?.url ? { url: result.url, another_copy: result.another_copy } : {}),
+        ...(result?.url ? { url: result.url, older_in_intaked: result.older_in_intaked, newer_in_intaked: result.newer_in_intaked } : {}),
         error: 'Edition didn’t answer.',
         updated_at: '',
       })
@@ -59,7 +59,7 @@ export function SendToIntaked({ copyId, sent, disabled = false, buttonClass, cla
 
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${className}`}>
-      {current ? null : (
+      {settled ? null : (
         <button
           type="button"
           disabled={busy || disabled}
@@ -76,9 +76,14 @@ export function SendToIntaked({ copyId, sent, disabled = false, buttonClass, cla
             {hasDoc ? 'Not updated.' : 'Not sent.'} {result.error}
             {link}
           </>
-        ) : result.another_copy ? (
+        ) : result.newer_in_intaked ? (
           <>
-            Another copy is in intaked.
+            A newer copy is in intaked.
+            {link}
+          </>
+        ) : result.older_in_intaked ? (
+          <>
+            An older copy is in intaked.
             {link}
           </>
         ) : (
