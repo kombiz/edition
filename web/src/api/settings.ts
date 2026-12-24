@@ -22,6 +22,7 @@ export interface Features {
   exporters: ('markdown' | 'karakeep' | 'webhook')[]
   karakeep_mode: '' | 'note' | 'list'
   karakeep_archive_read: boolean
+  karakeep_notes: boolean
 }
 
 export interface HealthStatus {

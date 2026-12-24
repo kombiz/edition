@@ -381,6 +381,10 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	if features.IntakedRead {
 		intakedReader = service.NewIntakedReader(d, cfg.IntakedURL)
 	}
+	var karakeepNotes *service.KarakeepNotesReader
+	if features.KarakeepNotes {
+		karakeepNotes = service.NewKarakeepNotesReader(d, cfg.KarakeepURL, cfg.KarakeepAPIKey)
+	}
 
 	handler := api.NewRouter(api.RouterDeps{
 		Auth:                 auth,
@@ -408,6 +412,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		StoryCopies:          storyCopies,
 		Intaked:              intaked,
 		IntakedReader:        intakedReader,
+		KarakeepNotes:        karakeepNotes,
 		Enrichment:           enrichment,
 		Features:             features,
 		OIDC:                 oidcLogin,

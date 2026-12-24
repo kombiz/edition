@@ -36,7 +36,7 @@ func TestOptionalRoutesAndSort(t *testing.T) {
 		t.Fatalf("disabled archive status = %d", got.Code)
 	}
 	if got := get("/api/features"); got.Code != http.StatusOK ||
-		got.Body.String() != "{\"list_view\":false,\"story_copies\":false,\"intaked\":false,\"intaked_read\":false,\"weekly_briefing\":false,\"tag_taxonomy\":false,\"subject_follows\":false,\"followed_updates\":false,\"tracked_updates\":false,\"story_graph\":false,\"ai_headlines\":false,\"ai_tags\":false,\"personal_tags\":false,\"pinned_views\":false,\"social_brief\":false,\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\",\"karakeep_archive_read\":false}\n" {
+		got.Body.String() != "{\"list_view\":false,\"story_copies\":false,\"intaked\":false,\"intaked_read\":false,\"weekly_briefing\":false,\"tag_taxonomy\":false,\"subject_follows\":false,\"followed_updates\":false,\"tracked_updates\":false,\"story_graph\":false,\"ai_headlines\":false,\"ai_tags\":false,\"personal_tags\":false,\"pinned_views\":false,\"social_brief\":false,\"social_most_shared\":false,\"story_archive\":false,\"story_archive_full_text\":false,\"exporters\":[],\"karakeep_mode\":\"\",\"karakeep_archive_read\":false,\"karakeep_notes\":false}\n" {
 		t.Fatalf("disabled features = %d %s", got.Code, got.Body)
 	}
 	if fallback, normal := get("/api/stream?scope=social&sort=shares&window=invalid"), get("/api/stream?scope=social"); fallback.Code != http.StatusOK || fallback.Body.String() != normal.Body.String() {

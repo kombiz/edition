@@ -11,6 +11,10 @@ import (
 	"github.com/obra/edition/internal/db"
 )
 
+// karakeepListFeedPath starts the path of every Karakeep list feed. In those
+// feeds the article GUID is the bookmark ID.
+const karakeepListFeedPath = "/api/v1/rss/lists/"
+
 // readKarakeepFeedsSQL joins the articles of Karakeep list feeds. Its one
 // argument is the address every such feed starts with. CROSS JOIN makes SQLite
 // start from the few matching feeds.
@@ -31,7 +35,7 @@ func NewKarakeepReadArchiver(d *db.DB, endpoint, apiKey string) *KarakeepReadArc
 	return &KarakeepReadArchiver{
 		db:         d,
 		karakeep:   newKarakeepExporter(endpoint, apiKey, ""),
-		feedPrefix: endpoint + "/api/v1/rss/lists/",
+		feedPrefix: endpoint + karakeepListFeedPath,
 	}
 }
 

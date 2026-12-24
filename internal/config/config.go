@@ -64,6 +64,7 @@ type Config struct {
 	FeatureStoryCopies      bool
 	FeatureIntaked          bool
 	FeatureKarakeepReads    bool
+	FeatureKarakeepNotes    bool
 	FeatureSubjectFollows   bool
 	FeatureFollowedUpdates  bool
 	FeatureTrackedUpdates   bool

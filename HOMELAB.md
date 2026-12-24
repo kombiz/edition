@@ -44,6 +44,7 @@ the local bridge.
 | `EDITION_KARAKEEP_API_KEY` | Empty | Supplies the Karakeep credential through Infisical. |
 | `EDITION_KARAKEEP_MODE` | `note` | Saves a living text bookmark. Use `list` to group it with up to 24 source and social link bookmarks per story. |
 | `EDITION_FEATURE_KARAKEEP_ARCHIVE_READ` | `false` | Archives a page in Karakeep after you read it in Edition. Works for pages from a Karakeep list you follow as a feed at `EDITION_KARAKEEP_URL`. Requires the Karakeep address and key. The homelab overlay enables it. |
+| `EDITION_FEATURE_KARAKEEP_NOTES` | `false` | Shows your Karakeep note, tags and highlights on the same page in Edition. Works for pages from a Karakeep list you follow as a feed at `EDITION_KARAKEEP_URL`, and for copies of them in other feeds. Requires the Karakeep address and key. The homelab overlay enables it. |
 | `EDITION_EXPORT_WEBHOOK_URL` | Empty | Posts the JSON dossier to this absolute HTTP(S) URL. |
 | `EDITION_EXPORT_WEBHOOK_SECRET` | Empty | Adds `X-Edition-Signature-256: sha256=<hex>` over the exact JSON body when set. |
 
@@ -51,6 +52,14 @@ the local bridge.
 never waits for it. If Karakeep fails, Edition tries again on the next run. **Mark all
 read** archives nothing. Marking a page unread takes it out of the archive only if
 Edition put it there. Karakeep has no read mark, so the archive is the closest match.
+
+**Notes from Karakeep** are read when you open a page (`GET /api/karakeep/articles/{id}`,
+Karakeep 0.35.0). Edition looks up the bookmark by its ID, so archived pages work too. It
+changes nothing in Karakeep, stores nothing, keeps nothing for offline reading and adds
+nothing to exports. If Karakeep fails, the page still opens and says the notes could not
+be loaded. Karakeep's AI tags are left out. Edition tags the pages of stories you track,
+and Karakeep records those tags as yours. On those pages (tagged `edition-story`) Edition
+hides every tag in its own style, such as `grid-storage`, even if you added it yourself.
 
 Karakeep list mode reuses existing dossier bookmarks and saves the list and link
 IDs in SQLite. Karakeep limits bookmark text to 100,000 UTF-16 code units.

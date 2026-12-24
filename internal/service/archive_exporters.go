@@ -44,8 +44,11 @@ type StoryBundle struct {
 	SourceConnections []SourceConnection `json:"source_connections,omitempty"`
 }
 
+// karakeepStoryTag marks every bookmark Edition tags in Karakeep.
+const karakeepStoryTag = "edition-story"
+
 func (b StoryBundle) exportTags() []string {
-	tags := []string{"edition-story"}
+	tags := []string{karakeepStoryTag}
 	for _, topic := range b.Topics {
 		tags = append(tags, slugifyArchiveTitle(topic))
 	}

@@ -5,6 +5,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 ## 2026-12-23: Pinned views and shared pages
 
 ### Added
+- **Your Karakeep notes beside the page:** When you follow a Karakeep list as a feed, a page you open now shows the note, tags and highlights you made in Karakeep. They stay separate from your tags in Edition, and Edition changes nothing in Karakeep. Tags from Karakeep's AI are left out, and so are tags Edition adds to stories you track. The notes need a connection. Enable it with `EDITION_FEATURE_KARAKEEP_NOTES`.
 - **Search and read intaked documents:** Open Saved and use **Search intaked** to run hybrid, keyword, or semantic searches across intaked sources without adding anything to All Unread. Pick a source to narrow results, open a hit to read its stored text inside Edition, and jump to the original or intaked page. Documents Edition sent to intaked itself are left out. Enable it with `EDITION_FEATURE_INTAKED` and `EDITION_INTAKED_URL`.
 - **Remove a story from intaked:** Select Remove from intaked and confirm to delete a story document you previously sent to intaked, including documents sent before the update change if you still have the copy you sent.
 - **Update a story in intaked:** Save a newer copy of a story you already sent to intaked and select Update in intaked to replace the old document in place, including documents sent before this change if you still have the copy you sent. Your notes and tags still stay in Edition.
