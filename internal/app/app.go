@@ -885,6 +885,14 @@ func (a *App) RunServer(ctx context.Context) error {
 		}()
 	}
 
+	if a.Cfg.Features().KarakeepArchiveRead {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			service.NewKarakeepReadArchiver(a.DB, a.Cfg.KarakeepURL, a.Cfg.KarakeepAPIKey).Run(ctx, time.Minute)
+		}()
+	}
+
 	if a.Cfg.RetentionEnabled() {
 		wg.Add(1)
 		go func() {
