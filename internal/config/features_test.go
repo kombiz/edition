@@ -17,7 +17,7 @@ func TestFeatureDefaults(t *testing.T) {
 	}
 	features := cfg.Features()
 	if cfg.LunaRouteAPIKey != "" || cfg.ArchiveDir != "" || cfg.KarakeepURL != "" ||
-		features.ListView || features.PinnedViews || features.StoryCopies || features.WeeklyBriefing || features.StoryGraph || features.SocialMostShared || features.StoryArchive || features.StoryArchiveFullText ||
+		features.ListView || features.PinnedViews || features.StoryCopies || features.Intaked || features.IntakedRead || features.WeeklyBriefing || features.StoryGraph || features.SocialMostShared || features.StoryArchive || features.StoryArchiveFullText ||
 		features.Exporters == nil || len(features.Exporters) != 0 || features.KarakeepMode != "" {
 		t.Fatal("optional features must be disabled on a stock install")
 	}
@@ -129,6 +129,10 @@ func TestFeatureIntaked(t *testing.T) {
 		}
 		if got := cfg.Features().Intaked; got != (missing == "") {
 			t.Errorf("without %q Intaked = %v", missing, got)
+		}
+		wantRead := missing != "EDITION_FEATURE_INTAKED" && missing != "EDITION_INTAKED_URL"
+		if got := cfg.Features().IntakedRead; got != wantRead {
+			t.Errorf("without %q IntakedRead = %v, want %v", missing, got, wantRead)
 		}
 		if missing == "" && cfg.IntakedURL != "https://intaked.example" {
 			t.Errorf("IntakedURL = %q", cfg.IntakedURL)

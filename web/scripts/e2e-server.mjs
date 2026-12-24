@@ -471,9 +471,138 @@ async function main() {
 
   seedFixtureDB();
 
-  // Stands in for intaked. It refuses each copy once, so a journey can try again.
+  // Stands in for intaked. POST /ingest refuses each copy once so J10 can try
+  // again; read/search routes serve fixture documents (including an edition
+  // source entry that Edition must hide) so J14 can search and read inline.
   const refused = new Set();
+  const intakedIso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  const intakedDocs = [
+    {
+      document_id: "intaked-note-1",
+      source: "notes",
+      title: "Grid battery field notes",
+      url: "https://fixture.invalid/notes/grid-battery",
+      author: "Sam Rivera",
+      published_at: intakedIso(12 * 60),
+      ingested_at: intakedIso(11 * 60),
+      summary: "Overnight reserve stayed steady across three cold nights.",
+      tags: ["grid-storage"],
+      snippet: "Overnight reserve held at 11 percent during the coastal trial.",
+      text: "Full field notes from the coastal battery trial.\n\nOvernight reserve held at 11 percent across three cold nights without backup diesel.",
+    },
+    {
+      document_id: "intaked-perplexity-1",
+      source: "perplexity",
+      title: "Coastal power grid overview",
+      url: "https://fixture.invalid/perplexity/coastal-grid",
+      author: "",
+      published_at: intakedIso(24 * 60),
+      ingested_at: intakedIso(23 * 60),
+      summary: "Regional transmission upgrades finish in spring.",
+      tags: ["energy"],
+      snippet: "Transmission upgrades and battery substations finish in spring.",
+      text: "Regional transmission upgrades and battery substations finish in spring.",
+    },
+    {
+      document_id: "intaked-edition-own-1",
+      source: "edition",
+      title: "Edition sent story copy",
+      url: "https://fixture.invalid/edition/own-copy",
+      author: "",
+      published_at: intakedIso(6 * 60),
+      ingested_at: intakedIso(5 * 60),
+      summary: "Should stay hidden from Edition.",
+      tags: [],
+      snippet: "Overnight reserve from an Edition copy that must stay hidden.",
+      text: "Edition own copy text.",
+    },
+  ];
   const intaked = createServer(async (req, res) => {
+    const json = (status, body) => {
+      res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+    };
+    if (req.method === "GET" && req.url === "/stats") {
+      json(200, {
+        success: true,
+        data: {
+          by_source: [
+            { source: "notes", count: 12, estimated: false },
+            { source: "perplexity", count: 8, estimated: false },
+            { source: "edition", count: 1, estimated: false },
+          ],
+        },
+      });
+      return;
+    }
+    if (req.method === "POST" && req.url === "/search") {
+      let requestBody = "";
+      for await (const chunk of req) requestBody += chunk;
+      const parsed = JSON.parse(requestBody);
+      const needle = String(parsed.query || "").toLowerCase();
+      const sourceFilter = parsed.source ? String(parsed.source) : "";
+      const matches = intakedDocs
+        .filter((doc) => !sourceFilter || doc.source === sourceFilter)
+        .filter((doc) => `${doc.title} ${doc.snippet} ${doc.text}`.toLowerCase().includes(needle))
+        .map((doc) => ({
+          document_id: doc.document_id,
+          canonical_id: `${doc.source}:${doc.document_id}`,
+          title: doc.title,
+          source: doc.source,
+          similarity: 0.92,
+          chunk_text: doc.snippet,
+          snippet_source: parsed.mode || "hybrid",
+          url: doc.url,
+        }));
+      json(200, {
+        success: true,
+        data: { query: parsed.query, mode: parsed.mode || "hybrid", results: matches, count: matches.length },
+      });
+      return;
+    }
+    const recordMatch = req.method === "GET" && req.url?.match(/^\/records\/([^/]+)\/data$/);
+    if (recordMatch) {
+      const id = decodeURIComponent(recordMatch[1]);
+      const doc = intakedDocs.find((entry) => entry.document_id === id);
+      if (!doc) {
+        res.writeHead(404).end();
+        return;
+      }
+      json(200, {
+        success: true,
+        data: {
+          resolved: { document_id: doc.document_id, canonical_id: `${doc.source}:${doc.document_id}`, matched_by: "document_id" },
+          source_capture: {
+            source: doc.source,
+            url: doc.url,
+            author: doc.author,
+            published_at: doc.published_at,
+            ingested_at: doc.ingested_at,
+          },
+          normalized: {
+            title: doc.title,
+            text_bytes: Buffer.byteLength(doc.text, "utf8"),
+            word_count: doc.text.split(/\s+/).filter(Boolean).length,
+            preview: doc.text.slice(0, 1200),
+          },
+          enrichment: { present: Boolean(doc.summary), summary: doc.summary, tags: doc.tags },
+        },
+      });
+      return;
+    }
+    const downloadMatch = req.method === "GET" && req.url?.match(/^\/flow\/doc\/([^/]+)\/download\/stored$/);
+    if (downloadMatch) {
+      const id = decodeURIComponent(downloadMatch[1]);
+      const doc = intakedDocs.find((entry) => entry.document_id === id);
+      if (!doc) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${doc.document_id}-intaked.txt"`,
+      }).end(doc.text);
+      return;
+    }
     let requestBody = "";
     for await (const chunk of req) requestBody += chunk;
     if (req.method !== "POST" || req.url !== "/ingest" || req.headers.authorization !== "Bearer fixture") {
@@ -487,9 +616,9 @@ async function main() {
       return;
     }
     refused.delete(id);
-    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+    json(200, {
       success: true, data: { canonical_id: `edition:${id}`, document_id: "fixture-document", status: "created" },
-    }));
+    });
   });
   await new Promise((resolve) => intaked.listen(0, "127.0.0.1", resolve));
 

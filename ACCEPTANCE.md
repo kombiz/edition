@@ -239,3 +239,14 @@ Open **Settings**, then **Tag review**. See whether review is due, recent tags
 awaiting review, and the saved AI safety rules. Filtering for a broader tag
 includes stories tagged with its narrower subject. A story carrying a saved
 alias displays the standard tag.
+
+## J14 — Search and read intaked documents @smoke
+
+- **Who:** A reader looking up a document stored in intaked from Edition.
+- **Start:** Open **Saved** against the seeded fixture with intaked enabled.
+- **Steps:** Check the **Intaked source** menu, search for a topic across all
+  sources, filter to one source, and open a matching document inline.
+- **What they see:** Non-Edition sources with counts (never `edition`), matching
+  documents with Edition's own sent copies excluded, the full stored text and
+  summary inside Edition with a link to open the document in intaked, zero
+  horizontal overflow on desktop and mobile, and no change to **All Unread**.

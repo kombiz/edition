@@ -4,6 +4,7 @@ import { copiesApi } from './copies'
 import { tagsApi } from './tags'
 import { editionsApi } from './editions'
 import { feedsApi } from './feeds'
+import { intakedApi } from './intaked'
 import { savedApi } from './saved'
 import { settingsApi } from './settings'
 import { socialApi } from './social'
@@ -23,6 +24,7 @@ export const apiClient = {
   ...tagsApi,
   ...editionsApi,
   ...feedsApi,
+  ...intakedApi,
   ...savedApi,
   ...settingsApi,
   ...socialApi,

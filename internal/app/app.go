@@ -377,6 +377,10 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 	if features.Intaked {
 		intaked = service.NewIntakedSender(d, storyCopies, cfg.IntakedURL, cfg.IntakedToken)
 	}
+	var intakedReader *service.IntakedReader
+	if features.IntakedRead {
+		intakedReader = service.NewIntakedReader(d, cfg.IntakedURL)
+	}
 
 	handler := api.NewRouter(api.RouterDeps{
 		Auth:                 auth,
@@ -403,6 +407,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		Archive:              archiveService,
 		StoryCopies:          storyCopies,
 		Intaked:              intaked,
+		IntakedReader:        intakedReader,
 		Enrichment:           enrichment,
 		Features:             features,
 		OIDC:                 oidcLogin,

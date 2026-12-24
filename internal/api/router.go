@@ -45,6 +45,7 @@ type RouterDeps struct {
 	Features             config.Features
 	StoryCopies          *service.StoryCopyService
 	Intaked              *service.IntakedSender
+	IntakedReader        *service.IntakedReader
 	OIDC                 *OIDCLogin
 	SPAFS                fs.FS
 }
@@ -77,6 +78,7 @@ type handlers struct {
 	features             config.Features
 	storyCopies          *service.StoryCopyService
 	intaked              *service.IntakedSender
+	intakedReader        *service.IntakedReader
 }
 
 // NewRouter mounts Edition's JSON API and the SPA fallback on a ServeMux.
@@ -115,6 +117,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		features:             deps.Features,
 		storyCopies:          deps.StoryCopies,
 		intaked:              deps.Intaked,
+		intakedReader:        deps.IntakedReader,
 	}
 	mux := http.NewServeMux()
 
@@ -207,6 +210,11 @@ func NewRouter(deps RouterDeps) http.Handler {
 		if h.intaked != nil {
 			mux.Handle("POST /api/copies/{id}/send", auth.RequireAuth(http.HandlerFunc(h.sendStoryCopy)))
 		}
+	}
+	if h.intakedReader != nil {
+		mux.Handle("GET /api/intaked/sources", auth.RequireAuth(http.HandlerFunc(h.intakedSources)))
+		mux.Handle("GET /api/intaked/search", auth.RequireAuth(http.HandlerFunc(h.intakedSearch)))
+		mux.Handle("GET /api/intaked/documents/{id}", auth.RequireAuth(http.HandlerFunc(h.intakedDocument)))
 	}
 	mux.Handle("POST /api/saved", auth.RequireAuth(http.HandlerFunc(h.saveURL)))
 	mux.Handle("PATCH /api/saved/{id}", auth.RequireAuth(http.HandlerFunc(h.updateSaved)))

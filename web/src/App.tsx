@@ -20,6 +20,7 @@ import { PasskeyPromptModal } from './components/PasskeyPromptModal'
 import { PinViewButton } from './components/PinViewButton'
 import { QuickSwitcher } from './components/QuickSwitcher'
 import { SaveUrlBar } from './components/SaveUrlBar'
+import { IntakedSearch } from './components/IntakedSearch'
 import { StoryCopies } from './components/StoryCopies'
 import { PERSONAL_TAGS_CHANGED } from './components/StoryTags'
 import { SettingsModal, type SettingsTab } from './components/SettingsModal'
@@ -2216,6 +2217,9 @@ function Reader({
                   isOffline={store.isOffline}
                   onSaveUrl={(input) => store.saveUrl(input)}
                 />
+              ) : null}
+              {store.scope === 'saved' && features.intaked_read ? (
+                <IntakedSearch isOffline={store.isOffline} />
               ) : null}
               {(features.subject_follows && activeTopic) || (pinButton && pins.views && !activeTag) ? (
                 <div className="safe-px-stream">

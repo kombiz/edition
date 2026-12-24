@@ -37,7 +37,7 @@ the local bridge.
 | `EDITION_FEATURE_AI_TAGS` | `false` | Adds topic chips to cards and merges AI tags with topics in dossier exports. Click a chip to filter the stream. |
 | `EDITION_ARCHIVE_DIR` | Empty | Writes Markdown dossiers to this path. |
 | `EDITION_ARCHIVE_FULL_TEXT` | `false` | Includes up to 100,000 runes of cleaned text per source in each dossier. The default uses excerpts. |
-| `EDITION_FEATURE_INTAKED` | `false` | Adds **Send to intaked** to story copies. Requires story copies, the address and the key. Turning it off stops all sending. The homelab overlay enables it. |
+| `EDITION_FEATURE_INTAKED` | `false` | Adds **Search intaked** in Saved (needs `EDITION_INTAKED_URL`, no key required) and **Send to intaked** on story copies (also needs story copies and the key). Turning it off disables both. The homelab overlay enables it. |
 | `EDITION_INTAKED_URL` | Empty | The address of intaked. |
 | `EDITION_INTAKED_AUTH_TOKEN` | Empty | Supplies intaked's sending key through Infisical. |
 | `EDITION_KARAKEEP_URL` | Empty | Enables Karakeep export when paired with a key. |
@@ -56,6 +56,12 @@ sends notes or tags. Anyone on the tailnet can read the document in intaked, whi
 needs no login. Edition cannot remove it: deleting the copy here leaves the
 document there. Intaked's keyword search reads the first 250,000 characters, and
 Edition says so when a story is longer.
+
+**Search intaked** queries intaked on demand from Saved (`GET /api/intaked/sources`,
+`GET /api/intaked/search`, `GET /api/intaked/documents/{id}`) without copying
+documents into Edition's SQLite article stream or `All Unread`. It leaves out
+documents with `source: "edition"` and any document ID Edition recorded in
+`story_copy_sends`.
 
 Webhook delivery blocks private addresses by default. `EDITION_ALLOW_PRIVATE_FEEDS=true`
 also allows private webhook receivers. Webhook redirects return a delivery error.
