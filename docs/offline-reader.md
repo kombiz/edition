@@ -92,7 +92,7 @@ Briefs include the current `topic_id` when available, `unread_count` (zero if ab
 
 `GET /api/offline/topics/{id}` uses the same ranked unread query as the web topic view. A cluster can appear under multiple topics. The `sections` array contains `story` entries with Markdown and ordered source credits, including clusters without written overviews. An `article` entry carries a snippet and a single source ID. Fetch the article body through the ordinary revalidation and text endpoints. Opening a topic leaves read state alone.
 
-Follow `next_cursor` with `?cursor=...` while present. Each response holds up to one web page within the 64 KiB envelope. An individual item too large to fit alone gets a shortened overview and up to 32 credits. Results reflect current ranking at request time. Bind cached pages to the authenticated library, generation and topic ID. Treat a partial download separately from a complete stream.
+Follow `next_cursor` with `?cursor=...` while present. Keep this value opaque. The cursor identifies the first unseen item so reading earlier articles does not skip the start of the next page. If the item has left the stream, or the saved cursor has only an offset, Edition uses that offset against the current ranking. Each response holds up to one web page within the 64 KiB envelope. An individual item too large to fit alone gets a shortened overview and up to 32 credits. Results reflect current ranking at request time. Bind cached pages to the authenticated library, generation and topic ID. Treat a partial download separately from a complete stream.
 
 ## Download lead images
 

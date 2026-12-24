@@ -473,10 +473,47 @@ func addPaperCredit(section *model.PaperSection, id int64, url string, credit mo
 	}
 }
 
+// A read can remove items before the next page. Anchor the boundary to
+// the first unseen item, with a numeric position for an expired anchor or
+// a page already on the reader that only recorded an offset.
+type topicPosition struct {
+	kind  string
+	id    int64
+	start int
+}
+
+func topicCursor(offset int, item model.StreamItem) string {
+	return encodeStreamCursor(offset) + "_" + item.Kind + "_" + strconv.FormatInt(item.ID, 10)
+}
+
+func (p *topicPosition) locate(entries []streamEntry, offset int) int {
+	p.start = offset
+	if p.id != 0 {
+		for i := range entries {
+			item := &entries[i].item
+			if item.ID == p.id && item.Kind == p.kind {
+				p.start = i
+				break
+			}
+		}
+	}
+	return p.start
+}
+
 // OfflineTopic keeps the web candidate window, ranking and source order.
 // A wire page can end early, so resume after the last item actually sent.
 func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor string) (*model.OfflineTopic, error) {
-	page, err := s.GetStream(ctx, model.StreamQuery{Scope: "topic", ScopeID: id, Filter: "unread", Sort: "ranked", Cursor: cursor})
+	offset, anchor, ok := strings.Cut(cursor, "_")
+	var position topicPosition
+	if ok {
+		kind, raw, found := strings.Cut(anchor, "_")
+		key, err := strconv.ParseInt(raw, 10, 64)
+		if !found || offset == "" || (kind != "article" && kind != "cluster") || err != nil || key <= 0 {
+			return nil, ErrInvalidInput
+		}
+		position.kind, position.id = kind, key
+	}
+	page, err := s.getStream(ctx, model.StreamQuery{Scope: "topic", ScopeID: id, Filter: "unread", Sort: "ranked", Cursor: offset}, &position)
 	if err != nil {
 		return nil, err
 	}
@@ -509,11 +546,7 @@ func (s *StreamService) OfflineTopic(ctx context.Context, id int64, cursor strin
 			return nil, err
 		}
 		if len(encoded)+1 > left && len(out.Sections) > 0 {
-			offset, err := decodeStreamCursor(cursor)
-			if err != nil {
-				return nil, err
-			}
-			out.NextCursor = encodeStreamCursor(offset + len(out.Sections))
+			out.NextCursor = topicCursor(position.start+len(out.Sections), item)
 			break
 		}
 		// An unusually large cluster still needs a way into its sources.

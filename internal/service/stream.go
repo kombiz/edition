@@ -407,6 +407,10 @@ const streamMaxLimit = 200
 
 // GetStream returns one cursor-paginated page of a reading stream.
 func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*model.StreamPage, error) {
+	return s.getStream(ctx, q, nil)
+}
+
+func (s *StreamService) getStream(ctx context.Context, q model.StreamQuery, position *topicPosition) (*model.StreamPage, error) {
 	if q.Scope != "all" && q.Scope != "topic" && q.Scope != "feed" && q.Scope != "saved" && q.Scope != "social" {
 		return nil, ErrInvalidInput
 	}
@@ -501,9 +505,9 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 		}
 	}
 
-	start := offset
-	if start > len(entries) {
-		start = len(entries)
+	start := min(offset, len(entries))
+	if position != nil {
+		start = position.locate(entries, start)
 	}
 	end := start + limit
 	if end > len(entries) {
@@ -516,6 +520,9 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 	if end < len(entries) {
 		page.HasMore = true
 		page.NextCursor = encodeStreamCursor(end)
+		if position != nil {
+			page.NextCursor = topicCursor(end, entries[end].item)
+		}
 	}
 	if err := s.hydratePageMediaAndVoices(ctx, page.Items); err != nil {
 		return nil, err

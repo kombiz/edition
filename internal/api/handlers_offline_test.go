@@ -480,6 +480,16 @@ func TestOfflineTopicContinueAfterRead(t *testing.T) {
 		t.Fatal("expected first ranked batch")
 	}
 	next := page(first.NextCursor)
+	// A cached offset from the same web ranking remains readable.
+	var web model.StreamPage
+	response := app.request(t, "GET", fmt.Sprintf("/api/stream?scope=topic&id=%d&filter=unread&sort=ranked", topic), "", nil)
+	if err := json.Unmarshal(readAPIResponse(t, response), &web); err != nil {
+		t.Fatal(err)
+	}
+	old := page(web.NextCursor)
+	if len(old.Sections) != 5 || old.Sections[0].Sources[0] != next.Sections[0].Sources[0] {
+		t.Fatal("saved cursor lost the continuation")
+	}
 	app.offlineExec(t, "UPDATE articles SET is_read=1 WHERE id IN (?,?)", first.Sections[0].Sources[0], first.Sections[49].Sources[0])
 	resumed := page(first.NextCursor)
 	if len(resumed.Sections) != len(next.Sections) || resumed.Sections[0].Sources[0] != next.Sections[0].Sources[0] {
