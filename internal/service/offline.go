@@ -390,7 +390,7 @@ func (s *StreamService) OfflinePaper(ctx context.Context) (*model.OfflinePaper, 
 	)
 	SELECT headline,overview_md,article_count,topic,
 		(SELECT json_group_array(json_object('id',id,'outlet',outlet,'title',title,'url',url)) FROM (
-			SELECT a.id,f.title AS outlet,a.title,a.url FROM story_cluster_articles m
+			SELECT a.id,`+feedTitleColumn+` AS outlet,a.title,a.url FROM story_cluster_articles m
 			JOIN articles a ON a.id=m.article_id JOIN feeds f ON f.id=a.feed_id
 			WHERE m.cluster_id=s.id ORDER BY a.id DESC LIMIT 32
 		))

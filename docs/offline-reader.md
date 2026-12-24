@@ -82,7 +82,7 @@ Keep the reader's pending decisions separate from the latest server state. A suc
 
 ## Newspaper
 
-`GET /api/offline/paper` returns the latest published date, a lead summary, topic briefs and recent story overviews in reading order. Stories with a shared topic are consecutive. A cluster appears once under the published topic that covers the most member articles. Total assignment confidence and then editorial order resolve ties. A story with no matching topic has no `topic` field. To give quiet sections space, selection takes the newest story from each topic before the second story from any topic.
+`GET /api/offline/paper` returns the latest published date, a lead summary, topic briefs and recent story overviews in reading order. Stories with a shared topic are consecutive. A cluster appears once under the published topic that covers the most member articles. Total assignment confidence and then editorial order resolve ties. A story with no matching topic has no `topic` field. The candidate window is the 32 latest clusters with overviews. Within that window, selection takes the newest story from each topic before the second story from any topic. Articles from social and manual feeds use the original site name or domain when available.
 
 The `sources` array contains article IDs. For stories the parallel `credits` array contains each member’s `outlet` and `title`. A Markdown destination that matches a member URL becomes `article:<id>` so a reader can open it locally. Only resolve IDs in this story’s source list. The response is limited to 64 KiB. It skips whole sections that do not fit and reserves room for stories. It never requests a generation or changes read status.
 

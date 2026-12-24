@@ -468,6 +468,8 @@ func TestOfflinePaper(t *testing.T) {
 	group := app.seedCluster(t, t.Context(), "Two views", a, b)
 	world := app.seedTopic(t, t.Context(), "world", "World")
 	coast := app.seedTopic(t, t.Context(), "coast", "Coast")
+	app.offlineExec(t, "UPDATE feeds SET kind='social' WHERE id=?", f)
+	app.offlineExec(t, "UPDATE articles SET source_meta=json_object('site_name','Harbor news') WHERE id=?", a)
 	app.assignTopic(t, t.Context(), a, world)
 	app.assignTopic(t, t.Context(), a, coast)
 	app.assignTopic(t, t.Context(), b, coast)
@@ -492,7 +494,7 @@ func TestOfflinePaper(t *testing.T) {
 	s := got.Sections
 	if s[0].Title != "Thursday" || s[0].Text != "*News* today" || s[1].Kind != "topic" || len(s[1].Sources) != 1 || s[1].Sources[0] != a ||
 		s[3].Kind != "story" || s[3].Topic != "Coast" || len(s[3].Sources) != 2 ||
-		len(s[3].Credits) != 2 || s[3].Credits[1].Title != "Harbor report" || s[3].Credits[1].Outlet != "Feed" ||
+		len(s[3].Credits) != 2 || s[3].Credits[1].Title != "Harbor report" || s[3].Credits[1].Outlet != "Harbor news" ||
 		s[3].Sources[1] != a || s[3].Text != fmt.Sprintf("Coverage from the [harbor](article:%d)", a) {
 		t.Fatal("lost briefing or citations")
 	}
