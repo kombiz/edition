@@ -284,10 +284,11 @@ var derivedSQLiteTables = map[string]bool{
 	"social_post_topics":      true, // SQLite-only social topics; Postgres has no source rows
 	"story_copies":            true, // SQLite-only dated story copies (migration 906)
 	"story_copy_sends":        true, // SQLite-only intaked results (migration 911)
-	"story_intaked_documents": true, // SQLite-only per-story intaked document identity (migration 914)
+	"story_intaked_documents": true, // SQLite-only per-story intaked document identity (migration 915)
 	"story_copy_parts":        true, // SQLite-only dated story copies (migration 906)
 	"personal_tags":           true, // SQLite-only reader tags (migration 910)
 	"pinned_views":            true, // SQLite-only pinned views (migration 912)
+	"karakeep_read_archives":  true, // SQLite-only Karakeep archive state (migration 914)
 	"tag_rules":               true, // SQLite-only tag standards (migration 905)
 	"subject_follows":         true, // SQLite-only reading preferences (migration 904)
 	"story_ai_enrichment":     true, // SQLite-only AI story metadata (migration 902)

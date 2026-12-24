@@ -9,6 +9,7 @@ All notable user-facing changes to Edition are documented here. **Settings -> Re
 - **Pin a view:** Open a topic, a feed or a tag, choose the filter and order, and select Pin this view. It waits under Pinned in the sidebar, for example unread stories tagged energy, newest first. A topic you pin stays active when Edition tidies its automatic topics. Enable it with `EDITION_FEATURE_PINNED_VIEWS`.
 - **Why a story matched:** In a list filtered by tag, each story says whether your tag, the AI's tag or its topic put it there. That explains stories found through a narrower tag.
 - **One line per story on phones:** List now shows a line about each story under its headline on phones too.
+- **Read it here, archived in Karakeep:** When you follow a Karakeep list as a feed, a page you read in Edition is archived in Karakeep about a minute later. Mark all read archives nothing. Mark the page unread and it leaves the archive again, unless you archived it yourself. If Karakeep is down, Edition tries again later. Enable it with `EDITION_FEATURE_KARAKEEP_ARCHIVE_READ`.
 - **Know when offline reading is not available:** If your browser is out of space or blocks storage, Edition now says that stories can't be kept for offline reading. Reading online works as before. The notice goes away when stories can be kept again.
 
 ### Changed

@@ -96,6 +96,7 @@ func TestFeatureValidation(t *testing.T) {
 		{"EDITION_EXPORT_WEBHOOK_URL", "ftp://example.org"},
 		{"EDITION_EXPORT_WEBHOOK_URL", "https:///path"},
 		{"EDITION_FEATURE_INTAKED", "sometimes"},
+		{"EDITION_FEATURE_KARAKEEP_ARCHIVE_READ", "sometimes"},
 		{"EDITION_FEATURE_PINNED_VIEWS", "sometimes"},
 		{"EDITION_INTAKED_URL", "intaked.example"},
 		{"EDITION_INTAKED_URL", "https://user:pass@intaked.example"},
@@ -132,6 +133,30 @@ func TestFeatureIntaked(t *testing.T) {
 		}
 		if missing == "" && cfg.IntakedURL != "https://intaked.example" {
 			t.Errorf("IntakedURL = %q", cfg.IntakedURL)
+		}
+	}
+}
+
+// Archiving read pages needs the switch, an address and a key.
+func TestFeatureKarakeepArchiveRead(t *testing.T) {
+	all := map[string]string{
+		"EDITION_FEATURE_KARAKEEP_ARCHIVE_READ": "true",
+		"EDITION_KARAKEEP_URL":                  "https://karakeep.example",
+		"EDITION_KARAKEEP_API_KEY":              "test-key",
+	}
+	for _, missing := range []string{"", "EDITION_FEATURE_KARAKEEP_ARCHIVE_READ", "EDITION_KARAKEEP_URL", "EDITION_KARAKEEP_API_KEY"} {
+		clearEnv(t)
+		for key, value := range all {
+			if key != missing {
+				t.Setenv(key, value)
+			}
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Features().KarakeepArchiveRead; got != (missing == "") {
+			t.Errorf("without %q KarakeepArchiveRead = %v", missing, got)
 		}
 	}
 }

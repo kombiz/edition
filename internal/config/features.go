@@ -28,6 +28,7 @@ type Features struct {
 	StoryArchiveFullText bool     `json:"story_archive_full_text"`
 	Exporters            []string `json:"exporters"`
 	KarakeepMode         string   `json:"karakeep_mode"`
+	KarakeepArchiveRead  bool     `json:"karakeep_archive_read"`
 }
 
 func (c Config) Features() Features {
@@ -47,6 +48,7 @@ func (c Config) Features() Features {
 	if c.KarakeepURL != "" && c.KarakeepAPIKey != "" {
 		features.Exporters = append(features.Exporters, "karakeep")
 		features.KarakeepMode = "note"
+		features.KarakeepArchiveRead = c.FeatureKarakeepReads
 		if c.KarakeepMode == "list" {
 			features.KarakeepMode = "list"
 		}
@@ -76,6 +78,9 @@ func (c *Config) loadFeatures() error {
 		return err
 	}
 	if c.FeatureIntaked, err = boolEnv("EDITION_FEATURE_INTAKED", false); err != nil {
+		return err
+	}
+	if c.FeatureKarakeepReads, err = boolEnv("EDITION_FEATURE_KARAKEEP_ARCHIVE_READ", false); err != nil {
 		return err
 	}
 	if c.FeatureWeeklyBriefing, err = boolEnv("EDITION_FEATURE_WEEKLY_BRIEFING", false); err != nil {
