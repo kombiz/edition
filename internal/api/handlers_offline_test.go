@@ -460,6 +460,33 @@ func TestOfflineDownloadBatch(t *testing.T) {
 	decodeAPIError(t, app.requestJSON(t, "POST", "/api/offline/revalidate", args), 400)
 }
 
+func TestOfflineTopicContinueAfterRead(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	ctx := t.Context()
+	f := app.seedFeed(t, ctx, "https://unit.invalid/rss", "Harbor")
+	topic := app.seedTopic(t, ctx, "harbor", "Harbor")
+	for i := range 55 {
+		a := app.seedArticle(t, ctx, f, fmt.Sprintf("report%d", i), time.Now().Add(-time.Duration(i)*time.Hour), false)
+		app.assignTopic(t, ctx, a, topic)
+	}
+	page := func(cursor string) model.OfflineTopic {
+		t.Helper()
+		var p model.OfflineTopic
+		offlineJSON(t, app.request(t, "GET", fmt.Sprintf("/api/offline/topics/%d?cursor=%s", topic, cursor), "", nil), &p)
+		return p
+	}
+	first := page("")
+	if len(first.Sections) != 50 || first.NextCursor == "" {
+		t.Fatal("expected first ranked batch")
+	}
+	next := page(first.NextCursor)
+	app.offlineExec(t, "UPDATE articles SET is_read=1 WHERE id IN (?,?)", first.Sections[0].Sources[0], first.Sections[49].Sources[0])
+	resumed := page(first.NextCursor)
+	if len(resumed.Sections) != len(next.Sections) || resumed.Sections[0].Sources[0] != next.Sections[0].Sources[0] {
+		t.Fatalf("read decisions moved the boundary, got %d remaining items, want %d", len(resumed.Sections), len(next.Sections))
+	}
+}
+
 func TestOfflineTopic(t *testing.T) {
 	app := newAPITestApp(t, nil)
 	ctx := t.Context()
