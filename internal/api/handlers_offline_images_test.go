@@ -234,3 +234,52 @@ func TestOfflineImage(t *testing.T) {
 		t.Fatal("loading a lead marked its article read")
 	}
 }
+
+func TestOfflineImagePrivateFeed(t *testing.T) {
+	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("private image host received a request")
+	}))
+	defer private.Close()
+	app := newAPITestApp(t, nil)
+	ctx := t.Context()
+	f := app.seedFeed(t, ctx, private.URL+"/feed", "Local")
+	a := app.seedArticle(t, ctx, f, "local", time.Now(), false)
+	topic := app.seedTopic(t, ctx, "local", "Local")
+	app.assignTopic(t, ctx, a, topic)
+	app.offlineExec(t, "UPDATE articles SET content_html=? WHERE id=?", `<img src="`+private.URL+`/lead.png">`, a)
+	var page model.OfflineTopic
+	offlineJSON(t, app.request(t, "GET", fmt.Sprintf("/api/offline/topics/%d", topic), "", nil), &page)
+	if len(page.Sections) != 1 || page.Sections[0].Image == nil {
+		t.Fatal("missing local article lead")
+	}
+	path := fmt.Sprintf("/api/offline/images/%d?version=%s", a, page.Sections[0].Image.Version)
+	decodeAPIError(t, app.request(t, "GET", path, "", nil), 404)
+}
+
+func TestOfflineImagePaperBudget(t *testing.T) {
+	app := newAPITestApp(t, nil)
+	ctx := t.Context()
+	f := app.seedFeed(t, ctx, "https://unit.invalid/rss", "Harbor")
+	a := app.seedArticle(t, ctx, f, "a", time.Now(), false)
+	group := app.seedCluster(t, ctx, "News", a)
+	app.offlineExec(t, "UPDATE story_clusters SET overview_md='A' WHERE id=?", group)
+	paper := func() model.OfflinePaper {
+		t.Helper()
+		var p model.OfflinePaper
+		offlineJSON(t, app.request(t, "GET", "/api/offline/paper", "", nil), &p)
+		return p
+	}
+	encoded, err := json.Marshal(paper())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Leave a few bytes free. Adding an image reference would overflow.
+	app.offlineExec(t, "UPDATE story_clusters SET overview_md=? WHERE id=?", strings.Repeat("x", service.OfflineMaxBytes-len(encoded)-4), group)
+	if len(paper().Sections) != 1 {
+		t.Fatal("expected the story to fit before adding its image")
+	}
+	app.offlineExec(t, "UPDATE articles SET content_html=? WHERE id=?", `<img src="news.png">`, a)
+	if len(paper().Sections) != 0 {
+		t.Fatal("oversized story should be skipped as a unit")
+	}
+}
