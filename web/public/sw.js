@@ -541,13 +541,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Read-only non-auth API responses fall back to last fresh JSON when offline.
-  // Exclude /api/auth/* and /api/settings/* (privacy) and /api/sync
-  // (persisted in IndexedDB instead).
+  // Exclude /api/auth/*, /api/settings/*, /api/social/sources, and /api/intaked/*
+  // (privacy / online-only) and /api/sync (persisted in IndexedDB instead).
   if (
     url.pathname.startsWith('/api/') &&
     !url.pathname.startsWith('/api/auth/') &&
     !url.pathname.startsWith('/api/settings/') &&
     !url.pathname.startsWith('/api/social/sources') &&
+    !url.pathname.startsWith('/api/intaked/') &&
     url.pathname !== '/api/sync' &&
     url.pathname !== '/api/health' &&
     url.pathname !== '/api/feeds/opml'

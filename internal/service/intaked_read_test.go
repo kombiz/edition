@@ -104,15 +104,13 @@ func TestIntakedReaderSearchFiltersEditionAndDedupes(t *testing.T) {
 	}
 }
 
-func TestIntakedReaderSearchValidationAndKeywordFallback(t *testing.T) {
+func TestIntakedReaderSearchValidationAndErrors(t *testing.T) {
 	d := db.NewTestDB(t)
-	var modes []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Mode string `json:"mode"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		modes = append(modes, body.Mode)
 		if body.Mode != "keyword" {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":"semantic search is disabled"}`))
@@ -143,18 +141,12 @@ func TestIntakedReaderSearchValidationAndKeywordFallback(t *testing.T) {
 		})
 	}
 
-	// Default mode falls back cleanly to keyword when semantic is off.
-	resp, err := reader.Search(context.Background(), "grid", "notes", "", 5)
-	if err != nil {
-		t.Fatalf("default mode fallback err = %v", err)
-	}
-	if resp.Mode != "keyword" || len(modes) != 2 || modes[0] != "hybrid" || modes[1] != "keyword" {
-		t.Fatalf("fallback modes = %v, resp.Mode = %q", modes, resp.Mode)
-	}
-
-	// Explicit semantic stays honest instead of silently downgrading.
 	if _, err := reader.Search(context.Background(), "grid", "notes", "semantic", 5); !errors.Is(err, service.ErrUnavailable) {
-		t.Fatalf("explicit semantic err = %v, want ErrUnavailable", err)
+		t.Fatalf("rejected semantic err = %v, want ErrUnavailable", err)
+	}
+	resp, err := reader.Search(context.Background(), "grid", "notes", "keyword", 5)
+	if err != nil || resp.Mode != "keyword" {
+		t.Fatalf("keyword search = %+v, %v", resp, err)
 	}
 }
 

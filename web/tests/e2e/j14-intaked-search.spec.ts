@@ -4,7 +4,8 @@ test("J14 — Search and read intaked documents @smoke", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Top Stories" })).toBeVisible();
 
-  const unreadBefore = await page.getByTestId("scope-all").textContent();
+  await expect(page.getByTestId("scope-all")).not.toHaveText(/ 0$/);
+  const unreadBefore = (await page.getByTestId("scope-all").textContent())!;
   await page.keyboard.press("g");
   await page.keyboard.press("s");
 
@@ -42,5 +43,5 @@ test("J14 — Search and read intaked documents @smoke", async ({ page }) => {
   }
 
   // Searching and reading intaked leaves All Unread untouched.
-  expect(await page.getByTestId("scope-all").textContent()).toBe(unreadBefore);
+  await expect(page.getByTestId("scope-all")).toHaveText(unreadBefore);
 });

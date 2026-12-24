@@ -18,14 +18,14 @@ import (
 )
 
 const (
-	intakedReadTimeout      = 20 * time.Second
-	intakedSearchDefault    = 20
-	intakedSearchMax        = 50
-	intakedStatsMaxBytes    = 1 << 20
-	intakedSearchMaxBytes   = 4 << 20
-	intakedRecordMaxBytes   = 4 << 20
-	intakedStoredTextMax    = 256 << 10
-	intakedSourceSelf       = "edition"
+	intakedReadTimeout    = 20 * time.Second
+	intakedSearchDefault  = 20
+	intakedSearchMax      = 50
+	intakedStatsMaxBytes  = 1 << 20
+	intakedSearchMaxBytes = 4 << 20
+	intakedRecordMaxBytes = 4 << 20
+	intakedStoredTextMax  = 256 << 10
+	intakedSourceSelf     = "edition"
 )
 
 // IntakedReader searches and reads documents from intaked without storing them
@@ -142,11 +142,10 @@ func (r *IntakedReader) Search(ctx context.Context, query, source, mode string, 
 	if strings.EqualFold(source, intakedSourceSelf) {
 		return nil, ErrInvalidInput
 	}
-	explicitMode := strings.ToLower(strings.TrimSpace(mode))
-	effectiveMode := explicitMode
-	switch explicitMode {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	switch mode {
 	case "":
-		effectiveMode = "hybrid"
+		mode = "hybrid"
 	case "hybrid", "keyword", "semantic":
 	default:
 		return nil, ErrInvalidInput
@@ -167,17 +166,9 @@ func (r *IntakedReader) Search(ctx context.Context, query, source, mode string, 
 		fetchLimit = min(intakedSearchMax, limit+10)
 	}
 
-	rawHits, actualMode, status, err := r.postSearch(ctx, query, source, effectiveMode, fetchLimit)
+	rawHits, actualMode, status, err := r.postSearch(ctx, query, source, mode, fetchLimit)
 	if err != nil {
 		return nil, err
-	}
-	// If the caller did not force a mode and intaked has semantic search turned
-	// off (HTTP 400 on hybrid), fall back once to keyword.
-	if status == http.StatusBadRequest && explicitMode == "" && effectiveMode == "hybrid" {
-		rawHits, actualMode, status, err = r.postSearch(ctx, query, source, "keyword", fetchLimit)
-		if err != nil {
-			return nil, err
-		}
 	}
 	if status != http.StatusOK {
 		return nil, ErrUnavailable
@@ -218,7 +209,7 @@ func (r *IntakedReader) Search(ctx context.Context, query, source, mode string, 
 	}
 
 	if actualMode == "" {
-		actualMode = effectiveMode
+		actualMode = mode
 	}
 	return &IntakedSearchResponse{
 		Query:  query,
