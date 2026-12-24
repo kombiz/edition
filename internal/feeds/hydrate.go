@@ -65,17 +65,17 @@ func (h *Hydrator) TargetURL(articleURL string, linkedURLs []string) string {
 // reported. Every attempt updates state_updated_at and records or clears
 // source_meta.extraction_error. Manual-feed bookmarks also gain their
 // extracted site metadata and, when the stored title was a fallback, a real
-// title and byline.
+// title and byline. A feed entry titled with its own address gains a title too.
 func (h *Hydrator) HydrateArticle(ctx context.Context, articleID int64) error {
-	var feedKind, articleURL string
+	var feedKind, articleURL, storedTitle string
 	var linkedURLs []string
 	err := h.db.QueryRow(ctx, `
-		SELECT f.kind, a.url, a.linked_urls
+		SELECT f.kind, a.url, a.title, a.linked_urls
 		FROM articles a
 		JOIN feeds f ON f.id = a.feed_id
 		WHERE a.id = ?`,
 		articleID,
-	).Scan(&feedKind, &articleURL, db.ScanStringSlice(&linkedURLs))
+	).Scan(&feedKind, &articleURL, &storedTitle, db.ScanStringSlice(&linkedURLs))
 	if err != nil {
 		if errors.Is(err, db.ErrNoRows) {
 			return fmt.Errorf("article %d not found: %w", articleID, err)
@@ -133,6 +133,9 @@ func (h *Hydrator) HydrateArticle(ctx context.Context, articleID int64) error {
 				meta["title_source"] = "extracted"
 				title, author = extracted.Title, extracted.Author
 			}
+		} else if extracted.TitleSource == "extracted" && storedTitle == articleURL {
+			// Karakeep sends the address when it could not read a title.
+			title = extracted.Title
 		}
 	} else {
 		meta["extraction_error"] = extracted.ErrorMessage

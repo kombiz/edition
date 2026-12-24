@@ -207,6 +207,13 @@ everything again.
   read, so it does come back. A page that another feed also carries is one story, up
   to 30 days apart. If the feed fails, the message names the site and never shows the
   address, because the address holds a secret.
+- **Videos and social posts** A shared YouTube or Vimeo video shows its name, its maker
+  and a picture that opens the video. A shared X, Bluesky or Reddit post shows what the
+  site publishes about it, such as the words of the post. Karakeep's feed carries only a
+  title, a link and a date, so Edition asks the site itself. A link that arrived without
+  a title gets one. If the video or post is gone, the story keeps its title and link and
+  never shows the site's footer or a robot check. `internal/feeds/embed_test.go` covers
+  this without calling the sites.
 
 ## J13 — Know when stories cannot be kept offline @smoke
 

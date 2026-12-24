@@ -70,6 +70,9 @@ func ExtractFromURL(ctx context.Context, client *http.Client, rawURL string) Ext
 		client = http.DefaultClient
 	}
 	page := baseExtractedPage(parsedTarget)
+	if endpoint := embedEndpoint(target); endpoint != "" {
+		return extractEmbed(ctx, client, endpoint, page)
+	}
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
