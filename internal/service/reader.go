@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+
+	"github.com/obra/edition/internal/db"
+	"github.com/obra/edition/internal/model"
 )
 
 // ReaderQuery lists individual posts, including every member of a story.
@@ -59,4 +62,51 @@ func (s *StreamService) ReaderIDs(ctx context.Context, q ReaderQuery) ([]int64, 
 		ids = append(ids, id)
 	}
 	return ids, false, rows.Err()
+}
+
+// ReaderArticles fetches a single Reader client batch. A post pruned between
+// listing and download simply falls out of the response.
+func (s *StreamService) ReaderArticles(ctx context.Context, ids []int64) ([]model.Article, error) {
+	rows, err := s.db.Query(ctx, articleSelectSQL+`
+        JOIN json_each(?) batch ON a.id=batch.value
+        WHERE a.is_saved OR (`+readerSubscription+`)
+        ORDER BY batch.key`, db.JSONInt64s(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []model.Article
+	for rows.Next() {
+		a, err := scanArticle(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, a)
+	}
+	return items, rows.Err()
+}
+
+// SetReaderState applies a single Reader tag operation. Scope the write in
+// the statement itself. A stale tag on a pruned or unsubscribed post is
+// harmless, and an unstar can never invoke manual bookmark deletion.
+func (s *MutationService) SetReaderState(ctx context.Context, ids []int64, state string, value bool) error {
+	var fields string
+	switch state {
+	case "read":
+		fields = "is_read = ?, read_at = ?"
+	case "saved":
+		fields = "is_saved = ?, saved_at = ?"
+	default:
+		return ErrInvalidInput
+	}
+	now := db.Now()
+	var at any
+	if value {
+		at = now
+	}
+	_, err := s.db.Exec(ctx, `UPDATE articles SET `+fields+`, state_updated_at = ?
+        WHERE id IN (SELECT value FROM json_each(?))
+          AND feed_id IN (SELECT f.id FROM feeds f WHERE `+readerSubscription+`)`,
+		value, at, now, db.JSONInt64s(ids))
+	return err
 }
