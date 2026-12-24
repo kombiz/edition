@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -112,5 +113,31 @@ func TestOfflineTopics(t *testing.T) {
 	mixed := batch(ids, []string{one[0].Version, ""})
 	if len(mixed) != 2 || mixed[0].Page != nil || mixed[1].Page == nil {
 		t.Fatal("unchanged entry should leave room for the second section")
+	}
+
+	// Large readers can take both changes in one reply, with identical page boundaries.
+	wide := func(limit int) *http.Response {
+		return app.requestJSON(t, "POST", "/api/offline/topics", map[string]any{
+			"library_id": identity.LibraryID, "generation": identity.Generation,
+			"topic_ids": ids, "max_bytes": limit,
+		})
+	}
+	for _, limit := range []int{-1, 65535, 262145} {
+		resp := wide(limit)
+		readAPIResponse(t, resp)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("accepted budget %d", limit)
+		}
+	}
+	resp := wide(256 * 1024)
+	body := readAPIResponse(t, resp)
+	var both model.OfflineTopics
+	if resp.StatusCode != 200 || len(body) <= 65536 || len(body) > 256*1024 || json.Unmarshal(body, &both) != nil || len(both.Results) != 2 {
+		t.Fatalf("expected both full pages, status %d, %d bytes", resp.StatusCode, len(body))
+	}
+	for i, v := range []string{one[0].Version, two[0].Version} {
+		if both.Results[i].Page == nil || both.Results[i].Version != v {
+			t.Fatalf("page %d depends on response capacity", i)
+		}
 	}
 }

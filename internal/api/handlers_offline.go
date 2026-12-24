@@ -12,13 +12,17 @@ import (
 )
 
 func offlineResponse(w http.ResponseWriter, r *http.Request, value any, err error) {
+	offlineResponseLimit(w, r, value, err, service.OfflineMaxBytes)
+}
+
+func offlineResponseLimit(w http.ResponseWriter, r *http.Request, value any, err error, limit int) {
 	w.Header().Set("Cache-Control", "no-store")
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
 	b, err := json.Marshal(value)
-	if err != nil || len(b)+1 > service.OfflineMaxBytes {
+	if err != nil || len(b)+1 > limit {
 		WriteError(w, http.StatusInternalServerError, "invalid offline response")
 		return
 	}
@@ -44,13 +48,17 @@ func (h *handlers) offlineTopics(w http.ResponseWriter, r *http.Request) {
 		model.OfflineLibrary
 		IDs           []int64  `json:"topic_ids"`
 		KnownVersions []string `json:"known_versions"`
+		MaxBytes      int      `json:"max_bytes"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, service.OfflineMaxBytes)
 	if !decodeJSONBody(w, r, &input) {
 		return
 	}
-	pages, err := h.stream.OfflineTopics(r.Context(), input.OfflineLibrary, input.IDs, input.KnownVersions)
-	offlineResponse(w, r, pages, err)
+	if input.MaxBytes == 0 {
+		input.MaxBytes = service.OfflineMaxBytes
+	}
+	pages, err := h.stream.OfflineTopics(r.Context(), input.OfflineLibrary, input.IDs, input.KnownVersions, input.MaxBytes)
+	offlineResponseLimit(w, r, pages, err, input.MaxBytes)
 }
 
 func (h *handlers) offlineTopic(w http.ResponseWriter, r *http.Request) {

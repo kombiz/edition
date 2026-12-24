@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	OfflineMaxBytes = 64 * 1024
-	offlineBatch    = 16
-	offlineChunk    = 10 * 1024 // Even a six-byte JSON escape per byte fits.
+	OfflineMaxBytes       = 64 * 1024
+	OfflineTopicsMaxBytes = 4 * OfflineMaxBytes
+	offlineBatch          = 16
+	offlineChunk          = 10 * 1024 // Even a six-byte JSON escape per byte fits.
 )
 
 func offlineLibrary(ctx context.Context, q db.Querier) (model.OfflineLibrary, int64, error) {
@@ -503,7 +504,10 @@ func (p *topicPosition) locate(entries []streamEntry, offset int) int {
 
 // OfflineTopics returns a nonempty prefix. A matching version omits only
 // the page body, leaving an explicit result for every position we consumed.
-func (s *StreamService) OfflineTopics(ctx context.Context, library model.OfflineLibrary, ids []int64, versions []string) (*model.OfflineTopics, error) {
+func (s *StreamService) OfflineTopics(ctx context.Context, library model.OfflineLibrary, ids []int64, versions []string, maxBytes int) (*model.OfflineTopics, error) {
+	if maxBytes < OfflineMaxBytes || maxBytes > OfflineTopicsMaxBytes {
+		return nil, ErrInvalidInput
+	}
 	if versions != nil && len(versions) != len(ids) {
 		return nil, ErrInvalidInput
 	}
@@ -515,7 +519,7 @@ func (s *StreamService) OfflineTopics(ctx context.Context, library model.Offline
 	if err != nil {
 		return nil, err
 	}
-	left := OfflineMaxBytes - len(header) - 1
+	left := maxBytes - len(header) - 1
 	for i, id := range ids {
 		// Keep a stable first page independent of its position in the batch.
 		// Reserve space for the library, result envelope and version.

@@ -1,6 +1,6 @@
 # Offline reader API
 
-Use these endpoints when a device has a bounded local cache. All routes use Edition’s normal API authentication. Send the device’s bearer token over a protected connection. Keep the token off removable media. Successful responses are UTF-8 JSON, at most 65,536 bytes including the final newline. Send JSON request bodies no larger than 65,536 bytes.
+Use these endpoints when a device has a bounded local cache. All routes use Edition’s normal API authentication. Send the device’s bearer token over a protected connection. Keep the token off removable media. Successful responses are UTF-8 JSON, normally at most 65,536 bytes including the final newline. Only the section batch route supports a larger reply by request. Send JSON request bodies no larger than 65,536 bytes.
 
 ## Scan the library
 
@@ -100,7 +100,7 @@ Use `POST /api/offline/topics` to refresh the first ranked page of up to 16 dist
 {"library_id":"lib","generation":"gen","results":[{"topic_id":12,"version":"previous-version"},{"topic_id":19,"version":"new-version","page":{"library_id":"lib","generation":"gen","topic_id":19,"sections":[]}}]}
 ```
 
-Results are an ordered, nonempty prefix. If more sections remain, send the unreturned suffix in the next request. The response still fits 64 KiB. The first page reserves room for the batch envelope and always has the same boundary regardless of its position in the request. A version covers the complete rendered page including source credits, images and the continuation cursor. Treat it as opaque. Store the page and version together after verifying both identities. Omitted `page` means reuse the matching local page. An empty `sections` array means replace the previous list. A library or generation mismatch returns `409`. Use the individual route for continuations.
+Results are an ordered, nonempty prefix. If more sections remain, send the unreturned suffix in the next request. The decoded reply fits 64 KiB by default. To combine several large changes, set `max_bytes` between 65,536 and 262,144 inclusive. An omitted or zero value selects the default. Each individual page still fits 64 KiB. The first page reserves room for the batch envelope and always has the same boundary regardless of its position in the request. A version covers the complete rendered page including source credits, images and the continuation cursor. Treat it as opaque. Store the page and version together after verifying both identities. Omitted `page` means reuse the matching local page. An empty `sections` array means replace the previous list. A library or generation mismatch returns `409`. Use the individual route for continuations.
 
 `GET /api/offline/topics/{id}` uses the same ranked unread query as the web topic view. A cluster can appear under multiple topics. The `sections` array contains `story` entries with Markdown and ordered source credits, including clusters without written overviews. An `article` entry carries a snippet and a single source ID. Fetch the article body through the ordinary revalidation and text endpoints. Opening a topic leaves read state alone.
 
