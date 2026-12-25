@@ -77,6 +77,9 @@ type StoryCopyPart struct {
 	QuotedAuthor string     `json:"quoted_author,omitempty"`
 	QuotedText   string     `json:"quoted_text,omitempty"`
 	QuotedURL    string     `json:"quoted_url,omitempty"`
+
+	// fromKarakeep marks a live source from a Karakeep list. Copies do not keep it.
+	fromKarakeep bool
 }
 
 // Save copies the story as it is now. When its sources and reactions match the
@@ -117,7 +120,7 @@ func (s *StoryCopyService) collect(ctx context.Context, kind string, id int64) (
 	}
 
 	rows, err := s.db.Query(ctx, `SELECT a.title, a.url, `+feedTitleColumn+`, COALESCE(a.author, ''), a.published_at,
-		COALESCE(a.extracted_text, ''), COALESCE(a.content_text, '')
+		COALESCE(a.extracted_text, ''), COALESCE(a.content_text, ''), instr(f.url, '`+karakeepListFeedPath+`') > 0
 		FROM articles a JOIN feeds f ON f.id = a.feed_id
 		WHERE `+members+` ORDER BY a.published_at DESC, a.id DESC`, id)
 	if err != nil {
@@ -128,7 +131,7 @@ func (s *StoryCopyService) collect(ctx context.Context, kind string, id int64) (
 		var part StoryCopyPart
 		var pageText, feedText string
 		if err := rows.Scan(&part.Title, &part.URL, &part.Publisher, &part.Author, db.ScanNullTime(&part.PublishedAt),
-			&pageText, &feedText); err != nil {
+			&pageText, &feedText, &part.fromKarakeep); err != nil {
 			return nil, err
 		}
 		part.Kept, part.Body = "link", ""

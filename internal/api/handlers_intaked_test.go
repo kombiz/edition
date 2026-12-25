@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/obra/edition/internal/api"
+	"github.com/obra/edition/internal/config"
 	"github.com/obra/edition/internal/db"
 	"github.com/obra/edition/internal/service"
 )
@@ -107,6 +109,37 @@ func TestIntakedReadRoutes(t *testing.T) {
 		authed.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("unauthed GET %s = %d, want 401", path, w.Code)
+		}
+	}
+}
+
+func TestIntakedSettingsRoute(t *testing.T) {
+	d := db.NewTestDB(t)
+	deps := api.RouterDeps{Stream: service.NewStreamService(d), StoryCopies: service.NewStoryCopyService(d, config.Features{})}
+	call := func(method, body string) (int, string) {
+		w := httptest.NewRecorder()
+		api.NewRouter(deps).ServeHTTP(w, httptest.NewRequest(method, "/api/settings/intaked", strings.NewReader(body)))
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	if code, _ := call(http.MethodGet, ""); code != http.StatusNotFound {
+		t.Fatalf("without intaked = %d, want 404", code)
+	}
+	deps.Features = config.Config{FeatureStoryCopies: true, FeatureStoryArchive: true}.Features()
+	deps.Intaked = service.NewIntakedSender(d, deps.StoryCopies, "http://intaked.invalid", "test-key")
+	for _, step := range []struct {
+		method, body string
+		code         int
+		want         string
+	}{
+		{http.MethodGet, "", http.StatusOK, `{"auto_send":false}`},
+		{http.MethodPut, `{"auto_send":true}`, http.StatusOK, `{"auto_send":true}`},
+		{http.MethodPut, `nonsense`, http.StatusBadRequest, ""},
+		{http.MethodGet, "", http.StatusOK, `{"auto_send":true}`},
+		{http.MethodPut, `{"auto_send":false}`, http.StatusOK, `{"auto_send":false}`},
+		{http.MethodGet, "", http.StatusOK, `{"auto_send":false}`},
+	} {
+		if code, body := call(step.method, step.body); code != step.code || (step.want != "" && body != step.want) {
+			t.Errorf("%s %s = %d %s, want %d %s", step.method, step.body, code, body, step.code, step.want)
 		}
 	}
 }

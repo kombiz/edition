@@ -102,6 +102,7 @@ type App struct {
 	PromptService    *service.PromptService
 	Social           *service.SocialService
 	Archive          *service.ArchiveService
+	Intaked          *service.IntakedSender
 	Enrichment       *service.EnrichmentService
 	Saved            *service.SavedService
 	Retention        *service.RetentionService
@@ -443,6 +444,7 @@ func New(ctx context.Context, cfg config.Config, opts ...Option) (*App, error) {
 		PromptService:    promptService,
 		Social:           socialService,
 		Archive:          archiveService,
+		Intaked:          intaked,
 		Enrichment:       enrichment,
 		Saved:            savedService,
 		Retention:        retentionService,
@@ -892,6 +894,14 @@ func (a *App) RunServer(ctx context.Context) error {
 		go func() {
 			defer wg.Done()
 			a.Archive.RunLoop(ctx, 15*time.Minute)
+		}()
+	}
+
+	if a.Intaked != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.Intaked.RunAutoSend(ctx, 5*time.Minute)
 		}()
 	}
 

@@ -186,7 +186,10 @@ everything again.
   document in intaked; if removal fails, the link stays visible, and once intaked
   confirms removal Edition shows **Removed from intaked** and offers **Send to
   intaked** again. The copy remembers the result. Nothing is sent until the reader
-  asks. Notes and tags never leave Edition. A very long story says that intaked's
+  asks, or turns on **Send stories you track to intaked** in **Settings**, **Capture**.
+  That switch starts off and says that anyone on the tailnet can read what is sent.
+  With it on, tracked stories are sent and updated without adding copies to **Saved**,
+  and a story the reader removed from intaked is not sent automatically again. Notes and tags never leave Edition. A very long story says that intaked's
   keyword search can miss the end.
 
 ## J11 — Pin a view and come back to it

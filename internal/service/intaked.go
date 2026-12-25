@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -27,7 +28,8 @@ const (
 	intakedTimeout = 45 * time.Second
 )
 
-// IntakedSender sends one story copy to intaked when the reader asks for it.
+// IntakedSender sends one story copy to intaked when the reader asks for it. If
+// the reader turns it on, it also keeps tracked stories there (intaked_auto.go).
 type IntakedSender struct {
 	db         *db.DB
 	copies     *StoryCopyService
@@ -35,6 +37,7 @@ type IntakedSender struct {
 	token      string
 	client     *http.Client
 	retryDelay time.Duration
+	locks      sync.Map // One *sync.RWMutex per story.
 }
 
 func NewIntakedSender(d *db.DB, copies *StoryCopyService, endpoint, token string) *IntakedSender {
@@ -127,9 +130,13 @@ func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend,
 	if err != nil {
 		return nil, err
 	}
-	var sourceID, priorDocUpdated, priorAttemptUpdated string
+	lock := s.storyLock(saved.Kind, saved.TargetID)
+	lock.RLock()
+	defer lock.RUnlock()
+	var sourceID, evidenceHash, priorDocUpdated, priorAttemptUpdated string
 	var docCopyID int64
 	err = s.db.QueryRow(ctx, `SELECT
+			c.evidence_hash,
 			COALESCE(d.source_id, ''),
 			COALESCE(d.copy_id, 0),
 			COALESCE(d.updated_at, ''),
@@ -138,7 +145,7 @@ func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend,
 		LEFT JOIN story_intaked_documents d ON d.kind = c.kind AND d.target_id = c.target_id
 		LEFT JOIN story_copy_sends s ON s.copy_id = c.id
 		WHERE c.id = ?`, copyID).
-		Scan(&sourceID, &docCopyID, &priorDocUpdated, &priorAttemptUpdated)
+		Scan(&evidenceHash, &sourceID, &docCopyID, &priorDocUpdated, &priorAttemptUpdated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -149,7 +156,7 @@ func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend,
 		return s.Status(ctx, copyID)
 	}
 	if sourceID == "" {
-		sourceID = fmt.Sprintf("copy:%s:%d", saved.Kind, saved.TargetID)
+		sourceID = newIntakedSourceID(saved.Kind, saved.TargetID)
 	}
 
 	// Finish and record the result even if the reader closes the page.
@@ -160,8 +167,7 @@ func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend,
 
 	recordCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer stop()
-	searchable := utf8.RuneCountInString(envelope.Title)+1+utf8.RuneCountInString(envelope.ContentText) <= intakedSearchChars
-	if err := s.record(recordCtx, saved, sourceID, documentID, problem, !searchable, priorDocUpdated, priorAttemptUpdated); err != nil {
+	if err := s.record(recordCtx, saved, sourceID, documentID, problem, evidenceHash, envelope.partlySearchable(), priorDocUpdated, priorAttemptUpdated); err != nil {
 		return nil, fmt.Errorf("record send of story copy %d: %w", copyID, err)
 	}
 	result, err := s.Status(recordCtx, copyID)
@@ -171,7 +177,7 @@ func (s *IntakedSender) Send(ctx context.Context, copyID int64) (*StoryCopySend,
 	return result, err
 }
 
-func (s *IntakedSender) record(ctx context.Context, saved *StoryCopy, sourceID, documentID, problem string, partlySearchable bool, priorDocUpdated, priorAttemptUpdated string) error {
+func (s *IntakedSender) record(ctx context.Context, saved *StoryCopy, sourceID, documentID, problem, evidenceHash string, partlySearchable bool, priorDocUpdated, priorAttemptUpdated string) error {
 	now := db.Now()
 	if problem != "" {
 		_, err := s.db.Exec(ctx, `INSERT INTO story_copy_sends (copy_id, document_id, error, partly_searchable, updated_at)
@@ -192,15 +198,16 @@ func (s *IntakedSender) record(ctx context.Context, saved *StoryCopy, sourceID, 
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.Exec(ctx, `INSERT INTO story_intaked_documents
-		(kind, target_id, source_id, document_id, copy_id, partly_searchable, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		(kind, target_id, source_id, document_id, copy_id, evidence_hash, partly_searchable, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (kind, target_id) DO UPDATE SET
 			document_id = excluded.document_id,
 			copy_id = excluded.copy_id,
+			evidence_hash = excluded.evidence_hash,
 			partly_searchable = excluded.partly_searchable,
 			updated_at = excluded.updated_at
 		WHERE excluded.copy_id >= story_intaked_documents.copy_id`,
-		saved.Kind, saved.TargetID, sourceID, documentID, saved.ID, partlySearchable, now); err != nil {
+		saved.Kind, saved.TargetID, sourceID, documentID, saved.ID, evidenceHash, partlySearchable, now); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO story_copy_sends (copy_id, document_id, error, partly_searchable, updated_at)
@@ -241,6 +248,14 @@ type intakedSource struct {
 	Author      string     `json:"author,omitempty"`
 	PublishedAt *time.Time `json:"published_at,omitempty"`
 	Kept        string     `json:"kept"`
+}
+
+// newIntakedSourceID names a story's document in intaked, whichever copy it holds.
+func newIntakedSourceID(kind string, id int64) string { return fmt.Sprintf("copy:%s:%d", kind, id) }
+
+// partlySearchable reports whether intaked's keyword search can miss the end.
+func (e intakedEnvelope) partlySearchable() bool {
+	return utf8.RuneCountInString(e.Title)+1+utf8.RuneCountInString(e.ContentText) > intakedSearchChars
 }
 
 // newIntakedEnvelope builds the document under sourceID, so a newer copy of the
@@ -352,20 +367,31 @@ func (s *IntakedSender) post(ctx context.Context, body []byte) (documentID, prob
 // Remove deletes the story's document from intaked and clears Edition's local
 // link once intaked confirms removal (or reports it already gone). If a newer
 // copy is already in intaked, an older copy refuses to remove it. A failed
-// removal is a result with Error set and leaves local state unchanged.
+// removal is a result with Error set and keeps the link. Either way the story is
+// never sent automatically again, because the reader wanted it gone.
 func (s *IntakedSender) Remove(ctx context.Context, copyID int64) (*StoryCopyRemove, error) {
-	var kind, sourceID, priorDocUpdated string
-	var targetID, docCopyID int64
-	err := s.db.QueryRow(ctx, `SELECT
-			c.kind,
-			c.target_id,
+	var kind string
+	var targetID int64
+	err := s.db.QueryRow(ctx, `SELECT kind, target_id FROM story_copies WHERE id = ?`, copyID).Scan(&kind, &targetID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load story copy %d: %w", copyID, err)
+	}
+	lock := s.storyLock(kind, targetID)
+	lock.Lock()
+	defer lock.Unlock()
+	var sourceID, priorDocUpdated string
+	var docCopyID int64
+	err = s.db.QueryRow(ctx, `SELECT
 			COALESCE(d.source_id, ''),
 			COALESCE(d.copy_id, 0),
 			COALESCE(d.updated_at, '')
 		FROM story_copies c
 		LEFT JOIN story_intaked_documents d ON d.kind = c.kind AND d.target_id = c.target_id
 		WHERE c.id = ?`, copyID).
-		Scan(&kind, &targetID, &sourceID, &docCopyID, &priorDocUpdated)
+		Scan(&sourceID, &docCopyID, &priorDocUpdated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -378,6 +404,9 @@ func (s *IntakedSender) Remove(ctx context.Context, copyID int64) (*StoryCopyRem
 	if docCopyID > copyID {
 		status, err := s.Status(ctx, copyID)
 		return &StoryCopyRemove{Sent: status}, err
+	}
+	if err := s.stopAutoSend(ctx, kind, targetID); err != nil {
+		return nil, fmt.Errorf("stop automatic sends of %s:%d: %w", kind, targetID, err)
 	}
 
 	// Finish and clear local state even if the reader closes the page.

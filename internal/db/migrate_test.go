@@ -223,7 +223,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"004_prompt_settings.sql", "005_read_it_later.sql", "006_feed_unsubscribe.sql",
 		"007_auth_passkeys_device_codes.sql", "008_social_voices_and_links.sql",
 		"009_feedback_social_integration.sql", "900_tracked_stories.sql",
-		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql", "913_read_story.sql", "914_karakeep_read_archives.sql", "915_story_intaked_documents.sql",
+		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql", "913_read_story.sql", "914_karakeep_read_archives.sql", "915_story_intaked_documents.sql", "916_intaked_auto_send.sql",
 	}
 	if len(versions) != len(wantVersions) {
 		t.Fatalf("applied migrations = %v, want %v", versions, wantVersions)
@@ -246,7 +246,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"social_post_attachments", "social_backlink_cache",
 		"social_post_embeddings", "social_post_topics",
 		"schema_migrations", "tracked_stories", "story_ai_enrichment", "subject_follows", "tag_rules", "personal_tags",
-		"story_copies", "story_copy_parts", "story_copy_sends", "story_intaked_documents", "pinned_views", "karakeep_read_archives", "story_copy_fts", "saved_articles_fts", "social_posts_fts",
+		"story_copies", "story_copy_parts", "story_copy_sends", "story_intaked_documents", "story_intaked_auto_sends", "pinned_views", "karakeep_read_archives", "story_copy_fts", "saved_articles_fts", "social_posts_fts",
 	}
 	for _, table := range tables {
 		if got := queryInt64(t, ctx, d,
@@ -1854,5 +1854,34 @@ func TestMigrate915BackfillsStoryIntakedDocuments(t *testing.T) {
 	}
 	if n := queryInt64(t, ctx, d, `SELECT count(*) FROM story_intaked_documents`); n != 1 {
 		t.Errorf("count = %d, want 1", n)
+	}
+}
+
+// Documents sent before migration 916 remember what they were made from, so an
+// unchanged story is not sent again.
+func TestMigrate916BackfillsIntakedEvidence(t *testing.T) {
+	ctx, cancel := testContext(t)
+	defer cancel()
+	d := db.NewTestDB(t)
+	for _, sql := range []string{
+		`DROP TABLE story_intaked_auto_sends`,
+		`ALTER TABLE story_intaked_documents DROP COLUMN evidence_hash`,
+		`DELETE FROM schema_migrations WHERE version = '916_intaked_auto_send.sql'`,
+		`INSERT INTO story_copies (id, kind, target_id, version, title, evidence_hash, created_at) VALUES
+			(1, 'cluster', 42, 1, 'Story', 'hash-1', '2026-12-20T10:00:00.000000000Z')`,
+		`INSERT INTO story_intaked_documents (kind, target_id, source_id, document_id, copy_id, updated_at) VALUES
+			('cluster', 42, 'copy:cluster:42', 'doc-1', 1, '2026-12-20T12:00:00.000000000Z'),
+			('article', 7, 'copy:article:7', 'doc-2', 99, '2026-12-20T12:00:00.000000000Z')`,
+	} {
+		if _, err := d.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	got := queryString(t, ctx, d, `SELECT group_concat(document_id || '=' || evidence_hash, ' ') FROM (SELECT * FROM story_intaked_documents ORDER BY document_id)`)
+	if got != "doc-1=hash-1 doc-2=" {
+		t.Errorf("evidence = %q", got)
 	}
 }

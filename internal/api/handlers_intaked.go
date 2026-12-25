@@ -5,6 +5,31 @@ import (
 	"strconv"
 )
 
+type intakedSettings struct {
+	AutoSend bool `json:"auto_send"`
+}
+
+func (h *handlers) getIntakedSettings(w http.ResponseWriter, r *http.Request) {
+	on, err := h.intaked.AutoSend(r.Context())
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, intakedSettings{AutoSend: on})
+}
+
+func (h *handlers) saveIntakedSettings(w http.ResponseWriter, r *http.Request) {
+	var settings intakedSettings
+	if !decodeJSONBody(w, r, &settings) {
+		return
+	}
+	if err := h.intaked.SetAutoSend(r.Context(), settings.AutoSend); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, settings)
+}
+
 func (h *handlers) intakedSources(w http.ResponseWriter, r *http.Request) {
 	sources, err := h.intakedReader.Sources(r.Context())
 	if err != nil {

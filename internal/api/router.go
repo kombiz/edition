@@ -213,6 +213,8 @@ func NewRouter(deps RouterDeps) http.Handler {
 		if h.intaked != nil {
 			mux.Handle("POST /api/copies/{id}/send", auth.RequireAuth(http.HandlerFunc(h.sendStoryCopy)))
 			mux.Handle("DELETE /api/copies/{id}/send", auth.RequireAuth(http.HandlerFunc(h.removeStoryCopySend)))
+			mux.Handle("GET /api/settings/intaked", auth.RequireAuth(http.HandlerFunc(h.getIntakedSettings)))
+			mux.Handle("PUT /api/settings/intaked", auth.RequireAuth(http.HandlerFunc(h.saveIntakedSettings)))
 		}
 	}
 	if h.intakedReader != nil {

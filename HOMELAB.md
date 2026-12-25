@@ -65,7 +65,7 @@ Karakeep list mode reuses existing dossier bookmarks and saves the list and link
 IDs in SQLite. Karakeep limits bookmark text to 100,000 UTF-16 code units.
 Markdown and webhook exports retain the full dossier produced by Edition.
 
-**Send to intaked** sends one story copy each time you ask: the headline,
+**Send to intaked** on a story copy sends it each time you ask: the headline,
 Edition's summary, the kept text, the reactions and the source links. It never
 sends notes or tags. Anyone on the tailnet can read the document in intaked, which
 needs no login. Saving a newer copy of a story already in intaked offers
@@ -74,6 +74,17 @@ documents sent before this change if you still have the copy you sent). Select
 **Remove from intaked** to delete the story's document from intaked; deleting a
 copy in Edition alone leaves the document in intaked until you remove it. Intaked's keyword search reads
 the first 250,000 characters, and Edition says so when a story is longer.
+
+**Send stories you track to intaked** is a switch in **Settings → Capture**, off by
+default and stored in the database. When it is on, Edition checks every 5 minutes and
+sends each row of `tracked_stories` as it is now, under the same document as copies
+you sent by hand. It saves no story copy. It sends again only when sources or
+reactions changed, at most once every 6 hours per story. A failed send waits an hour.
+Untracking stops updates and leaves the document in intaked. **Remove from intaked**
+stops automatic sends of that story for good, even if intaked fails to remove it;
+you can still send it by hand. Removals made before this switch existed were not
+recorded. To remove a story that was only sent automatically, save a copy of it first.
+A source from a Karakeep list shows its site, not the name of your list.
 
 **Search intaked** queries intaked on demand from Saved (`GET /api/intaked/sources`,
 `GET /api/intaked/search`, `GET /api/intaked/documents/{id}`) without copying
