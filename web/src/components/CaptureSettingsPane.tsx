@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { APIToken, CreateTokenResult } from '../api/types'
+import { useFeatures } from '../state/features'
+import { IntakedAutoSend } from './IntakedAutoSend'
 import { errorText, promptPrimaryClass, promptSecondaryClass } from './settingsShared'
 
 const SHORTCUT_BODY = '{"url":"<Shortcut Input>","saved_via":"shortcut","wait":false}'
@@ -154,6 +156,7 @@ export function CaptureSettingsPane({
     createToken,
     revokeToken,
   } = state
+  const { intaked } = useFeatures()
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
   const bookmarklet = `javascript:void(window.open('${origin}/#share=1&url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank','noreferrer,noopener,width=520,height=640'))`
 
@@ -170,6 +173,7 @@ export function CaptureSettingsPane({
   return (
     <div className="mx-auto w-full max-w-2xl space-y-3.5 px-4 py-4 sm:px-5">
       {isOffline ? <p role="status" className="rounded-lg border border-border-subtle bg-surface/60 px-3.5 py-3 text-[13px] leading-[1.45] text-muted">Connect to the server to manage API tokens.</p> : null}
+      {intaked ? <IntakedAutoSend isOffline={isOffline} /> : null}
       <section aria-label="API tokens" className="rounded-xl border border-border bg-surface/40 px-4 py-3.5 sm:px-5">
         <h3 className="text-sm font-semibold text-ink">API tokens</h3>
         <p className="mt-1 text-[13px] leading-[1.45] text-muted">Create a token for Apple Shortcuts, scripts, or other clients. Revoking a token blocks it immediately.</p>

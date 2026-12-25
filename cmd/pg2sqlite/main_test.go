@@ -264,6 +264,8 @@ func TestDropAndRestoreTriggers(t *testing.T) {
 // derivedSQLiteTables are rebuilt from copied rows or are SQLite
 // bookkeeping, so copySpecs must not copy them.
 var derivedSQLiteTables = map[string]bool{
+	"story_intaked_auto_sends": true, // SQLite-only automatic intaked sends (migration 916)
+
 	"article_links":           true, // rebuilt from articles.linked_urls
 	"article_embedding_stats": true, // rebuilt from article_embeddings
 	"schema_migrations":       true, // migration bookkeeping

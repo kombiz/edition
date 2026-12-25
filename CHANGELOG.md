@@ -2,6 +2,11 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-24: Tracked stories in intaked
+
+### Added
+- **Send tracked stories to intaked automatically:** Turn it on in Settings, Capture. It is off until you do. Edition then sends each story in Tracked Stories and updates the same document when its sources or reactions change, at most every 6 hours. Anyone on your tailnet can read what is sent. Your notes and tags stay in Edition, and nothing is added to Saved. A story you remove from intaked is never sent automatically again.
+
 ## 2026-12-23: Pinned views and shared pages
 
 ### Added

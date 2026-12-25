@@ -1,4 +1,4 @@
-import { arrayOrEmpty, request } from './http'
+import { arrayOrEmpty, jsonRequest, request } from './http'
 
 export type IntakedSearchMode = 'hybrid' | 'keyword' | 'semantic'
 
@@ -43,7 +43,17 @@ export interface IntakedDocument {
   intaked_url: string
 }
 
+export interface IntakedSettings {
+  /** Tracked stories go to intaked without asking. */
+  auto_send: boolean
+}
+
 export const intakedApi = {
+  getIntakedSettings: (signal?: AbortSignal): Promise<IntakedSettings> =>
+    request<IntakedSettings>('/api/settings/intaked', { signal }),
+  saveIntakedSettings: (settings: IntakedSettings): Promise<IntakedSettings> =>
+    jsonRequest<IntakedSettings>('/api/settings/intaked', 'PUT', settings),
+
   async getIntakedSources(signal?: AbortSignal): Promise<IntakedSourceCount[]> {
     const data = await request<{ sources?: IntakedSourceCount[] }>('/api/intaked/sources', { signal })
     return arrayOrEmpty(data.sources)

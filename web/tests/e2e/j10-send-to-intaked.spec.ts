@@ -20,6 +20,18 @@ test("J10 — Send a story copy to intaked @smoke", async ({ page, baseURL }, te
     }
   };
 
+  // Automatic sending starts off and says who can read what is sent.
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Top Stories" })).toBeVisible();
+  await page.getByTestId(phone ? "mobile-header-row" : "desktop-header").getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Capture" }).click();
+  const autoSend = page.getByRole("switch", { name: "Send stories you track to intaked" });
+  await expect(autoSend).toBeEnabled();
+  await expect(autoSend).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText(/Anyone on your tailnet can read what is sent/)).toBeVisible();
+  await screenshot("intaked-auto-send");
+  await page.keyboard.press("Escape");
+
   // Saving a copy sends nothing. It offers to.
   await openPagingReports(page);
   await page.getByRole("button", { name: headline, exact: true }).click();
