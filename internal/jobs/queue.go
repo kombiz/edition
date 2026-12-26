@@ -4,7 +4,7 @@
 // runnable pending job and marks it running. Claims run on the write pool,
 // whose one connection serializes writers, so several workers can drain the
 // queue without running the same row twice. A job whose handler fails is
-// retried with exponential backoff and dead-lettered after five attempts.
+// retried with exponential backoff and dead-lettered after its last attempt.
 package jobs
 
 import (
@@ -35,8 +35,12 @@ const (
 
 const (
 	// maxAttempts is how many failed attempts a job gets before it is
-	// dead-lettered with status 'failed'.
-	maxAttempts = 5
+	// dead-lettered with status 'failed'. With the backoff below that is about
+	// 17 minutes, so a short provider outage does not lose background work.
+	maxAttempts = 11
+	// maxEditionAttempts is the lower limit for front page jobs, because Refresh
+	// stays disabled while one is waiting to retry.
+	maxEditionAttempts = 5
 	// retryBaseDelay is the first retry delay. It doubles after each failure.
 	retryBaseDelay = time.Second
 	// retryMaxDelay caps the exponential backoff.
@@ -185,9 +189,9 @@ func (q *Queue) markDone(ctx context.Context, id int64) error {
 }
 
 // recordFailure records a failed attempt. It reads, increments, and writes the
-// attempt count in one write transaction: below maxAttempts the job returns to
-// 'pending' with exponential backoff, and at maxAttempts it is dead-lettered
-// as 'failed'.
+// attempt count in one write transaction: below the attempt limit the job
+// returns to 'pending' with exponential backoff, and at the limit it is
+// dead-lettered as 'failed'.
 func (q *Queue) recordFailure(ctx context.Context, id int64, cause error) error {
 	tx, err := q.db.Begin(ctx)
 	if err != nil {
@@ -195,10 +199,11 @@ func (q *Queue) recordFailure(ctx context.Context, id int64, cause error) error 
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	var kind string
 	var attempts int64
 	var runAfter time.Time
-	if err := tx.QueryRow(ctx, `SELECT attempts, run_after FROM jobs WHERE id = ?`, id).
-		Scan(&attempts, db.ScanTime(&runAfter)); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT kind, attempts, run_after FROM jobs WHERE id = ?`, id).
+		Scan(&kind, &attempts, db.ScanTime(&runAfter)); err != nil {
 		if errors.Is(err, db.ErrNoRows) {
 			// The handler deleted its own job; there is nothing left to record.
 			// Postgres' queue treated the missing row as a no-op too.
@@ -207,10 +212,14 @@ func (q *Queue) recordFailure(ctx context.Context, id int64, cause error) error 
 		return fmt.Errorf("read job %d attempts: %w", id, err)
 	}
 
+	limit := int64(maxAttempts)
+	if kind == KindEditionGenerate {
+		limit = maxEditionAttempts
+	}
 	nextAttempts := attempts + 1
 	nextStatus := "pending"
 	nextRunAfter := db.FormatTime(runAfter)
-	if nextAttempts >= maxAttempts {
+	if nextAttempts >= limit {
 		nextStatus = "failed"
 	} else {
 		nextRunAfter = db.FormatTime(time.Now().UTC().Add(retryBackoff(attempts)))
