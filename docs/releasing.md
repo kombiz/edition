@@ -71,10 +71,16 @@ Use a broader test when the change warrants it, for example a database
 migration, authentication change, or a regression that smoke missed. Add
 coverage for the failure that occurred. Keep the full browser suite outside
 the per-PR check. The [full-suite workflow](../.github/workflows/e2e-full.yml)
-is defined on `homelab`. GitHub dispatch and scheduling require it on the
-default branch, which is the clean upstream mirror here. Use a suitable
-runner for the full suite when needed, or configure the workflow separately
-if the repo needs it regularly.
+runs when a branch named `e2e-full/<name>` is pushed. GitHub scheduling and
+manual runs need the default branch, which is the clean upstream mirror here.
+Run it after a large change, such as an upstream sync. Delete the branch when
+the run ends:
+
+```sh
+git push origin origin/homelab:refs/heads/e2e-full/homelab
+gh run list -R kombiz/edition --workflow e2e-full.yml
+git push origin --delete e2e-full/homelab
+```
 
 ## 3. Merge and deploy
 
@@ -89,19 +95,25 @@ if the repo needs it regularly.
    currently deployed SHA. Check that the production checkout is clean
    and that the target still points to the planned merge before starting.
    Run one Edition deployment at a time.
-3. For a runtime change, run `[production].deploy_cmd` from the
+3. If the release has a new file in `internal/db/migrations/`, run
+   `[production].backup_cmd` from the repo root first. Go on only when it
+   prints `backup ok` and exits `0`. Record the file name. Edition stays up
+   during the copy, which takes about half a minute.
+   The copies are in `/opt/backups/edition` on `utility.ts`, about 1.5 GB
+   each. Nothing deletes old ones, so check the free space now and then.
+4. For a runtime change, run `[production].deploy_cmd` from the
    [release contract](../.repo-ready.toml). Merging alone does not deploy.
    Changes confined to documentation or agent instructions can merge
    without restarting Edition.
-4. Run `[production].ref_cmd` and match the result to the planned merge
+5. Run `[production].ref_cmd` and match the result to the planned merge
    SHA. Run `[stabilize].health_cmd` and `[stabilize].smoke_cmd`. Check that
    the affected flow works in production. For UI changes, use an authorized
    signed-in read-only check if the page requires it. For Weekly briefing, use
    the [signed-in API check](#signed-in-api-check). If access is unavailable,
    record which live behavior remains unverified. The pre-deploy browser
    smoke run uses the seeded fixture on the CI runner.
-5. Record the PR head, merge SHA, deployed SHA, check results, and the
-   screenshot locations. Follow the CI run on the merge commit. Remove the
+6. Record the PR head, merge SHA, deployed SHA, check results, the backup
+   file, and the screenshot locations. Follow the CI run on the merge commit. Remove the
    merged task branch after CI and the required verification pass.
 
 ### Signed-in API check
@@ -151,5 +163,5 @@ Use the [homelab rollback runbook](../HOMELAB.md#rollback-on-utilityts)
 and `[production].rollback_cmd` in the release contract. Recheck the
 restored SHA, health, and smoke. A timeout or lost connection leaves the
 outcome unknown. Check what is running before retrying or rolling back.
-If a migration affects rollback, verify a restorable database backup and
-the migration recovery plan before deploying.
+If a migration affects rollback, the backup from step 3 must exist before you
+deploy. The runbook has the restore steps.

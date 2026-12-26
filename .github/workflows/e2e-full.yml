@@ -1,9 +1,10 @@
 name: E2E Full Suite
 
 on:
-  schedule:
-    - cron: "17 9 * * 1"
-  workflow_dispatch:
+  # GitHub reads schedules and manual runs from the default branch only, and that
+  # is the upstream mirror. Pushing a branch works from here: docs/releasing.md.
+  push:
+    branches: ["e2e-full/**"]
 
 permissions: {}
 

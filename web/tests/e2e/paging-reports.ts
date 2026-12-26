@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-/** Opens the feed itself, which lists read stories too. J5 marks many as read. */
+/** Opens the feed itself, which lists read stories too. */
 export async function openPagingReports(page: Page) {
   await page.goto("/");
   if ((page.viewportSize()?.width ?? 1280) < 768) {

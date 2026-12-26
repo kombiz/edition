@@ -138,7 +138,28 @@ and smoke commands again.
 The production SQLite file is in `edition_edition_data` at
 `/var/lib/docker/volumes/edition_edition_data/_data/`. Preserve the volume
 during recovery. `docker compose down -v` deletes that volume, so use the
-release contract to recreate the containers. If rollback needs a database
-restore, stop Edition first and restore from the verified pre-deploy backup.
-The rollback command restores code and the image. The database needs its own
-recovery step when the schema cannot be used by the old code.
+release contract to recreate the containers.
+
+The rollback command restores code and the image, never the database. Restore
+the database too when the old code cannot use the new schema. Everything read,
+saved or fetched after the backup is lost, so the steps keep the replaced files.
+Run this on `utility.ts` with the file name that `backup_cmd` printed. It stops
+at the first error:
+
+```sh
+sudo sh -eus /opt/backups/edition/edition-TIME.db <<'EOF'
+test -s "$1"
+cd /opt/stacks/edition
+data=/var/lib/docker/volumes/edition_edition_data/_data
+old=$data/replaced-$(date -u +%Y%m%dT%H%M%SZ)
+docker compose -p edition -f compose.yaml -f compose.homelab.yaml stop edition
+mkdir "$old"
+for file in edition.db edition.db-wal edition.db-shm; do
+  if [ -e "$data/$file" ]; then mv "$data/$file" "$old/"; fi
+done
+install -o 1000 -g 1000 -m 600 "$1" "$data/edition.db"
+EOF
+```
+
+Then run `rollback_cmd`, which starts Edition on the old code. Run the health
+and smoke commands and compare the row counts with the backup output.
