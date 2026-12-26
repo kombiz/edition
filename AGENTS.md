@@ -34,7 +34,7 @@ This fork adds story keeping, tags, pins and export connectors.
 
 - A merge does not deploy. Follow `docs/releasing.md`. Its commands are in `.repo-ready.toml`.
 - Deploy takes the tip of `homelab`, not a chosen commit. Run one release at a time and check the tip first.
-- Migrations run at startup. Rollback restores code only, never the database. Back up the database before a release that has a migration.
+- Migrations run at startup. Rollback restores code only, never the database. Run `backup_cmd` before a release that has a migration.
 - Never run `docker compose down -v`. It deletes the reader's database.
 
 ## Read when needed

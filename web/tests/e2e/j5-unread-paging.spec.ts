@@ -1,5 +1,24 @@
 import { expect, test } from "@playwright/test";
 
+// Scrolling here marks most of the fixture read. Put it back, so the journeys
+// that run after this one still find a long unread list.
+const readIDs = new Set<number>();
+test.beforeEach(({ page }) => {
+  readIDs.clear();
+  page.on("request", (request) => {
+    const id = /\/api\/articles\/(\d+)\/read$/.exec(new URL(request.url()).pathname)?.[1];
+    if (id) readIDs.add(Number(id));
+  });
+});
+test.afterEach(async ({ page, request }) => {
+  if (readIDs.size === 0) return;
+  await page.close();
+  const restored = await request.post("/api/articles/read-bulk", {
+    data: { article_ids: [...readIDs], is_read: false },
+  });
+  expect(restored.ok()).toBe(true);
+});
+
 test("J5 — Keep reading across a page boundary", async ({ page, baseURL }) => {
   test.skip(!baseURL || new URL(baseURL).hostname !== "127.0.0.1", "Changes fixture read state");
   await page.goto("/");
