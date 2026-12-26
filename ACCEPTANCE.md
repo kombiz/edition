@@ -4,7 +4,11 @@ Each journey names who acts, where they start, the steps in order, and what they
 see at the end. Every journey maps to one Playwright spec under `web/tests/e2e/`.
 
 Journeys tagged `@smoke` are read-only and finish in under two minutes in
-Chromium at `1280x800` and `390x844`.
+Chromium at `1280x800` and `390x844`. CI runs them on every PR to `homelab`.
+
+The other journeys run in the full suite: weekly, and when a branch named
+`e2e-full/<name>` is pushed. [docs/releasing.md](docs/releasing.md#2-keep-ci-small)
+has the commands.
 
 ## J1 — Read the Front Page Top Stories @smoke
 

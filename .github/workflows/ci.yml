@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   # Light check for PRs into a stack or parent task branch. The combined PR to
-  # homelab runs go-test, web-test and e2e-smoke.
+  # homelab runs go-test, web-test, image-build and e2e-smoke.
   stack-check:
     if: github.event_name == 'pull_request' && github.base_ref != 'homelab' && github.base_ref != 'main'
     runs-on: ubuntu-latest
@@ -78,6 +78,9 @@ jobs:
       - name: Check Compose port defaults
         run: bash scripts/test-compose-ports.sh
 
+      - name: Test the database backup and the deploy order
+        run: python3 scripts/test_backup_db.py
+
   web-test:
     if: github.event_name != 'pull_request' || github.base_ref == 'homelab' || github.base_ref == 'main'
     runs-on: ubuntu-latest
@@ -104,9 +107,27 @@ jobs:
       - name: Frontend tests
         run: npm --prefix web test -- --run
 
-  # Last gate: a green e2e-smoke means go-test and web-test passed too.
+  # Builds the images the production deploy builds, with the same Compose files.
+  image-build:
+    if: github.event_name != 'pull_request' || github.base_ref == 'homelab' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build production images
+        run: docker compose -p edition -f compose.yaml -f compose.homelab.yaml build
+
+      - name: Start the Edition binary in its image
+        run: docker run --rm edition-edition version
+
+  # Last gate: a green e2e-smoke means go-test, web-test and image-build passed too.
   e2e-smoke:
-    needs: [go-test, web-test]
+    needs: [go-test, web-test, image-build]
     if: github.event_name != 'pull_request' || github.base_ref == 'homelab' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

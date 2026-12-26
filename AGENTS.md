@@ -16,8 +16,8 @@ This fork adds story keeping, tags, pins and export connectors.
 - Go: `go vet ./...`, then `go test -race -count=1 ./internal/<package>`
 - `ai-bridge/` is its own Go module. Run its checks from that folder; the root `./...` skips it.
 - Web: `npm --prefix web run typecheck`, then `npm --prefix web test -- --run <spec>`
-- The gate is three CI jobs: `go-test`, `web-test` and `e2e-smoke`. A skipped `e2e-smoke` is a failure. No branch protection enforces this, so check it yourself.
-- CI runs only the `@smoke` journeys. When you touch another journey, run its spec: `npm --prefix web run test:e2e -- tests/e2e/<spec>`.
+- The gate is four CI jobs: `go-test`, `web-test`, `image-build` and `e2e-smoke`. A skipped `e2e-smoke` is a failure. No branch protection enforces this, so check it yourself.
+- CI runs only the `@smoke` journeys. The full suite runs weekly (`docs/releasing.md`). When you touch another journey, run its spec: `npm --prefix web run test:e2e -- tests/e2e/<spec>`.
 - For a UI change, update `ACCEPTANCE.md` and save a screenshot from the seeded server before release.
 
 ## Traps
@@ -34,7 +34,7 @@ This fork adds story keeping, tags, pins and export connectors.
 
 - A merge does not deploy. Follow `docs/releasing.md`. Its commands are in `.repo-ready.toml`.
 - Deploy takes the tip of `homelab`, not a chosen commit. Run one release at a time and check the tip first.
-- Migrations run at startup. Rollback restores code only, never the database. Run `backup_cmd` before a release that has a migration.
+- Migrations run at startup. Rollback restores code only, never the database. `deploy_cmd` makes a checked backup first. If it exits `126`, nothing was deployed: do not run `rollback_cmd`.
 - Never run `docker compose down -v`. It deletes the reader's database.
 
 ## Read when needed

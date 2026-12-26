@@ -12,9 +12,11 @@ forge = "github"
 host = "utility.ts"
 stack_dir = "/opt/stacks/edition"
 ref_cmd = '''ssh -o BatchMode=yes -o ConnectTimeout=5 utility.ts 'git -C /opt/stacks/edition rev-parse HEAD' '''
-# Run from the repo root before a release that has a migration. Exit 0 means the copy was checked.
+# Run from the repo root. Exit 0 means the copy was checked. deploy_cmd runs the same command first.
 backup_cmd = '''ssh -o BatchMode=yes -o ConnectTimeout=10 utility.ts 'sudo python3 -' < scripts/backup-db.py'''
-deploy_cmd = '''ssh -o BatchMode=yes -o ConnectTimeout=10 utility.ts 'set -euo pipefail; cd /opt/stacks/edition; mkdir -p tracked-stories; before=$(git rev-parse HEAD); git fetch origin --prune; git checkout homelab; git pull --ff-only origin homelab; after=$(git rev-parse HEAD); [ "$before" = "$after" ] || printf "%s\n" "$before" > .git/edition-rollback-ref; docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build' '''
+# Backup first. If it fails, nothing is deployed and the exit code is 126: the full-send lander
+# reads 126 as "did not run" and holds. Any other code would start rollback_cmd on a healthy release.
+deploy_cmd = '''( ssh -o BatchMode=yes -o ConnectTimeout=10 utility.ts 'sudo python3 -' < scripts/backup-db.py || { echo "backup failed: nothing was deployed, do not roll back" >&2; exit 126; }; ssh -o BatchMode=yes -o ConnectTimeout=10 utility.ts 'set -euo pipefail; cd /opt/stacks/edition; mkdir -p tracked-stories; before=$(git rev-parse HEAD); git fetch origin --prune; git checkout homelab; git pull --ff-only origin homelab; after=$(git rev-parse HEAD); [ "$before" = "$after" ] || printf "%s\n" "$before" > .git/edition-rollback-ref; docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build' )'''
 rollback_cmd = '''ssh -o BatchMode=yes -o ConnectTimeout=10 utility.ts 'set -euo pipefail; cd /opt/stacks/edition; ref_file=.git/edition-rollback-ref; test -s "$ref_file" || { echo "missing rollback ref: $ref_file" >&2; exit 1; }; target=$(tr -d "[:space:]" < "$ref_file"); current=$(git rev-parse HEAD); test -n "$target" && [ "$target" != "$current" ] || { echo "rollback ref equals current HEAD ($current)" >&2; exit 1; }; git cat-file -e "${target}^{commit}"; git checkout homelab; git reset --hard "$target"; docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d --build' '''
 rollback_runbook = "HOMELAB.md"
 

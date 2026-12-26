@@ -1,8 +1,9 @@
 name: E2E Full Suite
 
 on:
-  # GitHub reads schedules and manual runs from the default branch only, and that
-  # is the upstream mirror. Pushing a branch works from here: docs/releasing.md.
+  # No `schedule` or `workflow_dispatch` here: GitHub reads both from the default
+  # branch only, and that is the upstream mirror. A weekly T3 scheduled task pushes
+  # `e2e-full/weekly` instead: docs/releasing.md.
   push:
     branches: ["e2e-full/**"]
 
@@ -59,3 +60,14 @@ jobs:
           name: playwright-report-full
           path: web/playwright-report/
           retention-days: 14
+
+      - name: Report failure
+        if: failure()
+        run: |
+          echo "::error title=Full browser suite failed::Tested commit $GITHUB_SHA"
+          {
+            echo "## Full browser suite failed"
+            echo "- Tested commit: \`$GITHUB_SHA\` (branch \`$GITHUB_REF_NAME\`)"
+            echo "- The failed step's log names the failed journeys. Steps are in \`ACCEPTANCE.md\`."
+            echo "- If the browser tests ran, screenshots, video and traces are in the \`playwright-report-full\` artifact."
+          } >> "$GITHUB_STEP_SUMMARY"

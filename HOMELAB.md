@@ -124,8 +124,18 @@ branch keeps its history.
 Follow the [Edition release runbook](docs/releasing.md) for pre-deploy checks,
 screenshots, CI, and live verification. The executable commands live in
 [.repo-ready.toml](.repo-ready.toml). Playwright fixtures and journeys live in
-[ACCEPTANCE.md](ACCEPTANCE.md). See the [credential manifest](.homelab-secrets.yaml)
+[ACCEPTANCE.md](ACCEPTANCE.md). `deploy_cmd` makes a checked database backup first
+and deploys nothing if that fails. See the [credential manifest](.homelab-secrets.yaml)
 for the names of the managed secrets.
+
+## Full browser suite
+
+CI runs only the `@smoke` journeys on a PR. Every journey runs once a week, on
+Monday at 06:00 Central. A T3 scheduled task pushes `homelab` to the branch
+`e2e-full/weekly`, which starts [e2e-full.yml](.github/workflows/e2e-full.yml).
+GitHub's own schedule cannot do this: it reads the default branch, and that is
+the upstream mirror. To run the suite now, use the commands in
+[docs/releasing.md](docs/releasing.md#2-keep-ci-small).
 
 ## Rollback on `utility.ts`
 
@@ -144,7 +154,7 @@ The rollback command restores code and the image, never the database. Restore
 the database too when the old code cannot use the new schema. Do it before
 `rollback_cmd` if you can. Everything read,
 saved or fetched after the backup is lost, so the steps keep the replaced files.
-Run this on `utility.ts` with the file name that `backup_cmd` printed. It stops
+Run this on `utility.ts` with the file name that the deploy or `backup_cmd` printed. It stops
 at the first error:
 
 ```sh
