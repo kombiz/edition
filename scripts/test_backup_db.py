@@ -82,7 +82,7 @@ class DeployOrder(Case):
         """Run the real deploy_cmd with a stand-in for ssh that records each call."""
         log = self.temp / "calls"
         ssh = self.temp / "ssh"
-        ssh.write_text(f'#!/bin/sh\necho "$*" >> "{log}"\n'
+        ssh.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n'
                        f'case "$*" in *"python3 -"*) cat > "{self.temp}/sent"; exit {backup_exit};; esac\n')
         ssh.chmod(0o755)
         command = tomllib.loads((ROOT / ".repo-ready.toml").read_text())["production"]["deploy_cmd"]
