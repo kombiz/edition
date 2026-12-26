@@ -2,6 +2,22 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-26: Read Edition in other apps
+
+### Added
+- **Offline reader API** allows connected reading apps to download feeds and articles in small pieces, catch up after a disconnect, and send read decisions without overwriting a newer mark as unread.
+- **NetNewsWire sync** lets you read Edition subscriptions in a FreshRSS account and sync read marks and stars. Create a separate API token in Settings → Capture.
+- **Lead photos on e-readers** let connected readers download black-and-white pictures with newspaper stories and topic posts. Readers can reuse photos they already have.
+- **Ranked topics on e-readers** let connected devices download the same unread stories and individual posts you see when you open a front-page topic on the web.
+- **Newspaper view** lets connected readers download the published front page, topic briefs, story overviews and source references together.
+
+### Changed
+- **Reading in other apps and Karakeep:** Reading one page from a Karakeep list in a connected app archives it in Karakeep, as in Edition. When the app sends several read pages at once, Edition can't tell reading from clearing a list, so it archives nothing.
+- **Section sync** checks several sections together and downloads only the ranked pages that have changed since your last sync. Readers with enough memory can receive several large sections in one request.
+- **Reading through a section** now keeps your place when you mark earlier articles read. The next page starts with the next story even as the unread list shrinks.
+- **Newspaper stories** are grouped by topic, with publication names, source headlines and links to the original articles in each briefing.
+- **Offline downloads** can deliver several articles in one compressed response. Readers can skip text already on the device while still checking for changed read marks and saved posts.
+
 ## 2026-12-25: Steadier background work
 
 ### Fixed

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,17 +29,19 @@ type StreamEnricher interface {
 // individual articles. A story cluster is one triage unit: it appears once in
 // a stream and contributes at most one unread count per topic.
 type StreamService struct {
-	db       *db.DB
-	editions *EditionService
-	social   *SocialService
-	enricher StreamEnricher
-	features config.Features
-	unread   unreadCursors
+	db          *db.DB
+	editions    *EditionService
+	social      *SocialService
+	imageClient *http.Client
+	imageSlots  chan struct{}
+	enricher    StreamEnricher
+	features    config.Features
+	unread      unreadCursors
 }
 
 // NewStreamService returns a StreamService backed by d.
 func NewStreamService(d *db.DB) *StreamService {
-	return &StreamService{db: d}
+	return &StreamService{db: d, imageClient: offlineImageClient(), imageSlots: make(chan struct{}, 2)}
 }
 
 // WithEditions makes GetSync carry the latest dated edition. A nil service
@@ -463,7 +466,7 @@ const streamMaxLimit = 200
 
 // GetStream returns one cursor-paginated page of a reading stream.
 func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*model.StreamPage, error) {
-	page, err := s.streamPage(ctx, q)
+	page, err := s.getStream(ctx, q, nil)
 	if err == nil && q.Scope == "saved" && q.Query != "" {
 		err = s.attachCommentMatches(ctx, page.Items, q.Query)
 	}
@@ -476,7 +479,9 @@ func (s *StreamService) GetStream(ctx context.Context, q model.StreamQuery) (*mo
 	return page, nil
 }
 
-func (s *StreamService) streamPage(ctx context.Context, q model.StreamQuery) (*model.StreamPage, error) {
+// getStream pages an unread stream from a stored scan. A connected reader passes
+// a position instead, because its own cursor has to outlive that scan.
+func (s *StreamService) getStream(ctx context.Context, q model.StreamQuery, position *topicPosition) (*model.StreamPage, error) {
 	q.TagTaxonomy = s.features.TagTaxonomy
 	if !s.features.AITags {
 		q.Tag = ""
@@ -530,7 +535,7 @@ func (s *StreamService) streamPage(ctx context.Context, q model.StreamQuery) (*m
 			return nil, err
 		}
 	}
-	if q.Filter == "unread" {
+	if q.Filter == "unread" && position == nil {
 		return s.unreadPage(ctx, q, limit, socialLinkPlat)
 	}
 	if strings.HasPrefix(q.Cursor, "u.") {
@@ -607,11 +612,14 @@ func (s *StreamService) streamPage(ctx context.Context, q model.StreamQuery) (*m
 		}
 	}
 
-	return s.offsetPage(ctx, entries, offset, limit)
+	return s.offsetPage(ctx, entries, offset, limit, position)
 }
 
-func (s *StreamService) offsetPage(ctx context.Context, entries []streamEntry, offset, limit int) (*model.StreamPage, error) {
+func (s *StreamService) offsetPage(ctx context.Context, entries []streamEntry, offset, limit int, position *topicPosition) (*model.StreamPage, error) {
 	start := min(offset, len(entries))
+	if position != nil {
+		start = position.locate(entries, start)
+	}
 	end := min(start+limit, len(entries))
 	page := &model.StreamPage{Items: make([]model.StreamItem, 0, end-start)}
 	for _, entry := range entries[start:end] {
@@ -620,6 +628,9 @@ func (s *StreamService) offsetPage(ctx context.Context, entries []streamEntry, o
 	if end < len(entries) {
 		page.HasMore = true
 		page.NextCursor = encodeStreamCursor(end)
+		if position != nil {
+			page.NextCursor = topicCursor(end, entries[end].item)
+		}
 	}
 	if err := s.hydratePageMediaAndVoices(ctx, page.Items); err != nil {
 		return nil, err
@@ -1033,7 +1044,7 @@ func (s *StreamService) getMostSharedSocialPage(ctx context.Context, q model.Str
 	if err != nil {
 		return nil, err
 	}
-	return s.offsetPage(ctx, entries, offset, limit)
+	return s.offsetPage(ctx, entries, offset, limit, nil)
 }
 
 func (s *StreamService) mostSharedEntries(ctx context.Context, candidates []streamEntry, cutoff string) ([]streamEntry, error) {
@@ -1444,14 +1455,15 @@ type clusterMember struct {
 	richness int
 }
 
+const clusterRichnessSQL = `COALESCE(length(NULLIF(a.extracted_text, '')), length(a.content_text), 0)`
+
 func (s *StreamService) loadClusterMembers(ctx context.Context, clusterIDs []int64) (map[int64][]clusterMember, error) {
 	members := make(map[int64][]clusterMember, len(clusterIDs))
 	if len(clusterIDs) == 0 {
 		return members, nil
 	}
 
-	rows, err := s.db.Query(ctx, `SELECT sca.cluster_id, `+streamArticleColumns+`,
-	COALESCE(length(NULLIF(a.extracted_text, '')), length(a.content_text), 0)
+	rows, err := s.db.Query(ctx, `SELECT sca.cluster_id, `+streamArticleColumns+`, `+clusterRichnessSQL+`
 FROM story_cluster_articles sca
 JOIN articles a ON a.id = sca.article_id
 JOIN feeds f ON f.id = a.feed_id

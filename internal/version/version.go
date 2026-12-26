@@ -4,7 +4,7 @@ package version
 import "strings"
 
 // Version is the current release version, overridable at build time via -ldflags.
-var Version = "2026.12.07"
+var Version = "2026.12.19"
 
 // Commit is an optional short Git SHA injected at build time via -ldflags.
 var Commit = ""

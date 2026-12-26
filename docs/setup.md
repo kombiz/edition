@@ -85,7 +85,7 @@ If you unsubscribe later, Edition stops polling that feed and preserves its arch
 
 Open **Saved**, paste any public article URL into **Paste a URL to read later...**, and click **Save**. Click **+ Note** first to attach a short reminder. New saves appear at the top, kept separate from your RSS firehose and **Mark all as read**.
 
-Open **Settings → Capture** to copy the desktop browser bookmarklet, view the iOS Share Sheet Shortcut recipe, or mint hashed Bearer API tokens. Headless CLI tools can also sign in through the device approval screen at `/device`.
+Open **Settings → Capture** to copy the desktop browser bookmarklet, view the iOS Share Sheet Shortcut recipe, or mint hashed Bearer API tokens. Headless CLI tools can also sign in through the device approval screen at `/device`. See [Reading Edition in NetNewsWire](../docs/google-reader.md) to connect a FreshRSS account using an API token.
 
 When upgrading, replace older bookmarklets from **Settings → Capture** and let the installed app update its share target (reinstall if your browser keeps the old one). The new bookmarklet opens Edition without sending the source page as a referrer. The installed app receives shared fields in a POST. With its service worker active, it can open the shared link offline. Keep the tab open and reload when connected to finish saving.
 

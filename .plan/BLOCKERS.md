@@ -7,7 +7,7 @@ GitHub Issues are off here. Feature ideas are tracked elsewhere, so this page do
 
 None. The intaked delete route is live since 2026-12-24.
 
-Upstream (`obra/edition`) being 25 commits ahead is not a blocker. The sync can start at any time.
+Upstream (`obra/edition`) is merged up to `1b8d6ba` (2026-12-24).
 
 ## Inside this repo: order of work
 
@@ -15,8 +15,7 @@ Upstream (`obra/edition`) being 25 commits ahead is not a blocker. The sync can 
 |---|---|---|
 | Live check of a Karakeep page | The owner reads one page from their list | Archiving (#54) and notes (#59) are live, but no real page has used them. |
 | Live check of **Remove from intaked** | The owner removes one real copy | Both sides are live. Success shows **Removed from intaked**. |
-| Upstream sync PR | Nothing. Run `backup_cmd` before its release | It brings migration `010_offline_reader.sql`, which adds tables, columns and triggers on the main article table. |
-| Upstream sync PR: read state | A rule for list reads from reader apps | Do it in the same PR. `OfflineRead` sets `read_story`. `SetReaderState` clears it on unread, and sets it on read only when the rule says the story was really read. One test each. |
+| Live check of a reader app | The owner connects one, if they want it | Reader sync came with the upstream merge. Reading one page there should archive it in Karakeep. |
 
 ## Good to know
 

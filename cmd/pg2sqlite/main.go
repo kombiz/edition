@@ -274,6 +274,9 @@ func bulkLoad(ctx context.Context, pool *pgxpool.Pool, target *db.DB, opts Optio
 	if err := rebuildEmbeddingStats(ctx, target); err != nil {
 		return err
 	}
+	if err := rebuildOfflineItems(ctx, target); err != nil {
+		return err
+	}
 	if _, err := target.Exec(ctx, `INSERT INTO articles_fts(articles_fts) VALUES('rebuild')`); err != nil {
 		return fmt.Errorf("rebuild articles_fts: %w", err)
 	}
@@ -747,6 +750,20 @@ func rebuildArticleLinks(ctx context.Context, target *db.DB) error {
 			AND typeof(j.value) = 'text' AND j.value <> ''`
 	if _, err := target.Exec(ctx, populate); err != nil {
 		return fmt.Errorf("populate article_links: %w", err)
+	}
+	return nil
+}
+
+// The bulk copy bypasses feed and article triggers. Every imported source
+// starts at revision zero in the newly created library.
+func rebuildOfflineItems(ctx context.Context, target *db.DB) error {
+	const rebuild = `
+		DELETE FROM offline_items;
+		INSERT INTO offline_items(feed_id) SELECT id FROM feeds;
+		INSERT INTO offline_items(article_id)
+		SELECT id FROM articles ORDER BY is_saved DESC, is_read, published_at DESC, id DESC`
+	if _, err := target.Exec(ctx, rebuild); err != nil {
+		return fmt.Errorf("rebuild offline_items: %w", err)
 	}
 	return nil
 }
