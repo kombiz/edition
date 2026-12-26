@@ -141,7 +141,8 @@ during recovery. `docker compose down -v` deletes that volume, so use the
 release contract to recreate the containers.
 
 The rollback command restores code and the image, never the database. Restore
-the database too when the old code cannot use the new schema. Everything read,
+the database too when the old code cannot use the new schema. Do it before
+`rollback_cmd` if you can. Everything read,
 saved or fetched after the backup is lost, so the steps keep the replaced files.
 Run this on `utility.ts` with the file name that `backup_cmd` printed. It stops
 at the first error:
@@ -161,5 +162,11 @@ install -o 1000 -g 1000 -m 600 "$1" "$data/edition.db"
 EOF
 ```
 
-Then run `rollback_cmd`, which starts Edition on the old code. Run the health
-and smoke commands and compare the row counts with the backup output.
+Edition is stopped now. Start it on the old code in one of two ways:
+
+- `rollback_cmd` has not run yet: run it now. It also starts Edition.
+- `rollback_cmd` already ran: it refuses a second time. In `/opt/stacks/edition`,
+  run `docker compose -p edition -f compose.yaml -f compose.homelab.yaml up -d`.
+
+Then run the ref, health and smoke commands. Compare the row counts with the
+backup output.
