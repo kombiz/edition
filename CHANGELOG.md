@@ -2,6 +2,11 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-25: Steadier background work
+
+### Fixed
+- **Short AI outages lose less:** When the AI service is down for a few minutes, Edition now keeps retrying its background work for about 17 minutes. Before, it gave up after about 15 seconds, so a few social posts were never matched to stories.
+
 ## 2026-12-24: Tracked stories in intaked
 
 ### Added

@@ -1,22 +1,20 @@
 # Blockers
 
-Checked on 2026-12-24 at `homelab` commit `6a438ef`. The goal and modules are in [V1.md](V1.md).
+Checked on 2026-12-25 at `homelab` commit `0c6dd36`. The goal and modules are in [V1.md](V1.md).
 GitHub Issues are off here. Feature ideas are tracked elsewhere, so this page does not copy them.
 
 ## Outside this repo
 
-| Blocker | Who or what must move | Link | Blocks | Cleared when |
-|---|---|---|---|---|
-| The intaked delete route is merged but not released | intaked must release it | No public link | Module "intaked link": **Remove from intaked** | Removing a real copy shows **Removed from intaked**, not "Intaked doesn't support removing documents yet" |
+None. The intaked delete route is live since 2026-12-24.
 
-Upstream (`obra/edition`) being 15 commits ahead is not a blocker. The sync can start at any time.
+Upstream (`obra/edition`) being 25 commits ahead is not a blocker. The sync can start at any time.
 
 ## Inside this repo: order of work
 
 | Item | Needs first | Why |
 |---|---|---|
-| #59 Karakeep notes beside a page | Nothing outside its own review | Its CI is green. It adds no migration. |
-| Live check of **Remove from intaked** | The intaked release | Edition's side is merged (#58). It cannot succeed until the route is live. |
+| Live check of a Karakeep page | The owner reads one page from their list | Archiving (#54) and notes (#59) are live, but no real page has used them. |
+| Live check of **Remove from intaked** | The owner removes one real copy | Both sides are live. Success shows **Removed from intaked**. |
 | Fix the J7 order failure | Nothing | The failure is in the test run, not in a reported user bug. |
 | Run the full browser suite on `homelab` | The J7 fix | A full run is likely to fail for a known reason. The schedule also needs another trigger, because the default branch is the upstream mirror. |
 | Backup command in the release steps | Nothing | Rollback restores code only. |

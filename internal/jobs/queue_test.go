@@ -317,7 +317,7 @@ func TestConcurrentSkipLockedClaims(t *testing.T) {
 }
 
 // TestRetryBackoffAndDeadLetter covers failure recording, exponential backoff,
-// the fifth-attempt dead letter, and that dead-lettered jobs never run again.
+// the final-attempt dead letter, and that dead-lettered jobs never run again.
 func TestRetryBackoffAndDeadLetter(t *testing.T) {
 	d := db.NewTestDB(t)
 	q := NewQueue(d)
@@ -335,7 +335,7 @@ func TestRetryBackoffAndDeadLetter(t *testing.T) {
 		t.Fatalf("read job id: %v", err)
 	}
 
-	for attempt := 1; attempt <= 4; attempt++ {
+	for attempt := 1; attempt < maxAttempts; attempt++ {
 		ran, err := q.RunOnce(ctx)
 		if err != nil {
 			t.Fatalf("attempt %d RunOnce: %v", attempt, err)
@@ -390,10 +390,10 @@ func TestRetryBackoffAndDeadLetter(t *testing.T) {
 
 	ran, err := q.RunOnce(ctx)
 	if err != nil {
-		t.Fatalf("fifth attempt RunOnce: %v", err)
+		t.Fatalf("final attempt RunOnce: %v", err)
 	}
 	if !ran {
-		t.Fatal("fifth attempt RunOnce = false, want true")
+		t.Fatal("final attempt RunOnce = false, want true")
 	}
 
 	var attempts int
@@ -401,11 +401,11 @@ func TestRetryBackoffAndDeadLetter(t *testing.T) {
 	if err := d.QueryRow(ctx, `SELECT attempts, status, COALESCE(last_error, '') FROM jobs WHERE id = ?`, id).Scan(&attempts, &status, &lastError); err != nil {
 		t.Fatalf("read dead-lettered job: %v", err)
 	}
-	if attempts != 5 {
-		t.Fatalf("attempts = %d, want 5", attempts)
+	if attempts != maxAttempts {
+		t.Fatalf("attempts = %d, want %d", attempts, maxAttempts)
 	}
 	if status != "failed" {
-		t.Fatalf("status = %q, want failed after fifth failure", status)
+		t.Fatalf("status = %q, want failed after final failure", status)
 	}
 	if !strings.Contains(lastError, "boom") {
 		t.Fatalf("last_error = %q, want handler error", lastError)
@@ -422,8 +422,53 @@ func TestRetryBackoffAndDeadLetter(t *testing.T) {
 	if ran {
 		t.Fatal("RunOnce = true after dead letter, want false")
 	}
-	if got := calls.Load(); got != 5 {
-		t.Fatalf("handler calls = %d, want 5", got)
+	if got := calls.Load(); got != maxAttempts {
+		t.Fatalf("handler calls = %d, want %d", got, maxAttempts)
+	}
+}
+
+// TestRetriesOutlastShortOutage checks that a background job keeps retrying
+// through a provider outage of several minutes, while a front page job gives up
+// quickly because Refresh stays disabled until it does.
+func TestRetriesOutlastShortOutage(t *testing.T) {
+	for _, tc := range []struct {
+		kind     string
+		min, max time.Duration
+	}{
+		{KindEmbed, 10 * time.Minute, 20 * time.Minute},
+		{KindEditionGenerate, 10 * time.Second, time.Minute},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			d := db.NewTestDB(t)
+			q := NewQueue(d)
+			ctx := testContext(t)
+			q.Register(tc.kind, func(context.Context, []byte) error {
+				return errors.New("provider unavailable")
+			})
+			mustEnqueue(t, q, ctx, tc.kind, "", queueTestPayload{Label: "outage"})
+
+			var waited time.Duration
+			for {
+				if ran, err := q.RunOnce(ctx); err != nil || !ran {
+					t.Fatalf("RunOnce = %v, %v, want true, nil", ran, err)
+				}
+				var status string
+				var runAfter time.Time
+				if err := d.QueryRow(ctx, `SELECT status, run_after FROM jobs`).Scan(&status, db.ScanTime(&runAfter)); err != nil {
+					t.Fatalf("read job: %v", err)
+				}
+				if status == "failed" {
+					break
+				}
+				waited += time.Until(runAfter)
+				if _, err := d.Exec(ctx, `UPDATE jobs SET run_after = ?`, db.Now()); err != nil {
+					t.Fatalf("release backoff: %v", err)
+				}
+			}
+			if waited < tc.min || waited > tc.max {
+				t.Fatalf("retried for %s, want between %s and %s", waited, tc.min, tc.max)
+			}
+		})
 	}
 }
 
