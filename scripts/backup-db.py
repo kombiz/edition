@@ -2,12 +2,14 @@
 
 Runs as root on the host that runs Edition; `backup_cmd` in .repo-ready.toml
 sends it over SSH. Edition keeps running. Prints the path, counts and the last
-migration, never content. Old copies are never deleted.
+migration, never content. After a checked copy it keeps the newest KEEP copies and
+deletes older ones. It only deletes files with the exact names it writes itself.
 
     backup-db.py [SOURCE_DB [BACKUP_DIR]]
 """
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -16,6 +18,8 @@ import time
 
 CONTAINER = "edition-edition-1"
 BACKUP_DIR = "/opt/backups/edition"
+KEEP = 7
+OWN_NAME = re.compile(r"edition-\d{8}T\d{6}Z\.db")
 TABLES = ("articles", "feeds", "story_clusters", "tracked_stories", "social_posts")
 
 
@@ -27,6 +31,15 @@ def live_database():
 def summary(connection):
     counts = {t: connection.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
     return counts, connection.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]
+
+
+def prune(folder, final, keep=KEEP):
+    """Delete all but the newest `keep` own copies. `final` always counts as one of them."""
+    others = {name for name in os.listdir(folder) if OWN_NAME.fullmatch(name)} - {os.path.basename(final)}
+    old = sorted(others, reverse=True)[max(keep, 1) - 1:]
+    for name in old:
+        os.remove(os.path.join(folder, name))
+    return old
 
 
 def main():
@@ -64,6 +77,12 @@ def main():
     print("backup ok:", final)
     print("size:", os.path.getsize(final) // 2**20, "MiB; last migration:", migration)
     print("rows:", ", ".join(f"{table} {count}" for table, count in counts.items()))
+    try:
+        old = prune(folder, final)
+        print("deleted old copies:", ", ".join(old) or "none")
+    except OSError as error:  # the new copy is good, so a release can go on
+        print("warning: could not delete old copies:", error)
 
 
-main()
+if __name__ == "__main__":
+    main()

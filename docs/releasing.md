@@ -46,12 +46,14 @@ the test result in place of an image.
 
 ## 2. Keep CI small
 
-Keep the three jobs in the [CI workflow](../.github/workflows/ci.yml) as the
-merge check. All three must pass:
+Keep the four jobs in the [CI workflow](../.github/workflows/ci.yml) as the
+merge check. All four must pass:
 
 - `go-test` runs the Go and bridge tests and the Compose port check.
 - `web-test` runs the frontend typecheck and unit tests, at the same time.
-- `e2e-smoke` starts after both pass. It makes the embedded build and runs the
+- `image-build` builds the production images with the same Compose files as the
+  deploy, and starts the Edition binary once. It runs beside the first two.
+- `e2e-smoke` starts after the other three pass. It makes the embedded build and runs the
   browser smoke journeys at desktop and mobile sizes against a seeded instance.
   It retains browser artifacts on failure. If an earlier job fails, it shows as
   skipped. Treat that as a failure.
@@ -64,7 +66,7 @@ Compose. Keep full builds and suites on the runner during normal work.
 When one feature needs several PRs, target them at `stack/<ID>/<slug>`, cut
 from `origin/homelab`. Those PRs run the light `stack-check` job, which has no
 embedded build or browser tests. Open one combined PR from the stack to
-`homelab`. It runs all three jobs and needs its own review. Deploy once, after
+`homelab`. It runs all four jobs and needs its own review. Deploy once, after
 that PR merges.
 
 Use a broader test when the change warrants it, for example a database
@@ -73,8 +75,14 @@ coverage for the failure that occurred. Keep the full browser suite outside
 the per-PR check. The [full-suite workflow](../.github/workflows/e2e-full.yml)
 runs when a branch named `e2e-full/<name>` is pushed. GitHub scheduling and
 manual runs need the default branch, which is the clean upstream mirror here.
-Run it after a large change, such as an upstream sync. Delete the branch when
-the run ends:
+
+- **Weekly:** the T3 scheduled task **Edition: weekly full browser suite** pushes
+  `e2e-full/weekly` from `homelab` each Monday at 06:00 Central. It reads the
+  result, deletes the branch and reports a failure in its T3 thread.
+- **By hand:** run it after a large change, such as an upstream sync. Delete the
+  branch when the run ends.
+
+A failed run shows the tested commit and where to look in its GitHub summary.
 
 ```sh
 git push origin origin/homelab:refs/heads/e2e-full/homelab
@@ -95,16 +103,20 @@ git push origin --delete e2e-full/homelab
    currently deployed SHA. Check that the production checkout is clean
    and that the target still points to the planned merge before starting.
    Run one Edition deployment at a time.
-3. If the release has a new file in `internal/db/migrations/`, run
-   `[production].backup_cmd` from the repo root first. Go on only when it
-   prints `backup ok` and exits `0`. Record the file name. Edition stays up
-   during the copy, which takes about half a minute.
-   The copies are in `/opt/backups/edition` on `utility.ts`, about 1.5 GB
-   each. Nothing deletes old ones, so check the free space now and then.
-4. For a runtime change, run `[production].deploy_cmd` from the
-   [release contract](../.repo-ready.toml). Merging alone does not deploy.
+3. For a runtime change, run `[production].deploy_cmd` from the repo root. It
+   is in the [release contract](../.repo-ready.toml). Merging alone does not deploy.
    Changes confined to documentation or agent instructions can merge
    without restarting Edition.
+4. The deploy makes a checked database backup first. Record the file name after
+   `backup ok`. Edition stays up during the copy, which takes about half a minute.
+   If the backup fails, the command stops with exit code `126` and deploys
+   nothing. Fix the cause and deploy again. Do not run `rollback_cmd`: it would
+   take the healthy release back one version.
+   The copies are in `/opt/backups/edition` on `utility.ts`, about 1.5 GB each.
+   The newest 7 stay (`KEEP` in `scripts/backup-db.py`). Older ones are deleted
+   only after the new copy passes its checks. Only names like
+   `edition-20261226T053014Z.db` are deleted. To keep a copy for good, rename it.
+   `[production].backup_cmd` makes a backup without a deploy.
 5. Run `[production].ref_cmd` and match the result to the planned merge
    SHA. Run `[stabilize].health_cmd` and `[stabilize].smoke_cmd`. Check that
    the affected flow works in production. For UI changes, use an authorized
@@ -163,5 +175,5 @@ Use the [homelab rollback runbook](../HOMELAB.md#rollback-on-utilityts)
 and `[production].rollback_cmd` in the release contract. Recheck the
 restored SHA, health, and smoke. A timeout or lost connection leaves the
 outcome unknown. Check what is running before retrying or rolling back.
-If a migration affects rollback, the backup from step 3 must exist before you
-deploy. The runbook has the restore steps.
+If a migration affects rollback, restore the backup from step 4. The runbook has
+the restore steps.
