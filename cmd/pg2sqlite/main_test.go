@@ -206,6 +206,26 @@ func TestConvertColumn(t *testing.T) {
 	}
 }
 
+func TestOfflineIndexAfterBulkCopy(t *testing.T) {
+	ctx := t.Context()
+	d := db.NewTestDB(t)
+	if _, err := dropTriggers(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(ctx, `INSERT INTO feeds (id,url,title) VALUES (10,'https://example.invalid/feed','Feed');
+	    INSERT INTO articles(id,feed_id,guid,url,title,published_at) VALUES (20,10,'item','https://example.invalid/item','Item',?)`, db.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := rebuildOfflineItems(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	err := d.QueryRow(ctx, `SELECT count(*) FROM offline_items WHERE feed_id=10 OR article_id=20`).Scan(&count)
+	if err != nil || count != 2 {
+		t.Fatalf("indexed %d of 2 imported records: %v", count, err)
+	}
+}
+
 func TestDropAndRestoreTriggers(t *testing.T) {
 	ctx := context.Background()
 	d := db.NewTestDB(t)
@@ -264,6 +284,8 @@ func TestDropAndRestoreTriggers(t *testing.T) {
 // derivedSQLiteTables are rebuilt from copied rows or are SQLite
 // bookkeeping, so copySpecs must not copy them.
 var derivedSQLiteTables = map[string]bool{
+	"offline_library":          true, // SQLite library identity created at migration
+	"offline_items":            true, // rebuilt from feeds and articles
 	"story_intaked_auto_sends": true, // SQLite-only automatic intaked sends (migration 916)
 
 	"article_links":           true, // rebuilt from articles.linked_urls
@@ -300,8 +322,11 @@ var derivedSQLiteTables = map[string]bool{
 // sqliteOnlyColumns are columns the SQLite schema adds for local behavior and
 // that Postgres has no source column for, so copySpecs must not copy them.
 var sqliteOnlyColumns = map[string]map[string]bool{
-	"articles": {"read_story": true},      // stories the reader read (migration 913)
-	"feeds":    {"unsubscribed_at": true}, // soft-unsubscribe state
+	"feeds": {"unsubscribed_at": true}, // soft-unsubscribe state
+	"articles": {
+		"read_revision": true, "content_revision": true, // local sync revisions
+		"read_story": true, // stories the reader read (migration 913)
+	},
 }
 
 // sqliteUserTables lists the real user tables in the canonical SQLite schema,

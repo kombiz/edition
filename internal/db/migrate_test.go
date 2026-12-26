@@ -222,7 +222,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"001_init.sql", "002_custom_topics.sql", "003_editions_and_coverage.sql",
 		"004_prompt_settings.sql", "005_read_it_later.sql", "006_feed_unsubscribe.sql",
 		"007_auth_passkeys_device_codes.sql", "008_social_voices_and_links.sql",
-		"009_feedback_social_integration.sql", "900_tracked_stories.sql",
+		"009_feedback_social_integration.sql", "010_offline_reader.sql", "900_tracked_stories.sql",
 		"901_tracked_stories_exporters.sql", "902_ai_enrichment.sql", "903_tracked_story_seen.sql", "904_subject_follows.sql", "905_tag_taxonomy.sql", "906_story_copies.sql", "907_saved_search.sql", "908_social_post_search.sql", "909_retry_story_enrichment.sql", "910_personal_tags.sql", "911_story_copy_sends.sql", "912_pinned_views.sql", "913_read_story.sql", "914_karakeep_read_archives.sql", "915_story_intaked_documents.sql", "916_intaked_auto_send.sql",
 	}
 	if len(versions) != len(wantVersions) {
@@ -245,7 +245,7 @@ func TestMigrateIsIdempotentAndCreatesSchema(t *testing.T) {
 		"social_sources", "social_accounts", "social_follows", "social_posts",
 		"social_post_attachments", "social_backlink_cache",
 		"social_post_embeddings", "social_post_topics",
-		"schema_migrations", "tracked_stories", "story_ai_enrichment", "subject_follows", "tag_rules", "personal_tags",
+		"schema_migrations", "offline_library", "offline_items", "tracked_stories", "story_ai_enrichment", "subject_follows", "tag_rules", "personal_tags",
 		"story_copies", "story_copy_parts", "story_copy_sends", "story_intaked_documents", "story_intaked_auto_sends", "pinned_views", "karakeep_read_archives", "story_copy_fts", "saved_articles_fts", "social_posts_fts",
 	}
 	for _, table := range tables {
@@ -828,7 +828,8 @@ func TestSchemaColumnInventory(t *testing.T) {
 			"id", "feed_id", "guid", "url", "canonical_url", "linked_urls", "title",
 			"author", "content_html", "content_text", "extracted_html", "extracted_text",
 			"extraction_status", "source_meta", "published_at", "fetched_at", "is_read",
-			"read_at", "is_saved", "saved_at", "state_updated_at", "freshrss_id", "read_story",
+			"read_at", "is_saved", "saved_at", "state_updated_at", "freshrss_id",
+			"read_revision", "content_revision", "read_story",
 		},
 		"article_links":           {"article_id", "url"},
 		"article_embeddings":      {"article_id", "model", "dims", "embedding", "created_at"},

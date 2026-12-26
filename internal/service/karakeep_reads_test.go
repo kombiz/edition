@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/obra/edition/internal/db"
+	"github.com/obra/edition/internal/model"
 	"github.com/obra/edition/internal/service"
 )
 
@@ -131,6 +132,33 @@ func TestKarakeepReadsArchiveOnlyPagesTheReaderRead(t *testing.T) {
 	k.set(func() { k.archived["read"] = false })
 	k.sync(t)
 	k.want(t, "unarchived in Karakeep", map[string]bool{"read": false, "cleared": false, "other": false}, 1)
+}
+
+func TestKarakeepReadsFromConnectedReaders(t *testing.T) {
+	k := newKarakeepReads(t, map[string]bool{"one": false, "list1": false, "list2": false, "offline": false})
+	one, offline := k.page(t, k.feed, "one"), k.page(t, k.feed, "offline")
+	list := []int64{k.page(t, k.feed, "list1"), k.page(t, k.feed, "list2")}
+	mark := func(ids []int64, isRead bool) {
+		t.Helper()
+		if err := k.mutations.SetReaderState(k.ctx, ids, "read", isRead); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mark([]int64{one}, true)
+	mark(list, true)
+	var library model.OfflineLibrary
+	if err := k.db.QueryRow(k.ctx, `SELECT library_id, generation FROM offline_library`).Scan(&library.LibraryID, &library.Generation); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.mutations.OfflineRead(k.ctx, library, []model.OfflineRead{{ArticleID: offline, ReadRevision: new(int64)}}); err != nil {
+		t.Fatal(err)
+	}
+	k.sync(t)
+	k.want(t, "read", map[string]bool{"one": true, "list1": false, "list2": false, "offline": true}, 2)
+
+	mark([]int64{one, offline}, false)
+	k.sync(t)
+	k.want(t, "unread", map[string]bool{"one": false, "list1": false, "list2": false, "offline": false}, 4)
 }
 
 func TestKarakeepReadsUndoOnlyWhatEditionArchived(t *testing.T) {
