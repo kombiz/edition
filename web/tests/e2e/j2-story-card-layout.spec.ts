@@ -91,6 +91,9 @@ test("J2 — Scan a story card without action-bar clipping @smoke", async ({
   await expect(contextToggle).toHaveAttribute("aria-expanded", "false");
   await expect(tray).toHaveCount(0);
 
+  // J3 can track the grid cluster while this test runs. The county story stays untracked.
+  const untracked = page.getByRole("heading", { name: "County to test batteries at two substations" });
+  await expect(untracked).toBeVisible();
   if (viewportWidth < 768) {
     await page.getByRole("navigation", { name: "Mobile navigation" })
       .getByRole("button", { name: "Library" }).click();
@@ -98,16 +101,16 @@ test("J2 — Scan a story card without action-bar clipping @smoke", async ({
   await page.getByRole("button", { name: "Tracked Stories", exact: true }).click();
   const trackedHeadline = page.getByRole("heading", { name: "Regional battery pilots publish first results" });
   await expect(trackedHeadline).toBeVisible();
-  await expect(page.getByRole("heading", {
-    name: "Grid battery deployments accelerate as pack costs fall",
-  })).toHaveCount(0);
-  await expect(page.getByText("1 new source · 1 new discussion post", { exact: true })).toBeVisible();
-  await page.getByTestId("story-context-toggle").click();
-  await expect(tray.getByRole("button", { name: "Mark updates seen" })).toBeVisible();
-  const firstSource = tray.getByRole("list").first().getByRole("listitem").first();
+  await expect(untracked).toHaveCount(0);
+  const trackedCard = page.getByRole("listitem").filter({ has: trackedHeadline });
+  await expect(trackedCard.getByText("1 new source · 1 new discussion post", { exact: true })).toBeVisible();
+  await trackedCard.getByRole("button", { name: /^Connections/ }).click();
+  const trackedTray = trackedCard.getByTestId("story-context-tray");
+  await expect(trackedTray.getByRole("button", { name: "Mark updates seen" })).toBeVisible();
+  const firstSource = trackedTray.getByRole("list").first().getByRole("listitem").first();
   await expect(firstSource).toContainText("Battery pilot completes its first reliability test");
   await expect(firstSource).toContainText("New");
-  await expect(tray.getByRole("listitem").filter({ hasText: "Grid Watcher" }))
+  await expect(trackedTray.getByRole("listitem").filter({ hasText: "Grid Watcher" }))
     .toContainText("New");
 
   if (process.env.EDITION_E2E_RELEASE_SCREENSHOTS === "1") {
