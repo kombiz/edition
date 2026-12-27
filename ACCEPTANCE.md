@@ -70,9 +70,10 @@ source and available discussion.
 
 ## Tracked Stories in J2
 
-After checking the story card, open **Tracked Stories** from the sidebar.
-Only followed stories appear, including stories already read. Open Connections
-on the tracked fixture. It shows the new source and social post with **New**
+Find the untracked county story in **All Unread**, then open **Tracked Stories**
+from the sidebar. The county story is absent. The tracked regional pilot story
+appears even though it was read. Open **Connections** on that story, even if
+another story is also tracked. It shows the new source and social post with **New**
 labels, and a **Mark updates seen** control. The new source is listed before
 older sources. The marker stays until acknowledged.
 
