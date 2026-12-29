@@ -136,6 +136,8 @@ type discoveryError struct {
 
 func (e discoveryError) Unwrap() error { return e.cause }
 
+func (e discoveryError) Is(target error) bool { return target == ErrFeedDiscovery }
+
 func (e discoveryError) Error() string {
 	if errors.Is(e.cause, context.Canceled) {
 		return "feed discovery: request canceled"

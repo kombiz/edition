@@ -2264,7 +2264,9 @@ function Reader({
                   ? 'No new updates from stories you follow.'
                   : scope === 'tracked' && !query && !activeTag && filter === 'all'
                     ? 'Follow a story from its Capture menu to find it here.'
-                    : undefined}
+                    : query
+                      ? scope === 'saved' ? 'No saved articles match this search.' : 'No stories match this search.'
+                      : undefined}
                 onTrackingChange={scope === 'tracked' ? () => void store.refresh() : undefined}
                 onStoryPatch={store.patchStory}
                 onTagSelect={features.ai_tags ? store.setTag : undefined}

@@ -26,4 +26,8 @@ var (
 	// ErrUnavailable reports that an optional capability (such as AI preview)
 	// is not configured on this server.
 	ErrUnavailable = errors.New("service unavailable")
+
+	// ErrFeedDiscovery reports that an address could not be read while looking
+	// for feeds.
+	ErrFeedDiscovery = errors.New("feed discovery failed")
 )

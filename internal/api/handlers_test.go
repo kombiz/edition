@@ -996,7 +996,7 @@ func TestAPIDiscoverFeedsLogsSafeFailure(t *testing.T) {
 			})
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/feeds/discover", strings.NewReader(requestBody)))
-			if w.Code != http.StatusInternalServerError || strings.TrimSpace(w.Body.String()) != `{"error":"internal server error"}` {
+			if w.Code != http.StatusBadGateway || strings.TrimSpace(w.Body.String()) != `{"error":"Edition could not read this address. Check it and try again."}` {
 				t.Fatalf("unexpected discovery response (status %d)", w.Code)
 			}
 			for _, marker := range []string{"submitted-", "example.invalid", "redirect.invalid", "redirect-", "private detail"} {
@@ -1011,7 +1011,7 @@ func TestAPIDiscoverFeedsLogsSafeFailure(t *testing.T) {
 			if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
 				t.Fatalf("decode log record: %v", err)
 			}
-			if record.Msg != "api internal error" || record.Error != tc.want {
+			if record.Msg != "api feed discovery error" || record.Error != tc.want {
 				t.Errorf("expected a log event with category %q", tc.want)
 			}
 		})
