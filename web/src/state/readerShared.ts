@@ -29,6 +29,9 @@ export function clampZero(value: number): number {
 }
 
 export function describeError(error: unknown, action: string): string {
+  if (error instanceof ApiError && error.status === 401) {
+    return 'Your session has ended. Sign in again.'
+  }
   if (error instanceof ApiError && error.message.length > 0 && !/^HTTP \d+$/.test(error.message)) {
     return error.message
   }

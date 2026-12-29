@@ -2,6 +2,13 @@
 
 All notable user-facing changes to Edition are documented here. **Settings -> Releases** renders these release notes directly from this file, including offline.
 
+## 2026-12-29: Clearer messages
+
+### Fixed
+- **Add feed:** When Edition can't read an address, it says so and asks you to check it. Before, it said "internal server error".
+- **Search without a hit:** Edition says that nothing matches your search. Before, it said "You're all caught up".
+- **Ended session:** The sign-in page says that your session has ended. Before, it showed the word "unauthorized".
+
 ## 2026-12-26: Read Edition in other apps
 
 ### Added

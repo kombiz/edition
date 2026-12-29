@@ -333,6 +333,9 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		WriteError(w, http.StatusBadRequest, "invalid input")
 	case errors.Is(err, service.ErrUnavailable):
 		WriteError(w, http.StatusServiceUnavailable, "service unavailable")
+	case errors.Is(err, service.ErrFeedDiscovery):
+		slog.Error("api feed discovery error", "error", err)
+		WriteError(w, http.StatusBadGateway, "Edition could not read this address. Check it and try again.")
 	default:
 		slog.Error("api internal error", "error", err)
 		WriteError(w, http.StatusInternalServerError, "internal server error")

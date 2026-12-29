@@ -18,6 +18,7 @@ test("J8 — Find a saved article by what you remember @smoke", async ({ page, b
     await expect(results).toHaveText(["Island route tries electric ferries"]);
     await box.fill("nothing matches this");
     await expect(results).toHaveCount(0);
+    await expect(page.getByText("No saved articles match this search.")).toBeVisible();
   }
   await expect(page.getByTestId("comment-match")).toHaveCount(0);
 
