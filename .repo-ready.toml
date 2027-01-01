@@ -9,6 +9,8 @@ sync = "origin"
 forge = "github"
 
 [production]
+# Settings embeds the changelog in the app's release notes.
+deploy_paths = ["CHANGELOG.md"]
 host = "utility.ts"
 stack_dir = "/opt/stacks/edition"
 ref_cmd = '''ssh -o BatchMode=yes -o ConnectTimeout=5 utility.ts 'git -C /opt/stacks/edition rev-parse HEAD' '''
